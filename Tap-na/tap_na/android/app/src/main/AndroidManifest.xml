@@ -43,6 +43,7 @@
             android:label="@string/widget_card_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.tapna.app.ACTION_TOGGLE_QR" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

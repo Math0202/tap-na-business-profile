@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../app_constants.dart';
 import '../models/profile_data.dart';
+import '../models/vcard.dart';
 
 class WidgetSyncService {
   Future<void> configure() async {
@@ -29,11 +30,26 @@ class WidgetSyncService {
         profile.publicProfileUrl,
       );
 
-      if (profile.publicProfileUrl.trim().isNotEmpty) {
+      final onlineUrl = profile.publicProfileUrl.trim();
+      if (onlineUrl.isNotEmpty) {
         // Modest size: RemoteViews reject oversized bitmaps on many phones.
         await HomeWidget.renderFlutterWidget(
-          _QrPlate(url: profile.publicProfileUrl.trim()),
+          _QrPlate(data: onlineUrl, wifiOn: true),
+          key: 'widget_qr_online',
+          logicalSize: const Size(384, 384),
+        );
+        await HomeWidget.renderFlutterWidget(
+          _QrPlate(data: onlineUrl, wifiOn: true),
           key: 'widget_qr',
+          logicalSize: const Size(384, 384),
+        );
+      }
+
+      final vcard = buildShareVcard(profile).trim();
+      if (vcard.isNotEmpty) {
+        await HomeWidget.renderFlutterWidget(
+          _QrPlate(data: vcard, wifiOn: false),
+          key: 'widget_qr_offline',
           logicalSize: const Size(384, 384),
         );
       }
@@ -62,26 +78,26 @@ class WidgetSyncService {
     if (bytes.isEmpty) return;
     final codec = await ui.instantiateImageCodec(
       bytes,
-      targetWidth: 160,
-      targetHeight: 160,
+      targetWidth: 96,
+      targetHeight: 96,
     );
     final frame = await codec.getNextFrame();
     try {
       await HomeWidget.renderFlutterWidget(
         SizedBox(
-          width: 160,
-          height: 160,
+          width: 96,
+          height: 96,
           child: ClipOval(
             child: RawImage(
               image: frame.image,
               fit: BoxFit.cover,
-              width: 160,
-              height: 160,
+              width: 96,
+              height: 96,
             ),
           ),
         ),
         key: 'widget_avatar',
-        logicalSize: const Size(160, 160),
+        logicalSize: const Size(96, 96),
       );
     } finally {
       frame.image.dispose();
@@ -103,9 +119,10 @@ class WidgetSyncService {
 }
 
 class _QrPlate extends StatelessWidget {
-  const _QrPlate({required this.url});
+  const _QrPlate({required this.data, required this.wifiOn});
 
-  final String url;
+  final String data;
+  final bool wifiOn;
 
   @override
   Widget build(BuildContext context) {
@@ -120,19 +137,38 @@ class _QrPlate extends StatelessWidget {
             color: Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: QrImageView(
-                data: url,
-                size: 336,
-                padding: EdgeInsets.zero,
-                backgroundColor: Colors.white,
-                eyeStyle: const QrEyeStyle(
-                  eyeShape: QrEyeShape.square,
-                  color: Colors.black,
-                ),
-                dataModuleStyle: const QrDataModuleStyle(
-                  dataModuleShape: QrDataModuleShape.square,
-                  color: Colors.black,
-                ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  QrImageView(
+                    data: data,
+                    size: 336,
+                    padding: EdgeInsets.zero,
+                    backgroundColor: Colors.white,
+                    errorCorrectionLevel: QrErrorCorrectLevel.H,
+                    eyeStyle: const QrEyeStyle(
+                      eyeShape: QrEyeShape.square,
+                      color: Colors.black,
+                    ),
+                    dataModuleStyle: const QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: Colors.black,
+                    ),
+                  ),
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      wifiOn ? Icons.wifi : Icons.wifi_off,
+                      color: Colors.black,
+                      size: 28,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

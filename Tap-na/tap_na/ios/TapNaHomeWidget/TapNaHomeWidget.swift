@@ -29,12 +29,14 @@ struct TapNaProvider: TimelineProvider {
     let name = defaults?.string(forKey: "widget_name") ?? "Tap Na"
     let title = defaults?.string(forKey: "widget_title") ?? ""
     let company = defaults?.string(forKey: "widget_company") ?? ""
+    let mode = defaults?.string(forKey: "widget_qr_mode") ?? "online"
+    let qrKey = mode == "offline" ? "widget_qr_offline" : "widget_qr_online"
     return TapNaEntry(
       date: Date(),
       name: name.isEmpty ? "Tap Na" : name,
       title: title,
       company: company,
-      qr: image(named: "widget_qr", defaults: defaults),
+      qr: image(named: qrKey, defaults: defaults) ?? image(named: "widget_qr", defaults: defaults),
       avatar: image(named: "widget_avatar", defaults: defaults)
     )
   }
@@ -84,6 +86,8 @@ struct IdentityBlock: View {
   let entry: TapNaEntry
   var showPhoto: Bool
   var expanded: Bool = false
+  var compactPhoto: Bool = false
+  var showActions: Bool = false
 
   var body: some View {
     VStack(spacing: 6) {
@@ -92,14 +96,15 @@ struct IdentityBlock: View {
           if let avatar = entry.avatar {
             Image(uiImage: avatar)
               .resizable()
-              .scaledToFit()
+              .scaledToFill()
           } else {
             Circle()
               .fill(Color(white: 0.25))
-              .aspectRatio(1, contentMode: .fit)
           }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: compactPhoto ? 40 : nil, height: compactPhoto ? 40 : nil)
+        .frame(maxWidth: compactPhoto ? 40 : .infinity, maxHeight: compactPhoto ? 40 : .infinity)
+        .clipShape(Circle())
       }
       Text(entry.name)
         .font(expanded ? .title3.weight(.bold) : .headline)
@@ -116,6 +121,21 @@ struct IdentityBlock: View {
           .font(.caption)
           .foregroundColor(TapNaPalette.faint)
           .lineLimit(1)
+      }
+      if showActions {
+        HStack(spacing: 4) {
+          Image(systemName: "qrcode.viewfinder")
+            .font(.caption.weight(.bold))
+          Text("<")
+            .font(.caption.weight(.bold))
+          Text(">")
+            .font(.caption.weight(.bold))
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Color.black)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
       }
     }
     .frame(maxWidth: .infinity, maxHeight: expanded ? .infinity : nil)
@@ -162,13 +182,18 @@ struct TapNaCardView: View {
     ViewThatFits(in: .vertical) {
       UnifiedCard {
         HStack(spacing: 10) {
-          IdentityBlock(entry: entry, showPhoto: true, expanded: true)
+          IdentityBlock(
+            entry: entry,
+            showPhoto: true,
+            compactPhoto: true,
+            showActions: true
+          )
           QrPlate(image: entry.qr)
         }
       }
       UnifiedCard {
         HStack(spacing: 10) {
-          IdentityBlock(entry: entry, showPhoto: false)
+          IdentityBlock(entry: entry, showPhoto: false, showActions: true)
           QrPlate(image: entry.qr)
         }
       }

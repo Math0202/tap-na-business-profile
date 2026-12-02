@@ -13,5 +13,8 @@
     <string name="widget_preview_name">Name</string>
     <string name="widget_preview_title">Title</string>
     <string name="widget_preview_company">Company</string>
+    <string name="widget_scan_description">Scan a Tap Na QR code</string>
+    <string name="widget_qr_prev_description">Show previous QR</string>
+    <string name="widget_qr_next_description">Show next QR</string>
     <string name="nfc_hce_description">Share Tap Na contact details over NFC</string>
 </resources>

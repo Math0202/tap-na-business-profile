@@ -25,12 +25,11 @@
 
             <ImageView
                 android:id="@+id/widget_avatar"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:adjustViewBounds="true"
                 android:contentDescription="@string/widget_card_description"
-                android:scaleType="fitCenter" />
+                android:scaleType="centerCrop" />
 
             <TextView
                 android:id="@+id/widget_name"
@@ -63,6 +62,54 @@
                 android:maxLines="1"
                 android:textColor="#71717A"
                 android:textSize="10sp" />
+
+            <LinearLayout
+                android:id="@+id/widget_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/widget_actions_bg"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="4dp"
+                android:paddingRight="4dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp">
+
+                <ImageView
+                    android:id="@+id/widget_scan"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:background="@drawable/widget_action_chip"
+                    android:contentDescription="@string/widget_scan_description"
+                    android:padding="2dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/scan_qr_icon" />
+
+                <TextView
+                    android:id="@+id/widget_qr_prev"
+                    android:layout_width="28dp"
+                    android:layout_height="26dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/widget_action_chip"
+                    android:gravity="center"
+                    android:text="&lt;"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_qr_next"
+                    android:layout_width="28dp"
+                    android:layout_height="26dp"
+                    android:layout_marginStart="2dp"
+                    android:background="@drawable/widget_action_chip"
+                    android:gravity="center"
+                    android:text="&gt;"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <ImageView
