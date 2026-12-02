@@ -71,9 +71,6 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  assets:
-    - public/scan_qr_icon.jpg
-
 flutter_launcher_icons:
   android: true
   ios: true

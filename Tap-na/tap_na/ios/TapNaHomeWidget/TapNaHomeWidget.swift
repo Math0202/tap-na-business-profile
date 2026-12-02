@@ -9,22 +9,11 @@ struct TapNaEntry: TimelineEntry {
   let company: String
   let qr: UIImage?
   let avatar: UIImage?
-  let logo: UIImage?
-  let online: Bool
 }
 
 struct TapNaProvider: TimelineProvider {
   func placeholder(in context: Context) -> TapNaEntry {
-    TapNaEntry(
-      date: Date(),
-      name: "Name Surname",
-      title: "Title",
-      company: "Company",
-      qr: nil,
-      avatar: nil,
-      logo: nil,
-      online: true
-    )
+    TapNaEntry(date: Date(), name: "Name", title: "Title", company: "Company", qr: nil, avatar: nil)
   }
 
   func getSnapshot(in context: Context, completion: @escaping (TapNaEntry) -> Void) {
@@ -40,21 +29,13 @@ struct TapNaProvider: TimelineProvider {
     let name = defaults?.string(forKey: "widget_name") ?? "Tap Na"
     let title = defaults?.string(forKey: "widget_title") ?? ""
     let company = defaults?.string(forKey: "widget_company") ?? ""
-    let mode = defaults?.string(forKey: "widget_qr_mode") ?? "online"
-    let online = mode != "offline"
-    let qrKey = online ? "widget_qr_online" : "widget_qr_offline"
-    let qr =
-      image(named: qrKey, defaults: defaults)
-      ?? image(named: "widget_qr", defaults: defaults)
     return TapNaEntry(
       date: Date(),
       name: name.isEmpty ? "Tap Na" : name,
       title: title,
       company: company,
-      qr: qr,
-      avatar: image(named: "widget_avatar", defaults: defaults),
-      logo: image(named: "widget_logo", defaults: defaults),
-      online: online
+      qr: image(named: "widget_qr", defaults: defaults),
+      avatar: image(named: "widget_avatar", defaults: defaults)
     )
   }
 
@@ -73,7 +54,7 @@ struct TapNaPalette {
   static let shell = Color(red: 18 / 255, green: 18 / 255, blue: 18 / 255)
   static let panel = Color(red: 42 / 255, green: 42 / 255, blue: 42 / 255)
   static let muted = Color(red: 161 / 255, green: 161 / 255, blue: 170 / 255)
-  static let chip = Color(red: 63 / 255, green: 63 / 255, blue: 70 / 255)
+  static let faint = Color(red: 113 / 255, green: 113 / 255, blue: 122 / 255)
 }
 
 struct QrPlate: View {
@@ -96,6 +77,60 @@ struct QrPlate: View {
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+  }
+}
+
+struct IdentityBlock: View {
+  let entry: TapNaEntry
+  var showPhoto: Bool
+  var expanded: Bool = false
+
+  var body: some View {
+    VStack(spacing: 6) {
+      if showPhoto {
+        Group {
+          if let avatar = entry.avatar {
+            Image(uiImage: avatar)
+              .resizable()
+              .scaledToFit()
+          } else {
+            Circle()
+              .fill(Color(white: 0.25))
+              .aspectRatio(1, contentMode: .fit)
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      Text(entry.name)
+        .font(expanded ? .title3.weight(.bold) : .headline)
+        .foregroundColor(.white)
+        .lineLimit(1)
+      if !entry.title.isEmpty {
+        Text(entry.title)
+          .font(.caption)
+          .foregroundColor(TapNaPalette.muted)
+          .lineLimit(1)
+      }
+      if !entry.company.isEmpty {
+        Text(entry.company)
+          .font(.caption)
+          .foregroundColor(TapNaPalette.faint)
+          .lineLimit(1)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: expanded ? .infinity : nil)
+  }
+}
+
+struct UnifiedCard<Content: View>: View {
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    content
+      .padding(10)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(TapNaPalette.panel)
+      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
   }
 }
 
@@ -123,96 +158,50 @@ struct TapNaQrView: View {
 struct TapNaCardView: View {
   var entry: TapNaEntry
 
-  private var titleCompany: String {
-    let title = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
-    let company = entry.company.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !title.isEmpty && !company.isEmpty { return "\(title) | \(company)" }
-    if !title.isEmpty { return title }
-    return company
-  }
-
   var body: some View {
-    HStack(spacing: 8) {
-      QrPlate(image: entry.qr)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 6) {
-          avatarView
-          logoView
-          Spacer(minLength: 0)
+    ViewThatFits(in: .vertical) {
+      UnifiedCard {
+        HStack(spacing: 10) {
+          IdentityBlock(entry: entry, showPhoto: true, expanded: true)
+          QrPlate(image: entry.qr)
         }
-
-        Text(entry.name)
-          .font(.system(size: 13, weight: .bold))
-          .foregroundColor(.white)
-          .lineLimit(1)
-
-        if !titleCompany.isEmpty {
-          Text(titleCompany)
-            .font(.system(size: 10, weight: .regular))
-            .foregroundColor(TapNaPalette.muted)
-            .lineLimit(1)
-        }
-
-        HStack(spacing: 4) {
-          chevron("<")
-          chevron(">")
-          Image(systemName: "qrcode.viewfinder")
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundColor(.white)
-            .frame(width: 28, height: 28)
-          Spacer(minLength: 0)
-        }
-        .padding(.top, 2)
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+      UnifiedCard {
+        HStack(spacing: 10) {
+          IdentityBlock(entry: entry, showPhoto: false)
+          QrPlate(image: entry.qr)
+        }
+      }
+      QrPlate(image: entry.qr)
     }
-    .padding(8)
-    .background(TapNaPalette.panel)
-    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     .padding(8)
     .tapNaWidgetChrome()
   }
+}
 
-  private var avatarView: some View {
-    Group {
-      if let avatar = entry.avatar {
-        Image(uiImage: avatar)
-          .resizable()
-          .scaledToFill()
-      } else {
-        Circle().fill(Color(white: 0.25))
+struct TapNaProfileView: View {
+  var entry: TapNaEntry
+
+  var body: some View {
+    ViewThatFits(in: .vertical) {
+      UnifiedCard {
+        VStack(spacing: 10) {
+          IdentityBlock(entry: entry, showPhoto: true, expanded: true)
+            .frame(maxHeight: .infinity)
+          QrPlate(image: entry.qr)
+            .frame(maxHeight: .infinity)
+        }
       }
-    }
-    .frame(width: 34, height: 34)
-    .clipShape(Circle())
-    .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-  }
-
-  private var logoView: some View {
-    Group {
-      if let logo = entry.logo {
-        Image(uiImage: logo)
-          .resizable()
-          .scaledToFit()
-          .padding(3)
-      } else {
-        Color.clear
+      UnifiedCard {
+        VStack(spacing: 10) {
+          IdentityBlock(entry: entry, showPhoto: false)
+          QrPlate(image: entry.qr)
+        }
       }
+      QrPlate(image: entry.qr)
     }
-    .frame(width: 34, height: 34)
-    .background(Color.white)
-    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-  }
-
-  private func chevron(_ label: String) -> some View {
-    Text(label)
-      .font(.system(size: 14, weight: .bold))
-      .foregroundColor(.white)
-      .frame(width: 28, height: 28)
-      .background(TapNaPalette.chip)
-      .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    .padding(10)
+    .tapNaWidgetChrome()
   }
 }
 
@@ -242,11 +231,25 @@ struct TapNaCardWidget: Widget {
   }
 }
 
+struct TapNaProfileWidget: Widget {
+  let kind: String = "TapNaProfileWidget"
+
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: kind, provider: TapNaProvider()) { entry in
+      TapNaProfileView(entry: entry)
+    }
+    .configurationDisplayName("Tap Na Profile")
+    .description("Tall profile card with photo, details, and QR code.")
+    .supportedFamilies([.systemLarge])
+  }
+}
+
 @main
 struct TapNaWidgets: WidgetBundle {
   var body: some Widget {
     TapNaQrWidget()
     TapNaCardWidget()
+    TapNaProfileWidget()
   }
 }
 
@@ -256,4 +259,8 @@ struct TapNaWidgets: WidgetBundle {
 
 #Preview("Tap Na Card", as: .systemMedium) {
   TapNaCardWidget()
+}
+
+#Preview("Tap Na Profile", as: .systemLarge) {
+  TapNaProfileWidget()
 }

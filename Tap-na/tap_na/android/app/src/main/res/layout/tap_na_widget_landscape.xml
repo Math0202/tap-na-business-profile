@@ -13,55 +13,24 @@
         android:background="@drawable/widget_panel"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="8dp">
-
-        <ImageView
-            android:id="@+id/widget_qr"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="5"
-            android:adjustViewBounds="true"
-            android:contentDescription="@string/widget_qr_description"
-            android:scaleType="fitCenter" />
+        android:padding="10dp">
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="5"
-            android:gravity="center_vertical"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="4"
+            android:gravity="center_horizontal"
             android:orientation="vertical">
 
-            <LinearLayout
+            <ImageView
+                android:id="@+id/widget_avatar"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <FrameLayout
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:background="@drawable/widget_avatar_ring"
-                    android:padding="1.5dp">
-
-                    <ImageView
-                        android:id="@+id/widget_avatar"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:contentDescription="@string/widget_card_description"
-                        android:scaleType="centerCrop" />
-                </FrameLayout>
-
-                <ImageView
-                    android:id="@+id/widget_logo"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/widget_logo_plate"
-                    android:contentDescription="@string/widget_card_description"
-                    android:padding="3dp"
-                    android:scaleType="fitCenter" />
-            </LinearLayout>
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_card_description"
+                android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/widget_name"
@@ -69,74 +38,40 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/widget_title_company"
+                android:id="@+id/widget_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
                 android:textColor="#A1A1AA"
                 android:textSize="10sp" />
 
-            <!-- Keep unused IDs for safe binding fallbacks -->
-            <TextView
-                android:id="@+id/widget_title"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:visibility="gone" />
-
             <TextView
                 android:id="@+id/widget_company"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:visibility="gone" />
-
-            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/widget_qr_prev"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:background="@drawable/widget_chevron_bg"
-                    android:contentDescription="@string/widget_qr_prev"
-                    android:gravity="center"
-                    android:text="&lt;"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/widget_qr_next"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/widget_chevron_bg"
-                    android:contentDescription="@string/widget_qr_next"
-                    android:gravity="center"
-                    android:text="&gt;"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:id="@+id/widget_scan"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="8dp"
-                    android:contentDescription="@string/widget_scan"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/scan_qr_icon" />
-            </LinearLayout>
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="#71717A"
+                android:textSize="10sp" />
         </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_qr"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="6"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/widget_qr_description"
+            android:scaleType="fitCenter" />
     </LinearLayout>
 </FrameLayout>

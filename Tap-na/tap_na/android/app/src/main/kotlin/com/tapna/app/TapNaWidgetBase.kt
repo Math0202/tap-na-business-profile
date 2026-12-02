@@ -1,9 +1,7 @@
 package com.tapna.app
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -40,65 +38,36 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
         render(context, appWidgetManager, appWidgetId, HomeWidgetPlugin.getData(context))
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_QR_TOGGLE) {
-            val data = HomeWidgetPlugin.getData(context)
-            val current = data.getString(KEY_QR_MODE, MODE_ONLINE) ?: MODE_ONLINE
-            val next = if (current == MODE_OFFLINE) MODE_ONLINE else MODE_OFFLINE
-            data.edit().putString(KEY_QR_MODE, next).apply()
-
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)
-                ?: intArrayOf(intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
-                    .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                    .toIntArray()
-
-            if (ids.isNotEmpty()) {
-                ids.forEach { render(context, manager, it, data) }
-            } else {
-                // Refresh all known Tap Na widgets when id is missing.
-                refreshAll(context, manager, data)
-            }
-            return
-        }
-        super.onReceive(context, intent)
-    }
-
-    private fun refreshAll(
-        context: Context,
-        manager: AppWidgetManager,
-        data: SharedPreferences,
-    ) {
-        listOf(
-            TapNaQrWidget::class.java,
-            TapNaCardWidget::class.java,
-        ).forEach { clazz ->
-            val ids = manager.getAppWidgetIds(android.content.ComponentName(context, clazz))
-            ids.forEach { render(context, manager, it, data) }
-        }
-    }
-
     private fun render(
         context: Context,
         appWidgetManager: AppWidgetManager,
         widgetId: Int,
         widgetData: SharedPreferences,
     ) {
-        val isQrOnly = this is TapNaQrWidget
-        val layout = if (isQrOnly) R.layout.tap_na_widget_small else R.layout.tap_na_widget_landscape
+        val options = appWidgetManager.getAppWidgetOptions(widgetId)
+        val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+        val qrOnly = minHeight < 70 || (minWidth < 110 && minHeight < 110)
+        val landscape = !qrOnly && minWidth > minHeight
+        val showPhoto = !qrOnly && (landscape || minHeight >= 110)
+
+        val layout =
+            when {
+                qrOnly -> R.layout.tap_na_widget_small
+                landscape -> R.layout.tap_na_widget_landscape
+                showPhoto -> R.layout.tap_na_widget_tall
+                else -> R.layout.tap_na_widget_details
+            }
+
         val views = RemoteViews(context.packageName, layout)
-        val launchIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
-        views.setOnClickPendingIntent(R.id.widget_root, launchIntent)
+        val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
+        views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-        val mode = widgetData.getString(KEY_QR_MODE, MODE_ONLINE) ?: MODE_ONLINE
-        val qrKey = if (mode == MODE_OFFLINE) "widget_qr_offline" else "widget_qr_online"
-        val qrPath =
-            widgetData.getString(qrKey, null)
-                ?: widgetData.getString("widget_qr", null)
-        val qrMaxEdge = if (isQrOnly) 420 else 360
-        bindImage(views, R.id.widget_qr, qrPath, qrMaxEdge)
+        // Keep bitmaps under RemoteViews limit (≈6 × screen pixels on this device).
+        val qrMaxEdge = if (qrOnly) 420 else 360
+        bindImage(views, R.id.widget_qr, widgetData.getString("widget_qr", null), qrMaxEdge)
 
-        if (isQrOnly) {
+        if (layout == R.layout.tap_na_widget_small) {
             pushUpdate(appWidgetManager, widgetId, views)
             return
         }
@@ -107,55 +76,24 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
         val title = widgetData.getString("widget_title", "") ?: ""
         val company = widgetData.getString("widget_company", "") ?: ""
         views.setTextViewText(R.id.widget_name, name)
-        setTextOrGone(views, R.id.widget_title_company, joinTitleCompany(title, company))
+        setTextOrGone(views, R.id.widget_title, title)
+        setTextOrGone(views, R.id.widget_company, company)
 
-        bindImage(views, R.id.widget_avatar, widgetData.getString("widget_avatar", null), 120)
-        bindImage(views, R.id.widget_logo, widgetData.getString("widget_logo", null), 120)
-
-        views.setOnClickPendingIntent(
-            R.id.widget_qr_prev,
-            togglePendingIntent(context, widgetId, 1),
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_qr_next,
-            togglePendingIntent(context, widgetId, 2),
-        )
-        views.setOnClickPendingIntent(R.id.widget_scan, launchIntent)
-
-        if (!pushUpdate(appWidgetManager, widgetId, views)) {
-            val fallback = RemoteViews(context.packageName, layout)
-            fallback.setOnClickPendingIntent(R.id.widget_root, launchIntent)
-            bindImage(fallback, R.id.widget_qr, qrPath, 280)
-            fallback.setTextViewText(R.id.widget_name, name)
-            setTextOrGone(fallback, R.id.widget_title_company, joinTitleCompany(title, company))
-            fallback.setViewVisibility(R.id.widget_avatar, View.GONE)
-            fallback.setViewVisibility(R.id.widget_logo, View.GONE)
-            pushUpdate(appWidgetManager, widgetId, fallback)
+        if (showPhoto) {
+            bindImage(views, R.id.widget_avatar, widgetData.getString("widget_avatar", null), 180)
+        } else {
+            views.setViewVisibility(R.id.widget_avatar, View.GONE)
         }
-    }
 
-    private fun togglePendingIntent(context: Context, widgetId: Int, requestCode: Int): PendingIntent {
-        val intent =
-            Intent(context, javaClass).apply {
-                action = ACTION_QR_TOGGLE
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(widgetId))
-            }
-        return PendingIntent.getBroadcast(
-            context,
-            widgetId * 10 + requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun joinTitleCompany(title: String, company: String): String {
-        val t = title.trim()
-        val c = company.trim()
-        return when {
-            t.isNotEmpty() && c.isNotEmpty() -> "$t | $c"
-            t.isNotEmpty() -> t
-            else -> c
+        if (!pushUpdate(appWidgetManager, widgetId, views) && showPhoto) {
+            val fallback = RemoteViews(context.packageName, layout)
+            fallback.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+            bindImage(fallback, R.id.widget_qr, widgetData.getString("widget_qr", null), 280)
+            fallback.setTextViewText(R.id.widget_name, name)
+            setTextOrGone(fallback, R.id.widget_title, title)
+            setTextOrGone(fallback, R.id.widget_company, company)
+            fallback.setViewVisibility(R.id.widget_avatar, View.GONE)
+            pushUpdate(appWidgetManager, widgetId, fallback)
         }
     }
 
@@ -237,15 +175,15 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
 
     companion object {
         private const val TAG = "TapNaWidget"
-        const val ACTION_QR_TOGGLE = "com.tapna.app.WIDGET_QR_TOGGLE"
-        const val KEY_QR_MODE = "widget_qr_mode"
-        const val MODE_ONLINE = "online"
-        const val MODE_OFFLINE = "offline"
     }
 }
 
 class TapNaQrWidget : TapNaWidgetBase()
 
 class TapNaCardWidget : TapNaWidgetBase()
+
+class TapNaProfileWidget : TapNaWidgetBase()
+
+class TapNaProfileLargeWidget : TapNaWidgetBase()
 
 class TapNaHomeWidget : TapNaWidgetBase()

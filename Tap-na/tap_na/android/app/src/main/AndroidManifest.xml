@@ -32,7 +32,6 @@
             android:label="@string/widget_qr_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.tapna.app.WIDGET_QR_TOGGLE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -44,11 +43,32 @@
             android:label="@string/widget_card_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.tapna.app.WIDGET_QR_TOGGLE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/tap_na_widget_card_info" />
+        </receiver>
+        <receiver
+            android:name=".TapNaProfileWidget"
+            android:exported="true"
+            android:label="@string/widget_profile_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tap_na_widget_profile_info" />
+        </receiver>
+        <receiver
+            android:name=".TapNaProfileLargeWidget"
+            android:exported="true"
+            android:label="@string/widget_profile_large_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tap_na_widget_profile_large_info" />
         </receiver>
         <service
             android:name=".NdefHostApduService"
