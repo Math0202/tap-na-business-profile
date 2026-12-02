@@ -48,7 +48,11 @@ class WidgetQrPreview extends StatelessWidget {
     return _Shell(
       width: size,
       height: size,
-      child: _QrPlate(data: url, iconSize: size * 0.4),
+      child: _QrPlate(
+        data: url,
+        iconSize: size * 0.4,
+        centerIcon: Icons.wifi,
+      ),
     );
   }
 }
@@ -70,19 +74,14 @@ class WidgetCardPreview extends StatelessWidget {
           children: [
             Expanded(
               flex: 4,
-              child: _IdentityBlock(
-                profile: profile,
-                compact: true,
-                showActions: true,
-                smallPhoto: true,
-              ),
+              child: _IdentityBlock(profile: profile, compact: true),
             ),
             const SizedBox(width: 10),
             Expanded(
               flex: 6,
               child: _QrPlate(
                 data: profile?.publicProfileUrl.trim() ?? '',
-                wifiOn: true,
+                centerIcon: Icons.wifi,
               ),
             ),
           ],
@@ -119,7 +118,10 @@ class WidgetProfilePreview extends StatelessWidget {
             const SizedBox(height: 10),
             Expanded(
               flex: 5,
-              child: _QrPlate(data: profile?.publicProfileUrl.trim() ?? ''),
+              child: _QrPlate(
+                data: profile?.publicProfileUrl.trim() ?? '',
+                centerIcon: Icons.wifi,
+              ),
             ),
           ],
         ),
@@ -149,47 +151,38 @@ class _UnifiedPanel extends StatelessWidget {
 }
 
 class _IdentityBlock extends StatelessWidget {
-  const _IdentityBlock({
-    this.profile,
-    required this.compact,
-    this.showActions = false,
-    this.smallPhoto = false,
-  });
+  const _IdentityBlock({this.profile, required this.compact});
 
   final ProfileData? profile;
   final bool compact;
-  final bool showActions;
-  final bool smallPhoto;
 
   @override
   Widget build(BuildContext context) {
     final photo = profile?.localImagePath;
     final hasPhoto = photo != null && File(photo).existsSync();
     final name = profile?.safeName ?? '';
-    final avatar = hasPhoto
-        ? ClipOval(
-            child: Image.file(File(photo), fit: BoxFit.cover),
-          )
-        : CircleAvatar(
-            backgroundColor: const Color(0xFF3F3F46),
-            child: name.isEmpty
-                ? null
-                : Text(
-                    name.substring(0, 1).toUpperCase(),
-                    style: const TextStyle(color: Colors.white),
-                  ),
-          );
-
     return Column(
       children: [
-        if (smallPhoto)
-          SizedBox(width: 36, height: 36, child: avatar)
-        else
-          Expanded(
-            child: Center(
-              child: AspectRatio(aspectRatio: 1, child: avatar),
+        Expanded(
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: hasPhoto
+                  ? ClipOval(
+                      child: Image.file(File(photo), fit: BoxFit.cover),
+                    )
+                  : CircleAvatar(
+                      backgroundColor: const Color(0xFF3F3F46),
+                      child: name.isEmpty
+                          ? null
+                          : Text(
+                              name.substring(0, 1).toUpperCase(),
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                    ),
             ),
           ),
+        ),
         const SizedBox(height: 6),
         if (profile == null) ...[
           const _Bar(width: 56),
@@ -230,47 +223,65 @@ class _IdentityBlock extends StatelessWidget {
               ),
             ),
         ],
-        if (showActions) ...[
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.black,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Image.asset(
-                  'public/scan_qr_icon.png',
-                  width: 18,
-                  height: 18,
-                  fit: BoxFit.contain,
-                ),
-                const SizedBox(width: 4),
-                const Text(
-                  '<',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                const Text(
-                  '>',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        const SizedBox(height: 6),
+        const _ActionRow(),
       ],
+    );
+  }
+}
+
+class _ActionRow extends StatelessWidget {
+  const _ActionRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            'public/scan_qr_icon.png',
+            width: 18,
+            height: 18,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.qr_code_scanner, color: Colors.white, size: 16),
+          ),
+          const SizedBox(width: 4),
+          const _Chevron('<'),
+          const SizedBox(width: 4),
+          const _Chevron('>'),
+        ],
+      ),
+    );
+  }
+}
+
+class _Chevron extends StatelessWidget {
+  const _Chevron(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 18,
+      height: 18,
+      child: Center(
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            height: 1,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -279,12 +290,12 @@ class _QrPlate extends StatelessWidget {
   const _QrPlate({
     required this.data,
     this.iconSize = 40,
-    this.wifiOn,
+    this.centerIcon = Icons.wifi,
   });
 
   final String data;
   final double iconSize;
-  final bool? wifiOn;
+  final IconData centerIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -294,33 +305,28 @@ class _QrPlate extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       padding: const EdgeInsets.all(8),
-      child: data.isEmpty
-          ? Icon(Icons.qr_code_2, color: Colors.black, size: iconSize)
-          : Stack(
-              alignment: Alignment.center,
-              children: [
-                QrImageView(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          data.isEmpty
+              ? Icon(Icons.qr_code_2, color: Colors.black, size: iconSize)
+              : QrImageView(
                   data: data,
                   padding: EdgeInsets.zero,
                   backgroundColor: Colors.white,
                   errorCorrectionLevel: QrErrorCorrectLevel.H,
                 ),
-                if (wifiOn != null)
-                  Container(
-                    width: iconSize * 0.7,
-                    height: iconSize * 0.7,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      wifiOn! ? Icons.wifi : Icons.wifi_off,
-                      color: Colors.black,
-                      size: iconSize * 0.4,
-                    ),
-                  ),
-              ],
+          Container(
+            width: iconSize * 0.55,
+            height: iconSize * 0.55,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(6),
             ),
+            child: Icon(centerIcon, color: Colors.black, size: iconSize * 0.35),
+          ),
+        ],
+      ),
     );
   }
 }

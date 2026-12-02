@@ -43,7 +43,8 @@
             android:label="@string/widget_card_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.tapna.app.ACTION_TOGGLE_QR" />
+                <action android:name="com.tapna.app.WIDGET_QR_PREV" />
+                <action android:name="com.tapna.app.WIDGET_QR_NEXT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -55,6 +56,8 @@
             android:label="@string/widget_profile_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.tapna.app.WIDGET_QR_PREV" />
+                <action android:name="com.tapna.app.WIDGET_QR_NEXT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -66,6 +69,8 @@
             android:label="@string/widget_profile_large_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.tapna.app.WIDGET_QR_PREV" />
+                <action android:name="com.tapna.app.WIDGET_QR_NEXT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

@@ -52,6 +52,53 @@
             android:textColor="#71717A"
             android:textSize="11sp" />
 
+        <LinearLayout
+            android:id="@+id/widget_actions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/widget_action_btn"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <ImageView
+                android:id="@+id/widget_scan"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/widget_action_btn"
+                android:contentDescription="@string/widget_scan_description"
+                android:padding="2dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/scan_qr_icon" />
+
+            <TextView
+                android:id="@+id/widget_qr_prev"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/widget_action_btn"
+                android:contentDescription="@string/widget_qr_prev_description"
+                android:gravity="center"
+                android:text="&lt;"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_qr_next"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/widget_action_btn"
+                android:contentDescription="@string/widget_qr_next_description"
+                android:gravity="center"
+                android:text="&gt;"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <ImageView
             android:id="@+id/widget_qr"
             android:layout_width="match_parent"

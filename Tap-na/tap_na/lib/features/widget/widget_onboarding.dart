@@ -186,10 +186,12 @@ class _LandscapeSkeleton extends StatelessWidget {
               child: Column(
                 children: [
                   Expanded(child: _PhotoDot()),
-                  SizedBox(height: 6),
-                  _Bar(width: 48),
                   SizedBox(height: 4),
+                  _Bar(width: 48),
+                  SizedBox(height: 3),
                   _Bar(width: 36, color: Color(0xFF52525B)),
+                  SizedBox(height: 4),
+                  _ActionRowSkeleton(),
                 ],
               ),
             ),
@@ -201,7 +203,13 @@ class _LandscapeSkeleton extends StatelessWidget {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.qr_code_2, color: Colors.black),
+                child: const Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(Icons.qr_code_2, color: Colors.black),
+                    Icon(Icons.wifi, color: Colors.black, size: 16),
+                  ],
+                ),
               ),
             ),
           ],
@@ -255,6 +263,53 @@ class _TallSkeleton extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ActionRowSkeleton extends StatelessWidget {
+  const _ActionRowSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            'public/scan_qr_icon.png',
+            width: 14,
+            height: 14,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.qr_code_scanner, color: Colors.white, size: 12),
+          ),
+          const SizedBox(width: 3),
+          const Text(
+            '<',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              height: 1,
+            ),
+          ),
+          const SizedBox(width: 3),
+          const Text(
+            '>',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              height: 1,
+            ),
+          ),
+        ],
       ),
     );
   }

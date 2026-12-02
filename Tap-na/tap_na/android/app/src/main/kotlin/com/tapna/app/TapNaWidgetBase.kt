@@ -2,6 +2,7 @@ package com.tapna.app
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -20,13 +21,12 @@ import kotlin.math.roundToInt
 
 open class TapNaWidgetBase : HomeWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_TOGGLE_QR) {
-            val delta = intent.getIntExtra(EXTRA_DELTA, 1)
-            flipQrMode(context, delta)
-            val manager = AppWidgetManager.getInstance(context)
-            val data = HomeWidgetPlugin.getData(context)
-            refreshAllKnownWidgets(context, manager, data)
-            return
+        when (intent.action) {
+            ACTION_QR_PREV, ACTION_QR_NEXT -> {
+                flipQrMode(context)
+                refreshAll(context)
+                return
+            }
         }
         super.onReceive(context, intent)
     }
@@ -77,18 +77,7 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
         val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
         views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-        val qrMode = widgetData.getString(KEY_QR_MODE, MODE_ONLINE) ?: MODE_ONLINE
-        val qrPath =
-            when {
-                qrMode == MODE_OFFLINE ->
-                    widgetData.getString("widget_qr_offline", null)
-                        ?: widgetData.getString("widget_qr", null)
-                else ->
-                    widgetData.getString("widget_qr_online", null)
-                        ?: widgetData.getString("widget_qr", null)
-            }
-
-        // Keep bitmaps under RemoteViews limit (≈6 × screen pixels on this device).
+        val qrPath = selectedQrPath(widgetData)
         val qrMaxEdge = if (qrOnly) 420 else 360
         bindImage(views, R.id.widget_qr, qrPath, qrMaxEdge)
 
@@ -105,22 +94,12 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
         setTextOrGone(views, R.id.widget_company, company)
 
         if (showPhoto) {
-            bindImage(views, R.id.widget_avatar, widgetData.getString("widget_avatar", null), 96)
+            bindImage(views, R.id.widget_avatar, widgetData.getString("widget_avatar", null), 180)
         } else {
             views.setViewVisibility(R.id.widget_avatar, View.GONE)
         }
 
-        if (layout == R.layout.tap_na_widget_landscape) {
-            views.setOnClickPendingIntent(R.id.widget_scan, pendingIntent)
-            views.setOnClickPendingIntent(
-                R.id.widget_qr_prev,
-                togglePendingIntent(context, widgetId, -1),
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_qr_next,
-                togglePendingIntent(context, widgetId, 1),
-            )
-        }
+        bindActions(context, views, widgetId)
 
         if (!pushUpdate(appWidgetManager, widgetId, views) && showPhoto) {
             val fallback = RemoteViews(context.packageName, layout)
@@ -130,60 +109,79 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
             setTextOrGone(fallback, R.id.widget_title, title)
             setTextOrGone(fallback, R.id.widget_company, company)
             fallback.setViewVisibility(R.id.widget_avatar, View.GONE)
-            if (layout == R.layout.tap_na_widget_landscape) {
-                fallback.setOnClickPendingIntent(R.id.widget_scan, pendingIntent)
-                fallback.setOnClickPendingIntent(
-                    R.id.widget_qr_prev,
-                    togglePendingIntent(context, widgetId, -1),
-                )
-                fallback.setOnClickPendingIntent(
-                    R.id.widget_qr_next,
-                    togglePendingIntent(context, widgetId, 1),
-                )
-            }
+            bindActions(context, fallback, widgetId)
             pushUpdate(appWidgetManager, widgetId, fallback)
         }
     }
 
-    private fun togglePendingIntent(context: Context, widgetId: Int, delta: Int): PendingIntent {
+    private fun bindActions(context: Context, views: RemoteViews, widgetId: Int) {
+        views.setOnClickPendingIntent(
+            R.id.widget_scan,
+            HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_qr_prev,
+            togglePendingIntent(context, widgetId, ACTION_QR_PREV, REQUEST_QR_PREV),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_qr_next,
+            togglePendingIntent(context, widgetId, ACTION_QR_NEXT, REQUEST_QR_NEXT),
+        )
+    }
+
+    private fun togglePendingIntent(
+        context: Context,
+        widgetId: Int,
+        action: String,
+        requestCodeBase: Int,
+    ): PendingIntent {
         val intent =
             Intent(context, javaClass).apply {
-                action = ACTION_TOGGLE_QR
-                putExtra(EXTRA_DELTA, delta)
+                this.action = action
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
             }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getBroadcast(context, widgetId * 10 + delta + 2, intent, flags)
+        return PendingIntent.getBroadcast(
+            context,
+            requestCodeBase + widgetId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
-    private fun flipQrMode(context: Context, delta: Int) {
+    private fun flipQrMode(context: Context) {
         val prefs = HomeWidgetPlugin.getData(context)
-        val current = prefs.getString(KEY_QR_MODE, MODE_ONLINE) ?: MODE_ONLINE
-        val modes = listOf(MODE_ONLINE, MODE_OFFLINE)
-        val index = modes.indexOf(current).let { if (it < 0) 0 else it }
-        val next = modes[(index + delta + modes.size) % modes.size]
-        prefs.edit().putString(KEY_QR_MODE, next).apply()
+        val current = prefs.getString(PREF_QR_MODE, MODE_ONLINE) ?: MODE_ONLINE
+        val next = if (current == MODE_ONLINE) MODE_OFFLINE else MODE_ONLINE
+        prefs.edit().putString(PREF_QR_MODE, next).apply()
     }
 
-    private fun refreshAllKnownWidgets(
-        context: Context,
-        manager: AppWidgetManager,
-        data: SharedPreferences,
-    ) {
-        val providers =
-            listOf(
-                TapNaQrWidget::class.java,
-                TapNaCardWidget::class.java,
-                TapNaProfileWidget::class.java,
-                TapNaProfileLargeWidget::class.java,
-                TapNaHomeWidget::class.java,
-            )
-        providers.forEach { clazz ->
-            val component = android.content.ComponentName(context, clazz)
-            manager.getAppWidgetIds(component).forEach { id ->
-                render(context, manager, id, data)
+    private fun refreshAll(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        val data = HomeWidgetPlugin.getData(context)
+        listOf(
+            TapNaQrWidget::class.java,
+            TapNaCardWidget::class.java,
+            TapNaProfileWidget::class.java,
+            TapNaProfileLargeWidget::class.java,
+            TapNaHomeWidget::class.java,
+        ).forEach { cls ->
+            val ids = manager.getAppWidgetIds(ComponentName(context, cls))
+            if (ids.isNotEmpty()) {
+                ids.forEach { id -> render(context, manager, id, data) }
             }
         }
+    }
+
+    private fun selectedQrPath(widgetData: SharedPreferences): String? {
+        val mode = widgetData.getString(PREF_QR_MODE, MODE_ONLINE) ?: MODE_ONLINE
+        val preferred =
+            if (mode == MODE_OFFLINE) {
+                widgetData.getString("widget_qr_offline", null)
+            } else {
+                widgetData.getString("widget_qr_online", null)
+            }
+        if (!preferred.isNullOrBlank()) return preferred
+        return widgetData.getString("widget_qr", null)
     }
 
     private fun pushUpdate(
@@ -264,11 +262,13 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
 
     companion object {
         private const val TAG = "TapNaWidget"
-        const val ACTION_TOGGLE_QR = "com.tapna.app.ACTION_TOGGLE_QR"
-        const val EXTRA_DELTA = "delta"
-        const val KEY_QR_MODE = "widget_qr_mode"
-        const val MODE_ONLINE = "online"
-        const val MODE_OFFLINE = "offline"
+        const val ACTION_QR_PREV = "com.tapna.app.WIDGET_QR_PREV"
+        const val ACTION_QR_NEXT = "com.tapna.app.WIDGET_QR_NEXT"
+        private const val PREF_QR_MODE = "widget_qr_mode"
+        private const val MODE_ONLINE = "online"
+        private const val MODE_OFFLINE = "offline"
+        private const val REQUEST_QR_PREV = 4100
+        private const val REQUEST_QR_NEXT = 4200
     }
 }
 

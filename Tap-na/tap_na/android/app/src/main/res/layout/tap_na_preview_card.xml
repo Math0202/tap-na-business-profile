@@ -22,8 +22,9 @@
             android:orientation="vertical">
 
             <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
                 android:contentDescription="@string/widget_card_description"
                 android:src="@drawable/widget_skeleton_circle" />
 
@@ -51,28 +52,26 @@
                 android:textSize="10sp" />
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:background="@drawable/widget_actions_bg"
+                android:background="@drawable/widget_action_btn"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingLeft="4dp"
-                android:paddingRight="4dp"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp">
+                android:padding="4dp">
 
                 <ImageView
                     android:layout_width="22dp"
                     android:layout_height="22dp"
-                    android:contentDescription="@string/widget_scan_description"
+                    android:layout_marginEnd="4dp"
+                    android:contentDescription="@string/widget_qr_description"
                     android:scaleType="fitCenter"
                     android:src="@drawable/scan_qr_icon" />
 
                 <TextView
-                    android:layout_width="24dp"
+                    android:layout_width="22dp"
                     android:layout_height="22dp"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
                     android:gravity="center"
                     android:text="&lt;"
                     android:textColor="#FFFFFF"
@@ -80,9 +79,8 @@
                     android:textStyle="bold" />
 
                 <TextView
-                    android:layout_width="24dp"
+                    android:layout_width="22dp"
                     android:layout_height="22dp"
-                    android:layout_marginStart="2dp"
                     android:gravity="center"
                     android:text="&gt;"
                     android:textColor="#FFFFFF"
