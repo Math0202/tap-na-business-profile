@@ -235,27 +235,33 @@ class _ActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-      decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Image.asset(
-            'public/scan_qr_icon.png',
-            width: 18,
-            height: 18,
-            errorBuilder: (_, __, ___) =>
-                const Icon(Icons.qr_code_scanner, color: Colors.white, size: 16),
-          ),
-          const SizedBox(width: 4),
-          const _Chevron('<'),
-          const SizedBox(width: 4),
-          const _Chevron('>'),
-        ],
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'public/scan_qr_icon.png',
+              width: 18,
+              height: 18,
+              errorBuilder: (_, __, ___) => const Icon(
+                Icons.qr_code_scanner,
+                color: Colors.white,
+                size: 16,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const _Chevron('<'),
+            const SizedBox(width: 4),
+            const _Chevron('>'),
+          ],
+        ),
       ),
     );
   }
