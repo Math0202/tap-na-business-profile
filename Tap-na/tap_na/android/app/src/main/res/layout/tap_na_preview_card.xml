@@ -11,22 +11,42 @@
         android:background="@drawable/widget_panel"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="10dp">
+        android:padding="8dp">
+
+        <ImageView
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="5"
+            android:contentDescription="@string/widget_qr_description"
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_skeleton_qr" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginEnd="10dp"
-            android:layout_weight="4"
-            android:gravity="center_horizontal"
+            android:layout_weight="5"
+            android:gravity="center_vertical"
             android:orientation="vertical">
 
-            <ImageView
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:contentDescription="@string/widget_card_description"
-                android:src="@drawable/widget_skeleton_circle" />
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:contentDescription="@string/widget_card_description"
+                    android:src="@drawable/widget_skeleton_circle" />
+
+                <FrameLayout
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/widget_logo_plate" />
+            </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
@@ -34,29 +54,52 @@
                 android:layout_marginTop="4dp"
                 android:text="@string/widget_preview_name"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/widget_preview_title"
+                android:text="@string/widget_preview_title_company"
                 android:textColor="#A1A1AA"
                 android:textSize="10sp" />
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/widget_preview_company"
-                android:textColor="#71717A"
-                android:textSize="10sp" />
-        </LinearLayout>
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-        <ImageView
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="6"
-            android:contentDescription="@string/widget_qr_description"
-            android:src="@drawable/widget_skeleton_qr" />
+                <TextView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/widget_chevron_bg"
+                    android:gravity="center"
+                    android:text="&lt;"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/widget_chevron_bg"
+                    android:gravity="center"
+                    android:text="&gt;"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="8dp"
+                    android:contentDescription="@string/widget_scan"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/scan_qr_icon" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

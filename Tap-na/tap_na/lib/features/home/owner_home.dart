@@ -72,7 +72,8 @@ class OwnerHome extends StatelessWidget {
                     builder: (context, constraints) {
                       return WidgetPreviewOption(
                         title: 'Add 4x2 Widget',
-                        onTap: () => _pinWidget(context, AppConstants.widgetCardName),
+                        onTap: () =>
+                            _pinWidget(context, AppConstants.widgetCardName),
                         child: WidgetCardPreview(
                           width: constraints.maxWidth,
                           height: _cell * 2,
@@ -85,69 +86,22 @@ class OwnerHome extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: _cell * 4,
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: _ActionTile(
-                            icon: Icons.contact_page_outlined,
-                            title: 'Share Contacts',
-                            onTap: () => _showDetailsQr(context, profile),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Expanded(
-                          child: _ActionTile(
-                            icon: Icons.nfc,
-                            title: 'Phone-to-Phone',
-                            onTap: () => _showNfc(context, profile),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Expanded(
-                          child: _ActionTile(
-                            icon: Icons.edit_outlined,
-                            title: 'Edit Profile',
-                            onTap: () => _editProfile(profile),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                WidgetPreviewOption(
-                  title: 'Add 2x4 Widget',
-                  onTap: () => _pinWidget(context, AppConstants.widgetProfileName),
-                  child: WidgetProfilePreview(
-                    width: _cell * 2,
-                    height: _cell * 4,
-                    profile: profile,
-                  ),
-                ),
-              ],
+            _ActionTile(
+              icon: Icons.contact_page_outlined,
+              title: 'Share Contacts',
+              onTap: () => _showDetailsQr(context, profile),
             ),
-            const SizedBox(height: 16),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                return WidgetPreviewOption(
-                  title: 'Add 4x4 Widget',
-                  onTap: () => _pinWidget(
-                    context,
-                    AppConstants.widgetProfileLargeName,
-                  ),
-                  child: WidgetProfilePreview(
-                    width: constraints.maxWidth,
-                    height: _cell * 4,
-                    profile: profile,
-                  ),
-                );
-              },
+            const SizedBox(height: 8),
+            _ActionTile(
+              icon: Icons.nfc,
+              title: 'Phone-to-Phone',
+              onTap: () => _showNfc(context, profile),
+            ),
+            const SizedBox(height: 8),
+            _ActionTile(
+              icon: Icons.edit_outlined,
+              title: 'Edit Profile',
+              onTap: () => _editProfile(profile),
             ),
           ],
         ),

@@ -43,7 +43,7 @@ class WidgetOnboarding extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Your home screen shows a QR code others can scan. Choose a size in the widget picker.',
+                'Your home screen shows a QR code others can scan. Choose 2x2 or 4x2 in the widget picker.',
                 style: TextStyle(color: Colors.white70, fontSize: 15),
                 textAlign: TextAlign.center,
               ),
@@ -63,10 +63,6 @@ class WidgetOnboarding extends StatelessWidget {
                         title: 'Tap Na Card',
                         child: _LandscapeSkeleton(),
                       ),
-                      _PreviewCard(
-                        title: 'Tap Na Profile',
-                        child: _TallSkeleton(),
-                      ),
                     ],
                   ),
                 ),
@@ -84,7 +80,7 @@ class WidgetOnboarding extends StatelessWidget {
                 )
               else
                 const Text(
-                  'On iPhone, long-press the Home Screen, tap Edit, then Add Widget and choose Tap Na QR, Card, or Profile.',
+                  'On iPhone, long-press the Home Screen, tap Edit, then Add Widget and choose Tap Na QR or Card.',
                   style: TextStyle(color: Colors.white70, fontSize: 15),
                   textAlign: TextAlign.center,
                 ),
@@ -174,28 +170,15 @@ class _LandscapeSkeleton extends StatelessWidget {
       width: 220,
       height: 110,
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: const Color(0xFF2A2A2A),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
-            const Expanded(
-              flex: 4,
-              child: Column(
-                children: [
-                  Expanded(child: _PhotoDot()),
-                  SizedBox(height: 6),
-                  _Bar(width: 48),
-                  SizedBox(height: 4),
-                  _Bar(width: 36, color: Color(0xFF52525B)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
             Expanded(
-              flex: 6,
+              flex: 5,
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -204,53 +187,34 @@ class _LandscapeSkeleton extends StatelessWidget {
                 child: const Icon(Icons.qr_code_2, color: Colors.black),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TallSkeleton extends StatelessWidget {
-  const _TallSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return _Shell(
-      width: 120,
-      height: 180,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF2A2A2A),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          children: [
+            const SizedBox(width: 8),
             const Expanded(
-              flex: 3,
-              child: Column(
-                children: [
-                  Expanded(child: _PhotoDot()),
-                  SizedBox(height: 6),
-                  _Bar(width: 56),
-                  SizedBox(height: 4),
-                  _Bar(width: 40, color: Color(0xFF52525B)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Expanded(
               flex: 5,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Center(
-                  child: Icon(Icons.qr_code_2, color: Colors.black, size: 40),
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      _PhotoDot(size: 22),
+                      SizedBox(width: 6),
+                      _LogoDot(size: 22),
+                    ],
+                  ),
+                  SizedBox(height: 6),
+                  _Bar(width: 64),
+                  SizedBox(height: 4),
+                  _Bar(width: 80, color: Color(0xFF52525B)),
+                  Spacer(),
+                  Row(
+                    children: [
+                      _Chip(label: '<'),
+                      SizedBox(width: 4),
+                      _Chip(label: '>'),
+                      SizedBox(width: 6),
+                      Icon(Icons.qr_code_scanner, color: Colors.white, size: 16),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -261,18 +225,63 @@ class _TallSkeleton extends StatelessWidget {
 }
 
 class _PhotoDot extends StatelessWidget {
-  const _PhotoDot();
+  const _PhotoDot({this.size = 24});
+
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Color(0xFF3F3F46),
-            shape: BoxShape.circle,
-          ),
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: const Color(0xFF3F3F46),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 1.5),
+      ),
+    );
+  }
+}
+
+class _LogoDot extends StatelessWidget {
+  const _LogoDot({this.size = 24});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFF3F3F46),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
