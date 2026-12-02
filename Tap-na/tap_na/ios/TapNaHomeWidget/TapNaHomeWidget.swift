@@ -115,19 +115,15 @@ struct ActionRow: View {
         .font(.caption.weight(.semibold))
         .foregroundColor(.white)
         .frame(width: 22, height: 22)
-      Text("<")
+      Image(systemName: "chevron.left")
         .font(.caption.weight(.bold))
         .foregroundColor(.white)
         .frame(width: 22, height: 22)
-      Text(">")
+      Image(systemName: "chevron.right")
         .font(.caption.weight(.bold))
         .foregroundColor(.white)
         .frame(width: 22, height: 22)
     }
-    .padding(.horizontal, 4)
-    .padding(.vertical, 3)
-    .background(Color.black)
-    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 }
 

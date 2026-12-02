@@ -72,6 +72,8 @@ flutter:
   uses-material-design: true
   assets:
     - public/scan_qr_icon.png
+    - public/backward_arrow_icon.png
+    - public/forward_arrow_icon.png
 
 flutter_launcher_icons:
   android: true

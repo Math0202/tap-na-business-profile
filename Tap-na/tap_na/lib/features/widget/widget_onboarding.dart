@@ -273,12 +273,8 @@ class _ActionRowSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-      decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(6),
-      ),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -290,24 +286,20 @@ class _ActionRowSkeleton extends StatelessWidget {
                 const Icon(Icons.qr_code_scanner, color: Colors.white, size: 12),
           ),
           const SizedBox(width: 3),
-          const Text(
-            '<',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              height: 1,
-            ),
+          Image.asset(
+            'public/backward_arrow_icon.png',
+            width: 14,
+            height: 14,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.chevron_left, color: Colors.white, size: 12),
           ),
           const SizedBox(width: 3),
-          const Text(
-            '>',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              height: 1,
-            ),
+          Image.asset(
+            'public/forward_arrow_icon.png',
+            width: 14,
+            height: 14,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.chevron_right, color: Colors.white, size: 12),
           ),
         ],
       ),
