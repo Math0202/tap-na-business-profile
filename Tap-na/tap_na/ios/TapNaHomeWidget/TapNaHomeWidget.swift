@@ -230,32 +230,6 @@ struct TapNaCardView: View {
   }
 }
 
-struct TapNaProfileView: View {
-  var entry: TapNaEntry
-
-  var body: some View {
-    ViewThatFits(in: .vertical) {
-      UnifiedCard {
-        VStack(spacing: 10) {
-          IdentityBlock(entry: entry, showPhoto: true, expanded: true)
-            .frame(maxHeight: .infinity)
-          QrPlate(image: entry.qr, isOnlineQr: entry.isOnlineQr)
-            .frame(maxHeight: .infinity)
-        }
-      }
-      UnifiedCard {
-        VStack(spacing: 10) {
-          IdentityBlock(entry: entry, showPhoto: false)
-          QrPlate(image: entry.qr, isOnlineQr: entry.isOnlineQr)
-        }
-      }
-      QrPlate(image: entry.qr, isOnlineQr: entry.isOnlineQr)
-    }
-    .padding(10)
-    .tapNaWidgetChrome()
-  }
-}
-
 struct TapNaQrWidget: Widget {
   let kind: String = "TapNaQrWidget"
 
@@ -282,25 +256,11 @@ struct TapNaCardWidget: Widget {
   }
 }
 
-struct TapNaProfileWidget: Widget {
-  let kind: String = "TapNaProfileWidget"
-
-  var body: some WidgetConfiguration {
-    StaticConfiguration(kind: kind, provider: TapNaProvider()) { entry in
-      TapNaProfileView(entry: entry)
-    }
-    .configurationDisplayName("Tap Na Profile")
-    .description("Tall profile card with photo, details, and QR code.")
-    .supportedFamilies([.systemLarge])
-  }
-}
-
 @main
 struct TapNaWidgets: WidgetBundle {
   var body: some Widget {
     TapNaQrWidget()
     TapNaCardWidget()
-    TapNaProfileWidget()
   }
 }
 
@@ -310,8 +270,4 @@ struct TapNaWidgets: WidgetBundle {
 
 #Preview("Tap Na Card", as: .systemMedium) {
   TapNaCardWidget()
-}
-
-#Preview("Tap Na Profile", as: .systemLarge) {
-  TapNaProfileWidget()
 }

@@ -161,8 +161,6 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
         listOf(
             TapNaQrWidget::class.java,
             TapNaCardWidget::class.java,
-            TapNaProfileWidget::class.java,
-            TapNaProfileLargeWidget::class.java,
             TapNaHomeWidget::class.java,
         ).forEach { cls ->
             val ids = manager.getAppWidgetIds(ComponentName(context, cls))
@@ -275,9 +273,5 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
 class TapNaQrWidget : TapNaWidgetBase()
 
 class TapNaCardWidget : TapNaWidgetBase()
-
-class TapNaProfileWidget : TapNaWidgetBase()
-
-class TapNaProfileLargeWidget : TapNaWidgetBase()
 
 class TapNaHomeWidget : TapNaWidgetBase()

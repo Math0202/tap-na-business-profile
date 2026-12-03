@@ -9,7 +9,7 @@ import '../../core/services/profile_api_service.dart';
 import '../../core/services/profile_cache_service.dart';
 import '../../core/services/session_service.dart';
 import '../../core/services/widget_sync_service.dart';
-import '../home/owner_home.dart';
+import '../shell/app_shell.dart';
 import 'web_login_shell.dart';
 
 class SessionGate extends StatefulWidget {
@@ -182,7 +182,7 @@ class _SessionGateState extends State<SessionGate> {
     }
 
     if (_loggedIn && _cachedProfile != null) {
-      return OwnerHome(
+      return AppShell(
         profile: _cachedProfile!,
         onLogout: _logout,
         errorMessage: _errorMessage,

@@ -1,0 +1,192 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/app_constants.dart';
+import '../../core/models/profile_data.dart';
+import '../../core/services/session_service.dart';
+import '../widget/pin_widget.dart';
+import '../widget/widget_previews.dart';
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({
+    super.key,
+    required this.profile,
+    required this.onLogout,
+  });
+
+  final ProfileData profile;
+  final Future<void> Function() onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppConstants.bg,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          children: [
+            Row(
+              children: [
+                _SettingsAvatar(profile: profile),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        profile.safeName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (profile.title.trim().isNotEmpty)
+                        Text(
+                          profile.title.trim(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: AppConstants.textSecondary),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => _editProfile(profile),
+              icon: const Icon(Symbols.edit, size: 18),
+              label: const Text('Edit profile'),
+            ),
+            const SizedBox(height: 28),
+            const Text(
+              'Home screen widgets',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Pin a 2x2 QR or a 4x2 card. These are the only widget sizes.',
+              style: TextStyle(color: AppConstants.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WidgetPreviewOption(
+                  title: 'Add 2x2 widget',
+                  onTap: () => pinHomeWidget(context, AppConstants.widgetQrName),
+                  child: WidgetQrPreview(size: 120, profile: profile),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return WidgetPreviewOption(
+                        title: 'Add 4x2 widget',
+                        onTap: () =>
+                            pinHomeWidget(context, AppConstants.widgetCardName),
+                        child: WidgetCardPreview(
+                          width: constraints.maxWidth,
+                          height: 120,
+                          profile: profile,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 28),
+            _TextLink(label: 'Support', url: AppConstants.supportUrl),
+            _TextLink(label: 'Privacy', url: AppConstants.privacyUrl),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: AppConstants.border),
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: onLogout,
+              icon: const Icon(Symbols.logout),
+              label: const Text('Log out'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editProfile(ProfileData profile) async {
+    final token = await SessionService().accessToken;
+    final uri = Uri.parse(profile.ownerHomeUrl).replace(
+      queryParameters: {
+        if (token != null && token.isNotEmpty) 'appToken': token,
+      },
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
+
+class _SettingsAvatar extends StatelessWidget {
+  const _SettingsAvatar({required this.profile});
+
+  final ProfileData profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final local = profile.localImagePath;
+    ImageProvider? image;
+    if (local != null && local.isNotEmpty && File(local).existsSync()) {
+      image = FileImage(File(local));
+    } else if (profile.profileImageUrl != null &&
+        profile.profileImageUrl!.isNotEmpty) {
+      image = NetworkImage(profile.profileImageUrl!);
+    }
+    return CircleAvatar(
+      radius: 28,
+      backgroundColor: AppConstants.btnSecondary,
+      backgroundImage: image,
+      child: image == null
+          ? const Icon(Symbols.person, color: Colors.white)
+          : null,
+    );
+  }
+}
+
+class _TextLink extends StatelessWidget {
+  const _TextLink({required this.label, required this.url});
+
+  final String label;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        onPressed: () => launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        ),
+        child: Text(label, style: const TextStyle(color: AppConstants.textSecondary)),
+      ),
+    );
+  }
+}

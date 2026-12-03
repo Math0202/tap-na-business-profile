@@ -1,177 +1,179 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:home_widget/home_widget.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/models/vcard.dart';
 import '../../core/services/session_service.dart';
-import '../nfc/nfc_share.dart';
-import '../widget/widget_previews.dart';
+import 'brand_icons.dart';
+import 'share_profile_sheet.dart';
 
-class OwnerHome extends StatelessWidget {
+class OwnerHome extends StatefulWidget {
   const OwnerHome({
     super.key,
     required this.profile,
-    required this.onLogout,
     this.errorMessage,
     this.offline = false,
   });
 
   final ProfileData profile;
-  final Future<void> Function() onLogout;
   final String? errorMessage;
   final bool offline;
 
-  static const double _cell = 76;
+  @override
+  State<OwnerHome> createState() => _OwnerHomeState();
+}
+
+class _OwnerHomeState extends State<OwnerHome> {
+  bool _saving = false;
 
   @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
+    final banner = _bannerUrl(profile);
+    final rows = _linkRows(profile);
+    final message = widget.errorMessage;
+
     return Scaffold(
       backgroundColor: AppConstants.bg,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
           children: [
-            _Header(onLogout: onLogout),
-            const SizedBox(height: 20),
-            if (offline || (errorMessage != null && errorMessage!.isNotEmpty)) ...[
-              Text(
-                errorMessage ?? 'Offline — view only',
-                style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-            ],
-            const Text(
-              'Home screen widgets',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Choose a layout to pin on your home screen.',
-              style: TextStyle(color: AppConstants.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WidgetPreviewOption(
-                  title: 'Add 2x2 Widget',
-                  onTap: () => _pinWidget(context, AppConstants.widgetQrName),
-                  child: WidgetQrPreview(size: _cell * 2, profile: profile),
+            if (widget.offline || (message != null && message.isNotEmpty))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                child: Text(
+                  message ?? 'Offline — view only',
+                  style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 13),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return WidgetPreviewOption(
-                        title: 'Add 4x2 Widget',
-                        onTap: () => _pinWidget(context, AppConstants.widgetCardName),
-                        child: WidgetCardPreview(
-                          width: constraints.maxWidth,
-                          height: _cell * 2,
-                          profile: profile,
-                        ),
-                      );
-                    },
+              ),
+            SizedBox(
+              height: 248,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 160,
+                    child: _Banner(url: banner),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: _cell * 4,
-                    child: Column(
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    top: 112,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
+                        _Avatar(profile: profile),
+                        const SizedBox(width: 16),
                         Expanded(
-                          child: _ActionTile(
-                            icon: Icons.contact_page_outlined,
-                            title: 'Share Contacts',
-                            onTap: () => _showDetailsQr(context, profile),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Expanded(
-                          child: _ActionTile(
-                            icon: Icons.nfc,
-                            title: 'Phone-to-Phone',
-                            onTap: () => _showNfc(context, profile),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Expanded(
-                          child: _ActionTile(
-                            icon: Icons.edit_outlined,
-                            title: 'Edit Profile',
-                            onTap: () => _editProfile(profile),
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _Identity(
+                              profile: profile,
+                              onShare: () => showShareProfileSheet(
+                                context,
+                                url: profile.publicProfileUrl,
+                                name: profile.safeName,
+                              ),
+                              onEdit: () => _editProfile(profile),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                WidgetPreviewOption(
-                  title: 'Add 2x4 Widget',
-                  onTap: () => _pinWidget(context, AppConstants.widgetProfileName),
-                  child: WidgetProfilePreview(
-                    width: _cell * 2,
-                    height: _cell * 4,
-                    profile: profile,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
+            if (profile.bio.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppConstants.card,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppConstants.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Symbols.format_quote,
+                            color: AppConstants.textSecondary,
+                            size: 18,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'ABOUT',
+                            style: TextStyle(
+                              color: AppConstants.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        profile.bio.trim(),
+                        style: const TextStyle(
+                          color: Color(0xFFE4E4E7),
+                          fontSize: 14,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             const SizedBox(height: 16),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                return WidgetPreviewOption(
-                  title: 'Add 4x4 Widget',
-                  onTap: () => _pinWidget(
-                    context,
-                    AppConstants.widgetProfileLargeName,
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                child: _LinkRow(row: row),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black,
+                  disabledBackgroundColor: const Color(0xFFD4D4D8),
+                  minimumSize: const Size.fromHeight(56),
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
                   ),
-                  child: WidgetProfilePreview(
-                    width: constraints.maxWidth,
-                    height: _cell * 4,
-                    profile: profile,
-                  ),
-                );
-              },
+                ),
+                onPressed: _saving ? null : () => _saveContact(profile),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      _saving ? Symbols.progress_activity : Symbols.person_add,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(_saving ? 'Preparing contact…' : 'Save Contact'),
+                  ],
+                ),
+              ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _pinWidget(BuildContext context, String androidName) async {
-    if (Platform.isAndroid) {
-      try {
-        await HomeWidget.requestPinWidget(
-          androidName: androidName,
-          qualifiedAndroidName:
-              '${AppConstants.androidApplicationId}.$androidName',
-        );
-        return;
-      } catch (_) {}
-    }
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        backgroundColor: AppConstants.card,
-        content: Text(
-          'On iPhone, long-press the Home Screen, tap Edit, then Add Widget and choose Tap Na.',
         ),
       ),
     );
@@ -187,219 +189,349 @@ class OwnerHome extends StatelessWidget {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  void _showDetailsQr(BuildContext context, ProfileData profile) {
-    final vcard = buildShareVcard(profile);
-    showDialog<void>(
-      context: context,
-      builder: (context) {
-        return Dialog(
+  Future<void> _saveContact(ProfileData profile) async {
+    setState(() => _saving = true);
+    try {
+      final dir = await getTemporaryDirectory();
+      final safe = profile.safeName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+      final file = File('${dir.path}/$safe.vcf');
+      await file.writeAsString(buildShareVcard(profile));
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile(file.path, mimeType: 'text/vcard', name: '$safe.vcf'),
+          ],
+          subject: profile.safeName,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
           backgroundColor: AppConstants.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Share Direct Details',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close, color: Colors.white),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Scan to save this contact (includes profile link).',
-                  style: TextStyle(
-                    color: AppConstants.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: QrImageView(
-                    data: vcard,
-                    size: 200,
-                    backgroundColor: Colors.white,
-                    padding: EdgeInsets.zero,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _showNfc(BuildContext context, ProfileData profile) async {
-    final vcard = buildShareVcard(profile);
-    await NfcShare.setAndroidPayload(vcard);
-    if (!context.mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppConstants.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Share Details with NFC',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                Platform.isAndroid
-                    ? 'Hold the other phone against yours. Their phone should open the contact.'
-                    : 'iPhone cannot broadcast NFC to another phone. Hold near an NFC tag, or ask them to scan the QR.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppConstants.textSecondary,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppConstants.btnSecondary,
-                  foregroundColor: Colors.white,
-                  shape: const StadiumBorder(),
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                onPressed: () async {
-                  try {
-                    await NfcShare.writeToTag(vcard);
-                  } catch (error) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        backgroundColor: AppConstants.bgElevated,
-                        content: Text(error.toString()),
-                      ),
-                    );
-                  }
-                },
-                child: const Text('Ready to tap'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    await NfcShare.stop();
+          content: Text('Could not prepare the contact. $error'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.onLogout});
+class _Identity extends StatelessWidget {
+  const _Identity({
+    required this.profile,
+    required this.onShare,
+    required this.onEdit,
+  });
 
-  final Future<void> Function() onLogout;
+  final ProfileData profile;
+  final VoidCallback onShare;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Image.network(
-          AppConstants.logoUrl,
-          height: 36,
-          errorBuilder: (_, _, _) => const Text(
-            'tap-na',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
-            ),
+        Text(
+          profile.safeName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        const Spacer(),
-        TextButton(
-          onPressed: onLogout,
-          child: const Text(
-            'Log out',
-            style: TextStyle(color: AppConstants.textSecondary),
+        if (profile.title.trim().isNotEmpty)
+          Text(
+            profile.title.trim(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppConstants.textSecondary, fontSize: 14),
           ),
+        if (profile.company.trim().isNotEmpty)
+          Text(
+            profile.company.trim(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppConstants.textMuted, fontSize: 14),
+          ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Material(
+              color: AppConstants.btnSecondary,
+              shape: const CircleBorder(
+                side: BorderSide(color: Color(0xFF3F3F46)),
+              ),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onShare,
+                child: const SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Icon(Symbols.ios_share, color: Colors.white, size: 18),
+                ),
+              ),
+            ),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: AppConstants.btnSecondary,
+                shape: const StadiumBorder(
+                  side: BorderSide(color: Color(0xFF3F3F46)),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                minimumSize: const Size(0, 36),
+              ),
+              onPressed: onEdit,
+              icon: const Icon(Symbols.edit, size: 16),
+              label: const Text(
+                'Edit profile',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-  });
+class _Banner extends StatelessWidget {
+  const _Banner({required this.url});
 
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    final banner = url;
+    if (banner == null) {
+      return const ColoredBox(color: AppConstants.bgElevated);
+    }
+    return Image.network(
+      banner,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const ColoredBox(color: AppConstants.bgElevated),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.profile});
+
+  final ProfileData profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final local = profile.localImagePath;
+    ImageProvider? image;
+    if (local != null && local.isNotEmpty && File(local).existsSync()) {
+      image = FileImage(File(local));
+    } else if (profile.profileImageUrl != null &&
+        profile.profileImageUrl!.isNotEmpty) {
+      image = NetworkImage(profile.profileImageUrl!);
+    }
+
+    return Container(
+      width: 112,
+      height: 112,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppConstants.btnSecondary,
+        border: Border.all(color: const Color(0xFFE4E4E7), width: 3),
+        image: image == null
+            ? null
+            : DecorationImage(image: image, fit: BoxFit.cover),
+      ),
+      child: image == null
+          ? const Icon(Symbols.person, color: Colors.white, size: 48)
+          : null,
+    );
+  }
+}
+
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({required this.row});
+
+  final _CardLink row;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFF2A2A2A),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFF3F3F46)),
-      ),
+      color: AppConstants.card,
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => launchUrl(
+          Uri.parse(row.href),
+          mode: LaunchMode.externalApplication,
+        ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: AppConstants.btnSecondary,
-                child: Icon(icon, color: Colors.white, size: 22),
+              Container(
+                width: 48,
+                height: 48,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: BrandMark(iconKey: row.key),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 16),
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      row.label.toUpperCase(),
+                      style: const TextStyle(
+                        color: AppConstants.textMuted,
+                        fontSize: 10,
+                        letterSpacing: 0.6,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      row.detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFE4E4E7),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              const Icon(Symbols.chevron_right, color: AppConstants.textMuted),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _CardLink {
+  const _CardLink({
+    required this.key,
+    required this.label,
+    required this.detail,
+    required this.href,
+  });
+
+  final String key;
+  final String label;
+  final String detail;
+  final String href;
+}
+
+const _linkOrder = [
+  'phone',
+  'workCell',
+  'email',
+  'whatsapp',
+  'linkedin',
+  'youtube',
+  'facebook',
+  'x',
+  'instagram',
+  'tiktok',
+  'website',
+];
+
+const _linkLabels = {
+  'phone': 'Number',
+  'workCell': 'Work cell',
+  'email': 'Email',
+  'whatsapp': 'WhatsApp',
+  'linkedin': 'LinkedIn',
+  'youtube': 'YouTube',
+  'facebook': 'Facebook',
+  'x': 'X',
+  'instagram': 'Instagram',
+  'tiktok': 'TikTok',
+  'website': 'Website',
+};
+
+List<_CardLink> _linkRows(ProfileData profile) {
+  final values = <String, String>{};
+  for (final link in profile.links) {
+    final value = link.url.trim();
+    if (value.isNotEmpty) values[link.label] = value;
+  }
+  for (final key in _linkOrder) {
+    final raw = profile.raw[key];
+    if (raw is String && raw.trim().isNotEmpty) values[key] = raw.trim();
+  }
+
+  final rows = <_CardLink>[];
+  for (final key in _linkOrder) {
+    final value = values[key];
+    if (value == null || value.isEmpty) continue;
+    final href = _hrefFor(key, value);
+    if (href == null) continue;
+    rows.add(
+      _CardLink(
+        key: key,
+        label: _linkLabels[key] ?? key,
+        detail: value,
+        href: href,
+      ),
+    );
+  }
+  return rows;
+}
+
+String? _hrefFor(String key, String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return null;
+  if (key == 'phone' || key == 'workCell') {
+    if (trimmed.startsWith('tel:')) return trimmed;
+    return 'tel:${trimmed.replaceAll(' ', '')}';
+  }
+  if (key == 'email') {
+    if (trimmed.startsWith('mailto:')) return trimmed;
+    return 'mailto:$trimmed';
+  }
+  if (key == 'whatsapp') {
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final digits = trimmed.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return null;
+    return 'https://wa.me/$digits';
+  }
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  return 'https://$trimmed';
+}
+
+String? _bannerUrl(ProfileData profile) {
+  for (final key in ['banner', 'bannerUrl', 'cover', 'coverImage']) {
+    final value = profile.raw[key];
+    if (value is! String) continue;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty || trimmed.startsWith('data:')) continue;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('//')) return 'https:$trimmed';
+    if (trimmed.startsWith('/')) return '${AppConstants.baseUrl}$trimmed';
+    return '${AppConstants.baseUrl}/$trimmed';
+  }
+  return null;
 }

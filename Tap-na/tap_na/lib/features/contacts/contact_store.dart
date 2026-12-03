@@ -1,0 +1,155 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'saved_contact.dart';
+
+class ContactStore extends ChangeNotifier {
+  ContactStore({Directory? directory}) : _directory = directory;
+
+  static final ContactStore instance = ContactStore();
+
+  final Directory? _directory;
+  final List<SavedContact> _contacts = [];
+  bool _loaded = false;
+
+  List<SavedContact> get contacts => List.unmodifiable(_contacts);
+
+  SavedContact? find(String id) {
+    for (final contact in _contacts) {
+      if (contact.id == id) return contact;
+    }
+    return null;
+  }
+
+  Future<void> ensureLoaded() async {
+    if (_loaded) return;
+    final file = await _file();
+    if (await file.exists()) {
+      try {
+        final decoded = jsonDecode(await file.readAsString());
+        final rows = decoded is Map ? decoded['contacts'] : null;
+        if (rows is List) {
+          _contacts
+            ..clear()
+            ..addAll(
+              rows.whereType<Map>().map(
+                (row) => SavedContact.fromJson(Map<String, dynamic>.from(row)),
+              ),
+            );
+        }
+      } catch (_) {}
+    }
+    _contacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<SavedContact> create({
+    required String source,
+    String name = '',
+    String phone = '',
+    String email = '',
+    String company = '',
+    String title = '',
+    String note = '',
+    String? photoPath,
+    String? audioPath,
+  }) async {
+    await ensureLoaded();
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final contact = SavedContact(
+      id: id,
+      name: name.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      company: company.trim(),
+      title: title.trim(),
+      note: note.trim(),
+      source: source,
+      createdAt: DateTime.now(),
+      photoPath: await _copyMedia(photoPath, 'photo_$id'),
+      audioPath: await _copyMedia(audioPath, 'audio_$id'),
+    );
+    _contacts.insert(0, contact);
+    await _write();
+    notifyListeners();
+    return contact;
+  }
+
+  Future<void> update(SavedContact contact) async {
+    await ensureLoaded();
+    final index = _contacts.indexWhere((item) => item.id == contact.id);
+    if (index < 0) return;
+    _contacts[index] = contact;
+    await _write();
+    notifyListeners();
+  }
+
+  Future<SavedContact?> attachAudio(String id, String audioPath) async {
+    await ensureLoaded();
+    final current = find(id);
+    if (current == null) return null;
+    final next = current.copyWith(
+      audioPath: await _copyMedia(audioPath, 'audio_$id'),
+    );
+    await update(next);
+    return next;
+  }
+
+  Future<void> delete(String id) async {
+    await ensureLoaded();
+    _contacts.removeWhere((item) => item.id == id);
+    await _write();
+    notifyListeners();
+  }
+
+  Future<Directory> mediaDirectory() async {
+    final root = await _root();
+    final media = Directory('${root.path}/media');
+    if (!await media.exists()) await media.create(recursive: true);
+    return media;
+  }
+
+  Future<Directory> _root() async {
+    final override = _directory;
+    if (override != null) {
+      if (!await override.exists()) await override.create(recursive: true);
+      return override;
+    }
+    final base = await getApplicationDocumentsDirectory();
+    final dir = Directory('${base.path}/tapna_contacts');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<File> _file() async {
+    final root = await _root();
+    return File('${root.path}/contacts.json');
+  }
+
+  Future<void> _write() async {
+    final file = await _file();
+    final payload = {
+      'contacts': _contacts.map((item) => item.toJson()).toList(),
+    };
+    await file.writeAsString(jsonEncode(payload));
+  }
+
+  Future<String?> _copyMedia(String? sourcePath, String name) async {
+    final path = sourcePath?.trim() ?? '';
+    if (path.isEmpty) return null;
+    final source = File(path);
+    if (!await source.exists()) return path;
+    final media = await mediaDirectory();
+    final dot = path.lastIndexOf('.');
+    final slash = path.lastIndexOf(Platform.pathSeparator);
+    final ext = dot > slash ? path.substring(dot) : '';
+    final dest = File('${media.path}/$name$ext');
+    if (source.absolute.path == dest.absolute.path) return dest.path;
+    await source.copy(dest.path);
+    return dest.path;
+  }
+}

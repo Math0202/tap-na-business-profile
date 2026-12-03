@@ -1,25 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:home_widget/home_widget.dart';
-
 import '../../core/app_constants.dart';
+import 'pin_widget.dart';
 
 class WidgetOnboarding extends StatelessWidget {
   const WidgetOnboarding({super.key, this.onDone});
 
   final Future<void> Function()? onDone;
-
-  Future<void> _requestWidgetPin() async {
-    if (!Platform.isAndroid) return;
-    try {
-      await HomeWidget.requestPinWidget(
-        androidName: AppConstants.widgetCardName,
-        qualifiedAndroidName:
-            '${AppConstants.androidApplicationId}.${AppConstants.widgetCardName}',
-      );
-    } catch (_) {}
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +31,7 @@ class WidgetOnboarding extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Your home screen shows a QR code others can scan. Choose a size in the widget picker.',
+                'Your home screen shows a QR code others can scan. Choose the 2x2 QR or the 4x2 card.',
                 style: TextStyle(color: Colors.white70, fontSize: 15),
                 textAlign: TextAlign.center,
               ),
@@ -63,28 +51,36 @@ class WidgetOnboarding extends StatelessWidget {
                         title: 'Tap Na Card',
                         child: _LandscapeSkeleton(),
                       ),
-                      _PreviewCard(
-                        title: 'Tap Na Profile',
-                        child: _TallSkeleton(),
-                      ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              if (isAndroid)
+              if (isAndroid) ...[
                 ElevatedButton(
-                  onPressed: _requestWidgetPin,
+                  onPressed: () =>
+                      pinHomeWidget(context, AppConstants.widgetQrName),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppConstants.mint,
                     foregroundColor: Colors.black,
                     padding: const EdgeInsets.all(16),
                   ),
-                  child: const Text('Pin Tap Na Card'),
-                )
-              else
+                  child: const Text('Pin 2x2 QR'),
+                ),
+                const SizedBox(height: 8),
+                ElevatedButton(
+                  onPressed: () =>
+                      pinHomeWidget(context, AppConstants.widgetCardName),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppConstants.mint,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.all(16),
+                  ),
+                  child: const Text('Pin 4x2 card'),
+                ),
+              ] else
                 const Text(
-                  'On iPhone, long-press the Home Screen, tap Edit, then Add Widget and choose Tap Na QR, Card, or Profile.',
+                  'On iPhone, long-press the Home Screen, tap Edit, then Add Widget and choose Tap Na QR or Tap Na Card.',
                   style: TextStyle(color: Colors.white70, fontSize: 15),
                   textAlign: TextAlign.center,
                 ),
@@ -209,55 +205,6 @@ class _LandscapeSkeleton extends StatelessWidget {
                     Icon(Icons.qr_code_2, color: Colors.black),
                     Icon(Icons.wifi, color: Colors.black, size: 16),
                   ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TallSkeleton extends StatelessWidget {
-  const _TallSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return _Shell(
-      width: 120,
-      height: 180,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF2A2A2A),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          children: [
-            const Expanded(
-              flex: 3,
-              child: Column(
-                children: [
-                  Expanded(child: _PhotoDot()),
-                  SizedBox(height: 6),
-                  _Bar(width: 56),
-                  SizedBox(height: 4),
-                  _Bar(width: 40, color: Color(0xFF52525B)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              flex: 5,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Center(
-                  child: Icon(Icons.qr_code_2, color: Colors.black, size: 40),
                 ),
               ),
             ),

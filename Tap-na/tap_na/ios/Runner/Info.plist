@@ -47,6 +47,14 @@
 	<false/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Tap Na uses the camera to scan QR codes, business cards, and event badges.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Tap Na uses the microphone to record notes about a contact.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Tap Na reads your contacts so a note can be attached to someone in your phone book.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Tap Na lets you choose a photo of an event badge.</string>
 	<key>NFCReaderUsageDescription</key>
 	<string>Tap Na shares your contact details with another phone or NFC tag.</string>
 	<key>com.apple.developer.nfc.readersession.formats</key>

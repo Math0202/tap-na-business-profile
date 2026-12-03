@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tap_na/core/models/profile_data.dart';
 import 'package:tap_na/core/models/vcard.dart';
 import 'package:tap_na/features/home/owner_home.dart';
+import 'package:tap_na/features/settings/settings_page.dart';
 import 'package:flutter/material.dart';
 
 void main() {
@@ -25,7 +26,35 @@ void main() {
     expect(vcard, contains('END:VCARD'));
   });
 
-  testWidgets('home shows widget previews and share actions', (tester) async {
+  testWidgets('home shows the web card layout', (tester) async {
+    final profile = ProfileData.fromApi({
+      'publicProfileUrl': 'https://tapnam.com/c/ada',
+      'profile': {
+        'name': 'Ada',
+        'title': 'Director',
+        'company': 'Tap Na',
+        'phone': '+264811234567',
+        'email': 'ada@tapnam.com',
+      },
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerHome(profile: profile),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('Director'), findsOneWidget);
+    expect(find.text('Tap Na'), findsOneWidget);
+    expect(find.text('Edit profile'), findsOneWidget);
+    expect(find.text('Save Contact'), findsOneWidget);
+    expect(find.text('NUMBER'), findsOneWidget);
+    expect(find.text('EMAIL'), findsOneWidget);
+    expect(find.text('Add 2x2 widget'), findsNothing);
+    expect(find.text('Add 4x2 widget'), findsNothing);
+  });
+
+  testWidgets('settings is the only place to pin widgets', (tester) async {
     final profile = ProfileData.fromApi({
       'publicProfileUrl': 'https://tapnam.com/c/ada',
       'profile': {
@@ -36,20 +65,13 @@ void main() {
     });
     await tester.pumpWidget(
       MaterialApp(
-        home: OwnerHome(profile: profile, onLogout: () async {}),
+        home: SettingsPage(profile: profile, onLogout: () async {}),
       ),
     );
     await tester.pump();
-    expect(find.text('Add 2x2 Widget'), findsOneWidget);
-    expect(find.text('Add 4x2 Widget'), findsOneWidget);
-    expect(find.text('Add 2x4 Widget'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Add 4x4 Widget'), 400);
-    expect(find.text('Add 4x4 Widget'), findsOneWidget);
-    expect(find.text('Ada'), findsWidgets);
-    expect(find.text('Director'), findsWidgets);
-    expect(find.text('Tap Na'), findsWidgets);
-    expect(find.text('Share Contacts'), findsOneWidget);
-    expect(find.text('Phone-to-Phone'), findsOneWidget);
-    expect(find.text('Edit Profile'), findsOneWidget);
+    expect(find.text('Add 2x2 widget'), findsOneWidget);
+    expect(find.text('Add 4x2 widget'), findsOneWidget);
+    expect(find.text('Add 2x4 Widget'), findsNothing);
+    expect(find.text('Log out'), findsOneWidget);
   });
 }
