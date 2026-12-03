@@ -55,11 +55,9 @@ function shouldReportClientError(path) {
 function fireClientErrorReport({ path, method, status, message, stack, context }) {
   try {
     const headers = { 'Content-Type': 'application/json' }
-    const token = authTokenFor('/api/admin/errors')
-    // Prefer authenticated admin errors when staff is logged in; otherwise public sink.
-    const endpoint = token ? '/api/admin/errors' : '/api/client-errors'
-    if (token) headers.Authorization = `Bearer ${token}`
-    fetch(`${API_BASE}${endpoint}`, {
+    // Profile tokens are not staff sessions. Sending one to /api/admin/errors
+    // returns 401 and hides the original failure. The public sink accepts both.
+    fetch(`${API_BASE}/api/client-errors`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -432,9 +430,8 @@ export function apiReportClientError(payload = {}) {
     status: payload.status ?? null,
     context: payload.context && typeof payload.context === 'object' ? payload.context : {}
   }
-  // Staff sessions use authenticated endpoint; everyone else uses public sink.
-  const staff = authTokenFor('/api/admin/errors')
-  return request(staff ? '/api/admin/errors' : '/api/client-errors', {
+  // Profile tokens are not accepted by the staff error endpoint.
+  return request('/api/client-errors', {
     method: 'POST',
     body,
     timeoutMs: 8000
@@ -681,7 +678,11 @@ export async function apiUploadAsset(file, { kind = "avatar", profileId = "" } =
     form.append("kind", kind)
     if (profileId) form.append("profileId", profileId)
     const headers = {}
-    const token = getStaffAccessToken() || getApiToken()
+    // Owner uploads must use the profile session. A leftover staff token is not
+    // in the sessions table, so preferring it makes banner and avatar uploads 401.
+    const profileToken = getApiToken()
+    const staffToken = getStaffAccessToken()
+    const token = profileId ? staffToken || profileToken : profileToken || staffToken
     if (token) headers.Authorization = `Bearer ${token}`
     const res = await fetch(`${API_BASE}/api/upload`, {
       method: "POST",
