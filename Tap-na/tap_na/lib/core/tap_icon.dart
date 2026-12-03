@@ -8,12 +8,14 @@ class TapIcon extends StatelessWidget {
     this.size = 24,
     this.color,
     this.loop = false,
+    this.onTap,
   });
 
   final LucideAnimatedIconData icon;
   final double size;
   final Color? color;
   final bool loop;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +25,7 @@ class TapIcon extends StatelessWidget {
       size: size,
       color: resolved,
       trigger: loop ? AnimationTrigger.loop : AnimationTrigger.onTap,
+      onTap: onTap,
     );
   }
 }

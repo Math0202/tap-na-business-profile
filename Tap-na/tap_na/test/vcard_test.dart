@@ -3,6 +3,7 @@ import 'package:tap_na/core/models/profile_data.dart';
 import 'package:tap_na/core/models/vcard.dart';
 import 'package:tap_na/features/home/owner_home.dart';
 import 'package:tap_na/features/settings/settings_page.dart';
+import 'package:tap_na/features/shell/app_shell.dart';
 import 'package:flutter/material.dart';
 
 void main() {
@@ -73,5 +74,31 @@ void main() {
     expect(find.text('Add 4x2 widget'), findsOneWidget);
     expect(find.text('Add 2x4 Widget'), findsNothing);
     expect(find.text('Log out'), findsOneWidget);
+  });
+
+  testWidgets('shell uses the floating glass navigation labels', (tester) async {
+    final profile = ProfileData.fromApi({
+      'publicProfileUrl': 'https://tapnam.com/c/ada',
+      'profile': {
+        'name': 'Ada',
+        'title': 'Director',
+        'company': 'Tap Na',
+      },
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(profile: profile, onLogout: () async {}),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Scan'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('Contacts'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+    await tester.tap(find.text('Profile'));
+    await tester.pump();
+    expect(find.text('Edit profile'), findsOneWidget);
+    expect(find.text('Home screen widgets'), findsOneWidget);
   });
 }
