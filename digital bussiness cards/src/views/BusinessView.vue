@@ -16,6 +16,7 @@ import {
   isProfileDeleted,
   isProfileDisabled,
   resolveSocialUrl,
+  mapsSearchUrl,
   isLoggedIn,
   hasMenuContent,
   menuPageHref,
@@ -182,6 +183,15 @@ const visibleTiles = computed(() => {
         ...def,
         detail: contactDetail('website', p.website),
         href: hrefOrEmpty(p.website, 'website'),
+        external: true
+      }
+    }
+    if (key === 'location') {
+      if (!filled(p.address)) return null
+      return {
+        ...def,
+        detail: String(p.address).trim(),
+        href: mapsSearchUrl(p.address),
         external: true
       }
     }

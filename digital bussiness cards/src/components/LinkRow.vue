@@ -76,6 +76,7 @@ const BRAND_PATHS = {
       'M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 010 18M12 3a14.5 14.5 0 000 18'
     ]
   },
+  location: { material: 'location_on' },
   menu: { material: 'restaurant_menu' },
   review: { material: 'star' },
   checkin: { material: 'event_available' },
@@ -93,6 +94,7 @@ const ICON_ALIASES = {
   photo_camera: 'instagram',
   music_note: 'tiktok',
   language: 'website',
+  location_on: 'location',
   restaurant_menu: 'menu',
   star: 'review',
   event_available: 'checkin',

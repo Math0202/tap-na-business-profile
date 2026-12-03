@@ -455,6 +455,12 @@ export function resolveSocialUrl(network, value) {
   }
 }
 
+export function mapsSearchUrl(address) {
+  const query = String(address || '').trim()
+  if (!query) return ''
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query)
+}
+
 export function normalizeSocialFields(data) {
   const networks = ['whatsapp', 'linkedin', 'youtube', 'x', 'facebook', 'instagram', 'tiktok', 'website']
   const out = Object.assign({}, data)

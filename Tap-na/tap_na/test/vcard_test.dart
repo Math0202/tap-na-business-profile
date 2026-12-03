@@ -16,6 +16,7 @@ void main() {
         'company': 'Tap Na',
         'phone': '+264811234567',
         'email': 'ada@tapnam.com',
+        'address': 'Erf 62, Windhoek',
       },
     });
     final vcard = buildShareVcard(profile);
@@ -23,6 +24,7 @@ void main() {
     expect(vcard, contains('FN:Ada Lovelace'));
     expect(vcard, contains('TEL;TYPE=CELL:+264811234567'));
     expect(vcard, contains('EMAIL:ada@tapnam.com'));
+    expect(vcard, contains('ADR;TYPE=WORK:;;Erf 62\\, Windhoek;;;;'));
     expect(vcard, contains('URL:https://tapnam.com/c/ada'));
     expect(vcard, contains('END:VCARD'));
   });

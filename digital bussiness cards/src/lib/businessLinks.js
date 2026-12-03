@@ -3,7 +3,7 @@
  * Check-in and feedback are popups (not tiles).
  */
 
-import { resolveSocialUrl, hasMenuContent, menuPageHref } from './profileStore'
+import { resolveSocialUrl, hasMenuContent, menuPageHref, mapsSearchUrl } from './profileStore'
 
 export const BUSINESS_LINK_DEFS = [
   { key: 'phone', icon: 'phone', label: 'Number', trackKey: 'phone' },
@@ -11,6 +11,7 @@ export const BUSINESS_LINK_DEFS = [
   { key: 'email', icon: 'email', label: 'Email', trackKey: 'email' },
   { key: 'whatsapp', icon: 'whatsapp', label: 'WhatsApp', trackKey: 'whatsapp', external: true },
   { key: 'website', icon: 'website', label: 'Website', trackKey: 'website', external: true },
+  { key: 'location', icon: 'location', label: 'Location', trackKey: 'location', external: true },
   { key: 'menu', icon: 'menu', label: 'Menu', trackKey: 'menu', external: true },
   { key: 'review', icon: 'review', label: 'Google review', trackKey: 'review', external: true },
   { key: 'instagram', icon: 'instagram', label: 'Instagram', trackKey: 'instagram', external: true },
@@ -74,6 +75,7 @@ export function listConfiguredBusinessDestinations(profile) {
   if (profile.showEmail && filled(profile.email)) add('email', 'mailto:' + String(profile.email).trim())
   if (filled(profile.whatsapp)) add('whatsapp', resolveSocialUrl('whatsapp', profile.whatsapp))
   if (filled(profile.website)) add('website', resolveSocialUrl('website', profile.website))
+  if (filled(profile.address)) add('location', mapsSearchUrl(profile.address))
   if (hasMenuContent(profile)) add('menu', menuPageHref(profile))
   if (filled(profile.googleReview)) add('review', resolveSocialUrl('website', profile.googleReview))
   if (filled(profile.instagram)) add('instagram', resolveSocialUrl('instagram', profile.instagram))

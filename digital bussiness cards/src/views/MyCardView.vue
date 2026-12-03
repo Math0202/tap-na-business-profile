@@ -18,6 +18,7 @@ import {
   isProfileDeleted,
   isProfileDisabled,
   resolveSocialUrl,
+  mapsSearchUrl,
   isLoggedIn
 } from '../lib/profileStore'
 import { downloadVcard, profileShareUrl, youtubeEmbedUrl, vcardPhotoLine } from '../lib/shareHelpers'
@@ -328,6 +329,9 @@ async function saveContact() {
       profile.value.phone ? 'TEL;TYPE=CELL:' + profile.value.phone : '',
       profile.value.workCell ? 'TEL;TYPE=WORK:' + profile.value.workCell : '',
       profile.value.email ? 'EMAIL:' + profile.value.email : '',
+      profile.value.address
+        ? 'ADR;TYPE=WORK:;;' + profile.value.address.replace(/,/g, '\\,') + ';;;;'
+        : '',
       contactUrl ? 'URL:' + contactUrl : '',
       photo,
       noteLine,
@@ -721,6 +725,16 @@ watch(() => route.path, () => {
             track-key="website"
             :detail="contactDetail('website', profile.website)"
             :href="filledHref(profile.website, 'website')"
+            :external="true"
+            @track="onLinkTrack"
+          />
+          <LinkRow
+            v-if="String(profile.address || '').trim() && !deleted"
+            icon="location"
+            label="Location"
+            track-key="location"
+            :detail="String(profile.address).trim()"
+            :href="mapsSearchUrl(profile.address)"
             :external="true"
             @track="onLinkTrack"
           />

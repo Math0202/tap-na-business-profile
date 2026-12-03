@@ -7928,7 +7928,10 @@ async function handleApi(request, env, url) {
       instagram: body.instagram !== undefined ? String(body.instagram || '').trim() : profile.instagram,
       tiktok: body.tiktok !== undefined ? String(body.tiktok || '').trim() : profile.tiktok,
       website: body.website !== undefined ? String(body.website || '').trim() : profile.website,
-      address: body.address !== undefined ? String(body.address || '').trim() : profile.address,
+      address:
+        body.address !== undefined
+          ? String(body.address || '').trim().slice(0, 300)
+          : profile.address || '',
       menu_url: body.menuUrl !== undefined ? String(body.menuUrl || '').trim() : profile.menu_url,
       google_review:
         body.googleReview !== undefined ? String(body.googleReview || '').trim() : profile.google_review,
@@ -8832,7 +8835,10 @@ async function handleApi(request, env, url) {
         instagram: body.instagram ?? profile.instagram,
         tiktok: body.tiktok ?? profile.tiktok,
         website: body.website ?? profile.website,
-        address: body.address ?? profile.address,
+        address:
+          body.address !== undefined
+            ? String(body.address || '').trim().slice(0, 300)
+            : profile.address || '',
         menu_url: body.menuUrl ?? profile.menu_url,
         menu_pdf: body.menuPdf !== undefined ? String(body.menuPdf || '').trim() : (profile.menu_pdf || ''),
         menu_images: Array.isArray(body.menuImages)

@@ -1286,6 +1286,22 @@ onMounted(async () => {
           </label>
           <p class="field-hint">Stored for your account — only shown publicly if you opt in.</p>
         </div>
+        <div class="field-group">
+          <label class="field-label" for="field-address-biz">Physical address</label>
+          <div class="field-shell">
+            <span class="material-symbols-outlined field-icon">location_on</span>
+            <input
+              id="field-address-biz"
+              v-model="address"
+              type="text"
+              class="field-input"
+              maxlength="300"
+              placeholder="Street, city"
+              autocomplete="street-address"
+            />
+          </div>
+          <p class="field-hint">Shown as Location on your card and saved with your contact.</p>
+        </div>
         <div class="field-group space-y-3">
           <label class="field-label" for="field-menu">Menu</label>
           <p class="text-gray-500 text-xs">
@@ -1428,6 +1444,22 @@ onMounted(async () => {
             <span class="material-symbols-outlined field-icon">mail</span>
             <input id="field-email-personal" v-model="email" type="email" class="field-input" placeholder="you@example.com" />
           </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="field-address">Physical address</label>
+          <div class="field-shell">
+            <span class="material-symbols-outlined field-icon">location_on</span>
+            <input
+              id="field-address"
+              v-model="address"
+              type="text"
+              class="field-input"
+              maxlength="300"
+              placeholder="Street, city"
+              autocomplete="street-address"
+            />
+          </div>
+          <p class="field-hint">Shown as Location on your card and saved with your contact.</p>
         </div>
         <label class="flex items-center gap-3 card-item-bg rounded-2xl px-4 py-3 cursor-pointer">
           <input v-model="showBooking" type="checkbox" class="rounded border-zinc-600" />
