@@ -70,11 +70,18 @@ class _OwnerHomeState extends State<OwnerHome> {
                     top: 0,
                     left: 0,
                     right: 0,
-                    height: 160,
+                    height: 200,
                     child: _Banner(url: banner),
                   ),
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 200,
+                    child: IgnorePointer(child: _BannerFade()),
+                  ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 92, 24, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 128, 24, 0),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -149,32 +156,7 @@ class _OwnerHomeState extends State<OwnerHome> {
               const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    for (final link in socials)
-                      Material(
-                        color: Colors.white,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => launchUrl(
-                            Uri.parse(link.href),
-                            mode: LaunchMode.externalApplication,
-                          ),
-                          child: SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: Center(
-                              child: BrandMark(iconKey: link.key, size: 22),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                child: _SocialIcons(links: socials),
               ),
             ],
             const SizedBox(height: 16),
@@ -370,38 +352,43 @@ class _Identity extends StatelessWidget {
             profile.title.trim(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AppConstants.textSecondary, fontSize: 14),
+            style: const TextStyle(
+              color: AppConstants.textSecondary,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         if (profile.company.trim().isNotEmpty)
           Text(
             profile.company.trim(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AppConstants.textMuted, fontSize: 14),
+            style: const TextStyle(
+              color: AppConstants.textMuted,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.white,
-                backgroundColor: AppConstants.btnSecondary,
-                shape: const StadiumBorder(
-                  side: BorderSide(color: Color(0xFF3F3F46)),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: const Size(0, 36),
+            Material(
+              color: AppConstants.btnSecondary,
+              shape: const CircleBorder(
+                side: BorderSide(color: Color(0xFF3F3F46)),
               ),
-              onPressed: onShare,
-              icon: TapIcon(lucide.upload, size: 16, onTap: onShare),
-              label: const Text(
-                'Share',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onShare,
+                child: SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: TapIcon(lucide.upload, color: Colors.white, size: 18, onTap: onShare),
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             TextButton.icon(
               style: TextButton.styleFrom(
                 foregroundColor: Colors.white,
@@ -415,13 +402,102 @@ class _Identity extends StatelessWidget {
               onPressed: onEdit,
               icon: TapIcon(lucide.square_pen, size: 16, onTap: onEdit),
               label: const Text(
-                'Edit profile',
+                'Edit',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _BannerFade extends StatelessWidget {
+  const _BannerFade();
+
+  @override
+  Widget build(BuildContext context) {
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0x26121212),
+            Color(0x2E121212),
+            Color(0x57121212),
+            Color(0x8C121212),
+            Color(0xC2121212),
+            Color(0xEB121212),
+            Color(0xFF121212),
+          ],
+          stops: [0, 0.28, 0.46, 0.62, 0.76, 0.88, 1],
+        ),
+      ),
+    );
+  }
+}
+
+class _SocialIcons extends StatelessWidget {
+  const _SocialIcons({required this.links});
+
+  final List<_CardLink> links;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <List<_CardLink>>[];
+    for (var i = 0; i < links.length; i += 5) {
+      final end = i + 5 > links.length ? links.length : i + 5;
+      rows.add(links.sublist(i, end));
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final diameter = constraints.maxWidth / 5;
+        return Column(
+          children: [
+            for (var r = 0; r < rows.length; r++) ...[
+              if (r > 0) const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final link in rows[r])
+                    _SocialButton(link: link, diameter: diameter),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SocialButton extends StatelessWidget {
+  const _SocialButton({required this.link, required this.diameter});
+
+  final _CardLink link;
+  final double diameter;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => launchUrl(
+          Uri.parse(link.href),
+          mode: LaunchMode.externalApplication,
+        ),
+        child: SizedBox(
+          width: diameter,
+          height: diameter,
+          child: Center(
+            child: BrandMark(iconKey: link.key, size: diameter * 0.45),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -437,10 +513,15 @@ class _Banner extends StatelessWidget {
     if (banner == null) {
       return const ColoredBox(color: AppConstants.bgElevated);
     }
-    return Image.network(
-      banner,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => const ColoredBox(color: AppConstants.bgElevated),
+    return ClipRect(
+      child: SizedBox.expand(
+        child: Image.network(
+          banner,
+          fit: BoxFit.fitHeight,
+          alignment: Alignment.center,
+          errorBuilder: (_, _, _) => const ColoredBox(color: AppConstants.bgElevated),
+        ),
+      ),
     );
   }
 }

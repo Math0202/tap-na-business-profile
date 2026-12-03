@@ -47,8 +47,9 @@ void main() {
     expect(find.text('Ada'), findsOneWidget);
     expect(find.text('Director'), findsOneWidget);
     expect(find.text('Tap Na'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
-    expect(find.text('Edit profile'), findsOneWidget);
+    expect(find.text('Share'), findsNothing);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Edit profile'), findsNothing);
     expect(find.text('Call'), findsOneWidget);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Meeting'), findsOneWidget);
@@ -76,6 +77,7 @@ void main() {
     await tester.pump();
     expect(find.text('INSTAGRAM'), findsNothing);
     expect(find.text('WEBSITE'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('LOCATION'), 80);
     expect(find.text('LOCATION'), findsOneWidget);
     expect(find.text('https://tapnam.com'), findsOneWidget);
     expect(find.text('Windhoek'), findsOneWidget);
