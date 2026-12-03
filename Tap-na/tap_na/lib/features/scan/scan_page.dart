@@ -3,12 +3,13 @@ import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/saved_contact.dart';
 
@@ -398,7 +399,7 @@ class _ScanOverlay extends StatelessWidget {
                 left: 12,
                 top: hole.center.dy - 24,
                 child: _SideButton(
-                  icon: Symbols.photo_library,
+                  icon: lucide.gallery_thumbnails,
                   onPressed: onGallery!,
                 ),
               ),
@@ -407,7 +408,7 @@ class _ScanOverlay extends StatelessWidget {
                 right: 12,
                 top: hole.center.dy - 24,
                 child: _SideButton(
-                  icon: torchOn ? Symbols.flashlight_on : Symbols.flashlight_off,
+                  icon: torchOn ? lucide.zap : lucide.zap_off,
                   onPressed: onTorch!,
                 ),
               ),
@@ -442,7 +443,7 @@ class _ScanOverlay extends StatelessWidget {
 class _SideButton extends StatelessWidget {
   const _SideButton({required this.icon, required this.onPressed});
 
-  final IconData icon;
+  final lucide.LucideAnimatedIconData icon;
   final VoidCallback onPressed;
 
   @override
@@ -456,7 +457,7 @@ class _SideButton extends StatelessWidget {
         child: SizedBox(
           width: 48,
           height: 48,
-          child: Icon(icon, color: Colors.white),
+          child: TapIcon(icon, color: Colors.white),
         ),
       ),
     );

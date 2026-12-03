@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:record/record.dart';
 
 import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/saved_contact.dart';
 
@@ -64,7 +65,7 @@ class _NotesPageState extends State<NotesPage> {
               ],
               const Spacer(),
               if (_recording) ...[
-                const Icon(Symbols.mic, color: Colors.white, size: 36),
+                const TapIcon(lucide.mic, color: Colors.white, size: 36, loop: true),
                 const SizedBox(height: 8),
                 Text(
                   elapsed,
@@ -113,7 +114,7 @@ class _NotesPageState extends State<NotesPage> {
                     ),
                   ),
                   onPressed: _busy ? null : _start,
-                  icon: const Icon(Symbols.mic),
+                  icon: const TapIcon(lucide.mic),
                   label: const Text('Record now'),
                 ),
               const Spacer(),
@@ -279,7 +280,7 @@ class _ContactChooserState extends State<_ContactChooser> {
                       _step = _ChooserStep.menu;
                       _error = null;
                     }),
-                    icon: const Icon(Symbols.arrow_back, color: Colors.white),
+                    icon: const TapIcon(lucide.arrow_left, color: Colors.white),
                   ),
                 const Expanded(
                   child: Text(
@@ -311,11 +312,11 @@ class _ContactChooserState extends State<_ContactChooser> {
       case _ChooserStep.menu:
         return Column(
           children: [
-            _choice('In-app contacts', Symbols.contacts, _openApp),
+            _choice('In-app contacts', lucide.users, _openApp),
             const SizedBox(height: 8),
-            _choice('Phone book', Symbols.contact_phone, _openPhone),
+            _choice('Phone book', lucide.id_card, _openPhone),
             const SizedBox(height: 8),
-            _choice('Create new contact', Symbols.person_add, () {
+            _choice('Create new contact', lucide.user_round_plus, () {
               setState(() => _step = _ChooserStep.create);
             }),
           ],
@@ -391,7 +392,7 @@ class _ContactChooserState extends State<_ContactChooser> {
     }
   }
 
-  Widget _choice(String label, IconData icon, VoidCallback onTap) {
+  Widget _choice(String label, lucide.LucideAnimatedIconData icon, VoidCallback onTap) {
     return Material(
       color: AppConstants.btnSecondary,
       borderRadius: BorderRadius.circular(16),
@@ -402,7 +403,7 @@ class _ContactChooserState extends State<_ContactChooser> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              Icon(icon, color: Colors.white),
+              TapIcon(icon, color: Colors.white),
               const SizedBox(width: 12),
               Text(
                 label,

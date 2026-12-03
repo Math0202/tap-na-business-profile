@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:path_drawing/path_drawing.dart';
+
+import '../../core/tap_icon.dart';
 
 class BrandMark extends StatelessWidget {
   const BrandMark({
@@ -17,11 +19,11 @@ class BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (iconKey == 'workCell') {
-      return Icon(Symbols.smartphone, size: size, color: color);
+      return TapIcon(lucide.smartphone_nfc, size: size, color: color);
     }
     final spec = _brands[iconKey];
     if (spec == null) {
-      return Icon(Symbols.link, size: size, color: color);
+      return TapIcon(lucide.link, size: size, color: color);
     }
     return CustomPaint(
       size: Size.square(size),

@@ -2,9 +2,10 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
 import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
 import 'contact_store.dart';
 import 'saved_contact.dart';
 
@@ -118,7 +119,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                       shape: const StadiumBorder(),
                     ),
                     onPressed: () => _toggleAudio(contact.audioPath!),
-                    icon: Icon(_playing ? Symbols.stop_circle : Symbols.play_arrow),
+                    icon: TapIcon(_playing ? lucide.pause : lucide.play),
                     label: Text(_playing ? 'Stop note' : 'Play note'),
                   ),
                 ],

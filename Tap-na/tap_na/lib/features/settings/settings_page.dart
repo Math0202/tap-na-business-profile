@@ -1,10 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/services/session_service.dart';
 import '../widget/pin_widget.dart';
@@ -67,7 +68,7 @@ class SettingsPage extends StatelessWidget {
                 shape: const StadiumBorder(),
               ),
               onPressed: () => _editProfile(profile),
-              icon: const Icon(Symbols.edit, size: 18),
+              icon: const TapIcon(lucide.square_pen, size: 18),
               label: const Text('Edit profile'),
             ),
             const SizedBox(height: 28),
@@ -124,7 +125,7 @@ class SettingsPage extends StatelessWidget {
                 shape: const StadiumBorder(),
               ),
               onPressed: onLogout,
-              icon: const Icon(Symbols.logout),
+              icon: const TapIcon(lucide.logout),
               label: const Text('Log out'),
             ),
           ],
@@ -164,7 +165,7 @@ class _SettingsAvatar extends StatelessWidget {
       backgroundColor: AppConstants.btnSecondary,
       backgroundImage: image,
       child: image == null
-          ? const Icon(Symbols.person, color: Colors.white)
+          ? const TapIcon(lucide.user, color: Colors.white)
           : null,
     );
   }

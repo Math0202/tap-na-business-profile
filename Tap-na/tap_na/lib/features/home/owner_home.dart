@@ -1,12 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/models/vcard.dart';
 import '../../core/services/session_service.dart';
@@ -109,8 +110,8 @@ class _OwnerHomeState extends State<OwnerHome> {
                     children: [
                       const Row(
                         children: [
-                          Icon(
-                            Symbols.format_quote,
+                          TapIcon(
+                            lucide.book_text,
                             color: AppConstants.textSecondary,
                             size: 18,
                           ),
@@ -163,9 +164,10 @@ class _OwnerHomeState extends State<OwnerHome> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      _saving ? Symbols.progress_activity : Symbols.person_add,
+                    TapIcon(
+                      _saving ? lucide.loader_pinwheel : lucide.user_round_plus,
                       size: 22,
+                      loop: _saving,
                     ),
                     const SizedBox(width: 8),
                     Text(_saving ? 'Preparing contact…' : 'Save Contact'),
@@ -276,7 +278,7 @@ class _Identity extends StatelessWidget {
                 child: const SizedBox(
                   width: 36,
                   height: 36,
-                  child: Icon(Symbols.ios_share, color: Colors.white, size: 18),
+                  child: TapIcon(lucide.upload, color: Colors.white, size: 18),
                 ),
               ),
             ),
@@ -291,7 +293,7 @@ class _Identity extends StatelessWidget {
                 minimumSize: const Size(0, 36),
               ),
               onPressed: onEdit,
-              icon: const Icon(Symbols.edit, size: 16),
+              icon: const TapIcon(lucide.square_pen, size: 16),
               label: const Text(
                 'Edit profile',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
@@ -351,7 +353,7 @@ class _Avatar extends StatelessWidget {
             : DecorationImage(image: image, fit: BoxFit.cover),
       ),
       child: image == null
-          ? const Icon(Symbols.person, color: Colors.white, size: 48)
+          ? const TapIcon(lucide.user, color: Colors.white, size: 48)
           : null,
     );
   }
@@ -415,7 +417,10 @@ class _LinkRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Symbols.chevron_right, color: AppConstants.textMuted),
+              const TapIcon(
+                lucide.chevron_right,
+                color: AppConstants.textMuted,
+              ),
             ],
           ),
         ),

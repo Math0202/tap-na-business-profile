@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
 import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
 import '../contacts/contacts_page.dart';
 import '../home/owner_home.dart';
@@ -51,14 +52,11 @@ class _AppShellState extends State<AppShell> {
         selectedIndex: _index,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: const [
-          NavigationDestination(icon: Icon(Symbols.home), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Symbols.qr_code_scanner),
-            label: 'Scan',
-          ),
-          NavigationDestination(icon: Icon(Symbols.mic), label: 'Notes'),
-          NavigationDestination(icon: Icon(Symbols.contacts), label: 'Contacts'),
-          NavigationDestination(icon: Icon(Symbols.person), label: 'Profile'),
+          NavigationDestination(icon: TapIcon(lucide.home), label: 'Home'),
+          NavigationDestination(icon: TapIcon(lucide.scan_text), label: 'Scan'),
+          NavigationDestination(icon: TapIcon(lucide.mic), label: 'Notes'),
+          NavigationDestination(icon: TapIcon(lucide.users), label: 'Contacts'),
+          NavigationDestination(icon: TapIcon(lucide.user), label: 'Profile'),
         ],
         onDestinationSelected: (index) => setState(() => _index = index),
       ),

@@ -1,9 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
 import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
 import 'contact_detail_page.dart';
 import 'contact_store.dart';
 import 'saved_contact.dart';
@@ -114,7 +115,7 @@ class _ContactTile extends StatelessWidget {
                     : null,
                 child: photo != null && File(photo).existsSync()
                     ? null
-                    : const Icon(Symbols.person, color: Colors.white),
+                    : const TapIcon(lucide.user, color: Colors.white),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -144,8 +145,11 @@ class _ContactTile extends StatelessWidget {
                 ),
               ),
               if (contact.audioPath != null)
-                const Icon(Symbols.mic, color: AppConstants.textMuted, size: 18),
-              const Icon(Symbols.chevron_right, color: AppConstants.textMuted),
+                const TapIcon(lucide.mic, color: AppConstants.textMuted, size: 18),
+              const TapIcon(
+                lucide.chevron_right,
+                color: AppConstants.textMuted,
+              ),
             ],
           ),
         ),
