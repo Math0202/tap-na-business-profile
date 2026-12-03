@@ -62,9 +62,9 @@ class _OwnerHomeState extends State<OwnerHome> {
                 ),
               ),
             SizedBox(
-              height: 248,
+              width: double.infinity,
               child: Stack(
-                clipBehavior: Clip.none,
+                alignment: Alignment.topLeft,
                 children: [
                   Positioned(
                     top: 0,
@@ -73,10 +73,8 @@ class _OwnerHomeState extends State<OwnerHome> {
                     height: 160,
                     child: _Banner(url: banner),
                   ),
-                  Positioned(
-                    left: 24,
-                    right: 24,
-                    top: 112,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 92, 24, 0),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -104,7 +102,7 @@ class _OwnerHomeState extends State<OwnerHome> {
             ),
             if (profile.bio.trim().isNotEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -149,34 +147,33 @@ class _OwnerHomeState extends State<OwnerHome> {
               ),
             if (socials.isNotEmpty) ...[
               const SizedBox(height: 16),
-              SizedBox(
-                height: 48,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  itemCount: socials.length,
-                  separatorBuilder: (context, index) => const SizedBox(width: 12),
-                  itemBuilder: (context, index) {
-                    final link = socials[index];
-                    return Material(
-                      color: Colors.white,
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => launchUrl(
-                          Uri.parse(link.href),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: Center(
-                            child: BrandMark(iconKey: link.key, size: 22),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final link in socials)
+                      Material(
+                        color: Colors.white,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => launchUrl(
+                            Uri.parse(link.href),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Center(
+                              child: BrandMark(iconKey: link.key, size: 22),
+                            ),
                           ),
                         ),
                       ),
-                    );
-                  },
+                  ],
                 ),
               ),
             ],
@@ -465,8 +462,8 @@ class _Avatar extends StatelessWidget {
     }
 
     return Container(
-      width: 112,
-      height: 112,
+      width: 136,
+      height: 136,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: AppConstants.btnSecondary,
@@ -476,7 +473,7 @@ class _Avatar extends StatelessWidget {
             : DecorationImage(image: image, fit: BoxFit.cover),
       ),
       child: image == null
-          ? const TapIcon(lucide.user, color: Colors.white, size: 48)
+          ? const TapIcon(lucide.user, color: Colors.white, size: 56)
           : null,
     );
   }
@@ -578,21 +575,25 @@ class _ActionButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           onTap: enabled ? onTap : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (icon != null)
-                  TapIcon(icon!, size: 22, color: color, onTap: enabled ? onTap : null)
+                  TapIcon(icon!, size: 18, color: color, onTap: enabled ? onTap : null)
                 else
-                  BrandMark(iconKey: iconKey ?? 'phone', size: 22, color: color),
-                const SizedBox(height: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                  BrandMark(iconKey: iconKey ?? 'phone', size: 18, color: color),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
