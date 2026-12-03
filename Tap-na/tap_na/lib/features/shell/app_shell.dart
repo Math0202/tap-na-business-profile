@@ -44,15 +44,17 @@ class _AppShellState extends State<AppShell> {
           errorMessage: widget.errorMessage,
           offline: widget.offline,
         ),
-        1 => const ScanPage(),
+        1 => ScanPage(onBack: () => setState(() => _index = 0)),
         2 => const NotesPage(),
         3 => const ContactsPage(),
         _ => SettingsPage(profile: widget.profile, onLogout: widget.onLogout),
       },
-      bottomNavigationBar: _GlassNavBar(
-        index: _index,
-        onSelected: (index) => setState(() => _index = index),
-      ),
+      bottomNavigationBar: _index == 1
+          ? null
+          : _GlassNavBar(
+              index: _index,
+              onSelected: (index) => setState(() => _index = index),
+            ),
     );
   }
 }

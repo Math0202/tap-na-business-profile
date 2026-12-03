@@ -21,6 +21,9 @@ class BrandMark extends StatelessWidget {
     if (iconKey == 'workCell') {
       return TapIcon(lucide.smartphone_nfc, size: size, color: color);
     }
+    if (iconKey == 'location') {
+      return TapIcon(lucide.map_pin, size: size, color: color);
+    }
     final spec = _brands[iconKey];
     if (spec == null) {
       return TapIcon(lucide.link, size: size, color: color);

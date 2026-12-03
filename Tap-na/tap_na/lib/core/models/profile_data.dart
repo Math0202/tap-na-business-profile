@@ -39,6 +39,16 @@ class ProfileData {
   String get phone => _fieldOrLink('phone');
   String get email => _fieldOrLink('email');
 
+  String get profileId {
+    for (final key in ['id', 'remoteProfileId']) {
+      final value = raw[key];
+      if (value == null) continue;
+      final text = value.toString().trim();
+      if (text.isNotEmpty && text != 'null') return text;
+    }
+    return '';
+  }
+
   String _fieldOrLink(String key) {
     final fromRaw = (raw[key] as String? ?? '').trim();
     if (fromRaw.isNotEmpty) return fromRaw;

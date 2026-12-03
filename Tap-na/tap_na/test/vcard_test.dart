@@ -47,12 +47,38 @@ void main() {
     expect(find.text('Ada'), findsOneWidget);
     expect(find.text('Director'), findsOneWidget);
     expect(find.text('Tap Na'), findsOneWidget);
+    expect(find.text('Share'), findsOneWidget);
     expect(find.text('Edit profile'), findsOneWidget);
+    expect(find.text('Call'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Meeting'), findsOneWidget);
     expect(find.text('Save Contact'), findsOneWidget);
-    expect(find.text('NUMBER'), findsOneWidget);
-    expect(find.text('EMAIL'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
+    expect(find.text('NUMBER'), findsNothing);
+    expect(find.text('EMAIL'), findsNothing);
     expect(find.text('Add 2x2 widget'), findsNothing);
     expect(find.text('Add 4x2 widget'), findsNothing);
+  });
+
+  testWidgets('home keeps website and location under the social icons', (tester) async {
+    final profile = ProfileData.fromApi({
+      'publicProfileUrl': 'https://tapnam.com/c/ada',
+      'profile': {
+        'name': 'Ada',
+        'title': 'Director',
+        'company': 'Tap Na',
+        'instagram': 'https://instagram.com/ada',
+        'website': 'https://tapnam.com',
+        'address': 'Windhoek',
+      },
+    });
+    await tester.pumpWidget(MaterialApp(home: OwnerHome(profile: profile)));
+    await tester.pump();
+    expect(find.text('INSTAGRAM'), findsNothing);
+    expect(find.text('WEBSITE'), findsOneWidget);
+    expect(find.text('LOCATION'), findsOneWidget);
+    expect(find.text('https://tapnam.com'), findsOneWidget);
+    expect(find.text('Windhoek'), findsOneWidget);
   });
 
   testWidgets('settings is the only place to pin widgets', (tester) async {

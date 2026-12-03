@@ -16,7 +16,9 @@ import '../contacts/saved_contact.dart';
 enum ScanMode { qr, card, badge }
 
 class ScanPage extends StatefulWidget {
-  const ScanPage({super.key});
+  const ScanPage({super.key, required this.onBack});
+
+  final VoidCallback onBack;
 
   @override
   State<ScanPage> createState() => _ScanPageState();
@@ -58,13 +60,14 @@ class _ScanPageState extends State<ScanPage> {
                 fit: StackFit.expand,
                 children: [
                   _preview(),
-                  _ScanOverlay(
-                    mode: _mode,
-                    torchOn: _torch,
-                    onGallery: _mode == ScanMode.badge ? _pickGallery : null,
-                    onTorch: _mode == ScanMode.badge && _camera != null
-                        ? _toggleTorch
-                        : null,
+                  _ScanOverlay(mode: _mode),
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    child: _RoundControl(
+                      icon: lucide.arrow_left,
+                      onPressed: widget.onBack,
+                    ),
                   ),
                   if (_error != null)
                     Center(
@@ -96,10 +99,27 @@ class _ScanPageState extends State<ScanPage> {
               child: Column(
                 children: [
                   _ModeToggle(mode: _mode, onChanged: _setMode),
-                  if (_mode != ScanMode.qr) ...[
-                    const SizedBox(height: 12),
-                    _Shutter(busy: _busy, onPressed: _capture),
-                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _RoundControl(
+                        icon: lucide.gallery_thumbnails,
+                        enabled: _mode != ScanMode.qr,
+                        onPressed: _mode == ScanMode.qr ? null : _pickGallery,
+                      ),
+                      _Shutter(
+                        busy: _busy,
+                        enabled: _mode != ScanMode.qr,
+                        onPressed: _mode == ScanMode.qr ? null : _capture,
+                      ),
+                      _RoundControl(
+                        icon: _torch ? lucide.zap : lucide.zap_off,
+                        enabled: _torchReady,
+                        onPressed: _torchReady ? _toggleTorch : null,
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -253,28 +273,46 @@ class _ScanPageState extends State<ScanPage> {
     }
   }
 
+  bool get _torchReady {
+    if (_mode == ScanMode.qr) return _scanner != null;
+    final camera = _camera;
+    return camera != null && camera.value.isInitialized;
+  }
+
   Future<void> _pickGallery() async {
+    if (_mode == ScanMode.qr) return;
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (picked == null) return;
+    final badge = _mode == ScanMode.badge;
     await ContactStore.instance.create(
-      source: 'event_badge',
+      source: badge ? 'event_badge' : 'business_card',
       photoPath: picked.path,
     );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         backgroundColor: AppConstants.card,
-        content: Text('Badge photo saved to Contacts.'),
+        content: Text(
+          badge
+              ? 'Badge photo saved to Contacts.'
+              : 'Card photo saved to Contacts.',
+        ),
       ),
     );
   }
 
   Future<void> _toggleTorch() async {
-    final camera = _camera;
-    if (camera == null || !camera.value.isInitialized) return;
     final next = !_torch;
     try {
-      await camera.setFlashMode(next ? FlashMode.torch : FlashMode.off);
+      if (_mode == ScanMode.qr) {
+        final scanner = _scanner;
+        if (scanner == null) return;
+        await scanner.toggleTorch();
+      } else {
+        final camera = _camera;
+        if (camera == null || !camera.value.isInitialized) return;
+        await camera.setFlashMode(next ? FlashMode.torch : FlashMode.off);
+      }
       if (mounted) setState(() => _torch = next);
     } catch (_) {}
   }
@@ -290,17 +328,18 @@ class _ModeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        _chip('QR Code', ScanMode.qr),
+        _chip('QR Code', ScanMode.qr, lucide.scan_text),
         const SizedBox(width: 8),
-        _chip('Business Card', ScanMode.card),
+        _chip('Business Card', ScanMode.card, lucide.id_card),
         const SizedBox(width: 8),
-        _chip('Event Badge', ScanMode.badge),
+        _chip('Event Badge', ScanMode.badge, lucide.badge_alert),
       ],
     );
   }
 
-  Widget _chip(String label, ScanMode value) {
+  Widget _chip(String label, ScanMode value, lucide.LucideAnimatedIconData icon) {
     final selected = mode == value;
+    final color = selected ? Colors.black : Colors.white;
     return Expanded(
       child: Material(
         color: selected ? Colors.white : AppConstants.btnSecondary,
@@ -309,15 +348,29 @@ class _ModeToggle extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: () => onChanged(value),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: selected ? Colors.black : Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TapIcon(
+                  icon,
+                  size: 18,
+                  color: color,
+                  onTap: () => onChanged(value),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -327,20 +380,26 @@ class _ModeToggle extends StatelessWidget {
 }
 
 class _Shutter extends StatelessWidget {
-  const _Shutter({required this.busy, required this.onPressed});
+  const _Shutter({
+    required this.busy,
+    required this.enabled,
+    required this.onPressed,
+  });
 
   final bool busy;
-  final VoidCallback onPressed;
+  final bool enabled;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return Opacity(
+      opacity: enabled ? 1 : 0.35,
       child: Material(
         color: Colors.white,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: busy ? null : onPressed,
+          onTap: enabled && !busy ? onPressed : null,
           child: SizedBox(
             width: 64,
             height: 64,
@@ -369,18 +428,47 @@ class _Shutter extends StatelessWidget {
   }
 }
 
-class _ScanOverlay extends StatelessWidget {
-  const _ScanOverlay({
-    required this.mode,
-    required this.torchOn,
-    this.onGallery,
-    this.onTorch,
+class _RoundControl extends StatelessWidget {
+  const _RoundControl({
+    required this.icon,
+    required this.onPressed,
+    this.enabled = true,
   });
 
+  final lucide.LucideAnimatedIconData icon;
+  final VoidCallback? onPressed;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1 : 0.35,
+      child: Material(
+        color: const Color(0xCC1A1A1A),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: enabled ? onPressed : null,
+          child: SizedBox(
+            width: 52,
+            height: 52,
+            child: TapIcon(
+              icon,
+              color: Colors.white,
+              size: 22,
+              onTap: enabled ? onPressed : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScanOverlay extends StatelessWidget {
+  const _ScanOverlay({required this.mode});
+
   final ScanMode mode;
-  final bool torchOn;
-  final VoidCallback? onGallery;
-  final VoidCallback? onTorch;
 
   @override
   Widget build(BuildContext context) {
@@ -388,31 +476,9 @@ class _ScanOverlay extends StatelessWidget {
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
         final hole = _holeFor(size, mode);
-        return Stack(
-          children: [
-            CustomPaint(
-              size: size,
-              painter: _FramePainter(hole: hole),
-            ),
-            if (mode == ScanMode.badge && onGallery != null)
-              Positioned(
-                left: 12,
-                top: hole.center.dy - 24,
-                child: _SideButton(
-                  icon: lucide.gallery_thumbnails,
-                  onPressed: onGallery!,
-                ),
-              ),
-            if (mode == ScanMode.badge && onTorch != null)
-              Positioned(
-                right: 12,
-                top: hole.center.dy - 24,
-                child: _SideButton(
-                  icon: torchOn ? lucide.zap : lucide.zap_off,
-                  onPressed: onTorch!,
-                ),
-              ),
-          ],
+        return CustomPaint(
+          size: size,
+          painter: _FramePainter(hole: hole),
         );
       },
     );
@@ -433,34 +499,9 @@ class _ScanOverlay extends StatelessWidget {
         }
         return Rect.fromCenter(center: center, width: width, height: height);
       case ScanMode.badge:
-        final side = math.min(size.width - 128, size.height * 0.62);
-        final safe = side.clamp(120.0, size.shortestSide);
-        return Rect.fromCenter(center: center, width: safe, height: safe);
+        final side = math.min(size.width * 0.72, size.height * 0.62);
+        return Rect.fromCenter(center: center, width: side, height: side);
     }
-  }
-}
-
-class _SideButton extends StatelessWidget {
-  const _SideButton({required this.icon, required this.onPressed});
-
-  final lucide.LucideAnimatedIconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xCC1A1A1A),
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onPressed,
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: TapIcon(icon, color: Colors.white),
-        ),
-      ),
-    );
   }
 }
 

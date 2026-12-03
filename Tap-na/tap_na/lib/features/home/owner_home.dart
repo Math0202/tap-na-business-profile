@@ -12,6 +12,8 @@ import '../../core/models/profile_data.dart';
 import '../../core/models/vcard.dart';
 import '../../core/services/session_service.dart';
 import 'brand_icons.dart';
+import 'connect_sheet.dart';
+import 'meeting_sheet.dart';
 import 'share_profile_sheet.dart';
 
 class OwnerHome extends StatefulWidget {
@@ -37,7 +39,12 @@ class _OwnerHomeState extends State<OwnerHome> {
   Widget build(BuildContext context) {
     final profile = widget.profile;
     final banner = _bannerUrl(profile);
-    final rows = _linkRows(profile);
+    final socials = _socialLinks(profile);
+    final website = _websiteLink(profile);
+    final location = _locationLink(profile);
+    final callNumber = _callNumber(profile);
+    final email = profile.email.trim();
+    final ownerPhone = _ownerPhone(profile);
     final message = widget.errorMessage;
 
     return Scaffold(
@@ -140,12 +147,87 @@ class _OwnerHomeState extends State<OwnerHome> {
                   ),
                 ),
               ),
-            const SizedBox(height: 16),
-            for (final row in rows)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                child: _LinkRow(row: row),
+            if (socials.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 48,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  itemCount: socials.length,
+                  separatorBuilder: (context, index) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) {
+                    final link = socials[index];
+                    return Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => launchUrl(
+                          Uri.parse(link.href),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: BrandMark(iconKey: link.key, size: 22),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
+            ],
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                children: [
+                  _ActionButton(
+                    iconKey: 'phone',
+                    label: 'Call',
+                    enabled: callNumber.isNotEmpty,
+                    onTap: () => launchUrl(
+                      Uri.parse('tel:${callNumber.replaceAll(' ', '')}'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _ActionButton(
+                    iconKey: 'email',
+                    label: 'Email',
+                    enabled: email.isNotEmpty,
+                    onTap: () => launchUrl(
+                      Uri.parse('mailto:$email'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _ActionButton(
+                    icon: lucide.calendar_days,
+                    label: 'Meeting',
+                    enabled: true,
+                    onTap: () => showMeetingSheet(context, profile),
+                  ),
+                ],
+              ),
+            ),
+            if (website != null) ...[
+              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: _LinkRow(row: website),
+              ),
+            ],
+            if (location != null) ...[
+              SizedBox(height: website == null ? 16 : 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: _LinkRow(row: location),
+              ),
+            ],
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
               child: FilledButton(
@@ -175,6 +257,45 @@ class _OwnerHomeState extends State<OwnerHome> {
                 ),
               ),
             ),
+            if (!profile.isVenue && ownerPhone.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF27272A),
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(56),
+                    shape: const StadiumBorder(
+                      side: BorderSide(color: Color(0xFF3F3F46)),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onPressed: () => showConnectSheet(
+                    context,
+                    profile: profile,
+                    ownerPhone: ownerPhone,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TapIcon(
+                        lucide.heart_handshake,
+                        size: 22,
+                        onTap: () => showConnectSheet(
+                          context,
+                          profile: profile,
+                          ownerPhone: ownerPhone,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text('Connect'),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -267,19 +388,21 @@ class _Identity extends StatelessWidget {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Material(
-              color: AppConstants.btnSecondary,
-              shape: const CircleBorder(
-                side: BorderSide(color: Color(0xFF3F3F46)),
-              ),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onShare,
-                child: const SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: TapIcon(lucide.upload, color: Colors.white, size: 18),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: AppConstants.btnSecondary,
+                shape: const StadiumBorder(
+                  side: BorderSide(color: Color(0xFF3F3F46)),
                 ),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                minimumSize: const Size(0, 36),
+              ),
+              onPressed: onShare,
+              icon: TapIcon(lucide.upload, size: 16, onTap: onShare),
+              label: const Text(
+                'Share',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
             ),
             TextButton.icon(
@@ -293,7 +416,7 @@ class _Identity extends StatelessWidget {
                 minimumSize: const Size(0, 36),
               ),
               onPressed: onEdit,
-              icon: const TapIcon(lucide.square_pen, size: 16),
+              icon: TapIcon(lucide.square_pen, size: 16, onTap: onEdit),
               label: const Text(
                 'Edit profile',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
@@ -429,6 +552,58 @@ class _LinkRow extends StatelessWidget {
   }
 }
 
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+    this.iconKey,
+    this.icon,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
+  final String? iconKey;
+  final lucide.LucideAnimatedIconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = enabled ? Colors.white : AppConstants.textMuted;
+    return Expanded(
+      child: Material(
+        color: AppConstants.card,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null)
+                  TapIcon(icon!, size: 22, color: color, onTap: enabled ? onTap : null)
+                else
+                  BrandMark(iconKey: iconKey ?? 'phone', size: 22, color: color),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CardLink {
   const _CardLink({
     required this.key,
@@ -443,10 +618,7 @@ class _CardLink {
   final String href;
 }
 
-const _linkOrder = [
-  'phone',
-  'workCell',
-  'email',
+const _socialOrder = [
   'whatsapp',
   'linkedin',
   'youtube',
@@ -454,50 +626,67 @@ const _linkOrder = [
   'x',
   'instagram',
   'tiktok',
-  'website',
 ];
 
-const _linkLabels = {
-  'phone': 'Number',
-  'workCell': 'Work cell',
-  'email': 'Email',
-  'whatsapp': 'WhatsApp',
-  'linkedin': 'LinkedIn',
-  'youtube': 'YouTube',
-  'facebook': 'Facebook',
-  'x': 'X',
-  'instagram': 'Instagram',
-  'tiktok': 'TikTok',
-  'website': 'Website',
-};
-
-List<_CardLink> _linkRows(ProfileData profile) {
-  final values = <String, String>{};
+String _field(ProfileData profile, String key) {
+  final raw = profile.raw[key];
+  if (raw is String && raw.trim().isNotEmpty) return raw.trim();
   for (final link in profile.links) {
-    final value = link.url.trim();
-    if (value.isNotEmpty) values[link.label] = value;
+    if (link.label == key && link.url.trim().isNotEmpty) return link.url.trim();
   }
-  for (final key in _linkOrder) {
-    final raw = profile.raw[key];
-    if (raw is String && raw.trim().isNotEmpty) values[key] = raw.trim();
-  }
+  return '';
+}
 
-  final rows = <_CardLink>[];
-  for (final key in _linkOrder) {
-    final value = values[key];
-    if (value == null || value.isEmpty) continue;
-    final href = _hrefFor(key, value);
-    if (href == null) continue;
-    rows.add(
-      _CardLink(
-        key: key,
-        label: _linkLabels[key] ?? key,
-        detail: value,
-        href: href,
-      ),
-    );
+_CardLink? _linkFor(String key, String label, String value) {
+  final href = _hrefFor(key, value);
+  if (href == null) return null;
+  return _CardLink(key: key, label: label, detail: value, href: href);
+}
+
+List<_CardLink> _socialLinks(ProfileData profile) {
+  final links = <_CardLink>[];
+  for (final key in _socialOrder) {
+    final value = _field(profile, key);
+    if (value.isEmpty) continue;
+    final link = _linkFor(key, key, value);
+    if (link != null) links.add(link);
   }
-  return rows;
+  return links;
+}
+
+_CardLink? _websiteLink(ProfileData profile) {
+  final value = _field(profile, 'website');
+  if (value.isEmpty) return null;
+  return _linkFor('website', 'Website', value);
+}
+
+_CardLink? _locationLink(ProfileData profile) {
+  final value = _field(profile, 'address');
+  final location = value.isNotEmpty ? value : _field(profile, 'location');
+  if (location.isEmpty) return null;
+  final query = Uri.encodeComponent(location);
+  return _CardLink(
+    key: 'location',
+    label: 'Location',
+    detail: location,
+    href: 'https://www.google.com/maps/search/?api=1&query=$query',
+  );
+}
+
+String _callNumber(ProfileData profile) {
+  var phone = profile.phone.trim();
+  if (phone.isEmpty) phone = _field(profile, 'workCell');
+  if (phone.toLowerCase().startsWith('tel:')) phone = phone.substring(4);
+  return phone.trim();
+}
+
+String _ownerPhone(ProfileData profile) {
+  final phone = profile.phone.trim();
+  if (phone.isNotEmpty) return phone;
+  final whatsapp = _field(profile, 'whatsapp');
+  final match = RegExp(r'wa\.me/(\d+)', caseSensitive: false).firstMatch(whatsapp);
+  if (match != null) return match.group(1)!;
+  return whatsapp;
 }
 
 String? _hrefFor(String key, String value) {
