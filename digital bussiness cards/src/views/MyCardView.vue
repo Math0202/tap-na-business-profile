@@ -616,7 +616,7 @@ watch(() => route.path, () => {
         <!-- About / Bio card -->
         <div
           v-if="profile.bio"
-          class="mx-6 mb-4 card-item-bg rounded-2xl p-4 border border-[var(--border)]"
+          class="profile-ink mx-6 mb-4 card-item-bg rounded-2xl p-4 border border-[var(--border)]"
         >
           <div class="flex items-center gap-2 mb-2 text-gray-400">
             <span class="material-symbols-outlined text-[18px]">format_quote</span>
@@ -635,6 +635,7 @@ watch(() => route.path, () => {
             v-if="filledHref(profile.phone, 'phone')"
             icon="phone"
             label="Number"
+            ink
             track-key="phone"
             :detail="contactDetail('phone', profile.phone)"
             :href="filledHref(profile.phone, 'phone')"
@@ -653,6 +654,7 @@ watch(() => route.path, () => {
             v-if="filledHref(profile.email, 'email')"
             icon="email"
             label="Email"
+            ink
             track-key="email"
             :detail="contactDetail('email', profile.email)"
             :href="filledHref(profile.email, 'email')"
@@ -722,6 +724,7 @@ watch(() => route.path, () => {
             v-if="filledHref(profile.website, 'website')"
             icon="website"
             label="Website"
+            ink
             track-key="website"
             :detail="contactDetail('website', profile.website)"
             :href="filledHref(profile.website, 'website')"
@@ -732,6 +735,7 @@ watch(() => route.path, () => {
             v-if="String(profile.address || '').trim() && !deleted"
             icon="location"
             label="Location"
+            ink
             track-key="location"
             :detail="String(profile.address).trim()"
             :href="mapsSearchUrl(profile.address)"
@@ -797,7 +801,7 @@ watch(() => route.path, () => {
           <button
             v-if="showBooking"
             type="button"
-            class="w-full py-4 rounded-full bg-zinc-800 text-white font-bold text-lg hover:bg-zinc-700 transition-all flex items-center justify-center gap-2 border border-zinc-700"
+            class="profile-ink w-full py-4 rounded-full bg-zinc-800 text-white font-bold text-lg hover:bg-zinc-700 transition-all flex items-center justify-center gap-2 border border-zinc-700"
             :class="{ 'opacity-40 pointer-events-none': actionsBlocked }"
             :disabled="actionsBlocked"
             @click="openBooking"
@@ -808,7 +812,7 @@ watch(() => route.path, () => {
           <button
             v-if="showConnect"
             type="button"
-            class="w-full py-4 rounded-full bg-zinc-800 text-white font-bold text-lg hover:bg-zinc-700 transition-all flex items-center justify-center gap-2 border border-zinc-700"
+            class="profile-ink w-full py-4 rounded-full bg-zinc-800 text-white font-bold text-lg hover:bg-zinc-700 transition-all flex items-center justify-center gap-2 border border-zinc-700"
             :class="{ 'opacity-40 pointer-events-none': actionsBlocked }"
             :disabled="actionsBlocked"
             @click="openConnect"

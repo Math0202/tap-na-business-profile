@@ -119,6 +119,41 @@ html, body {
   .bg-black\/70 { background-color: var(--overlay) !important; }
   .security-marquee__item .material-symbols-outlined { color: #059669 !important; }
   .link-row-detail { color: #111111 !important; }
+
+  /* About, call, email, meeting, website, location, connect */
+  .profile-ink,
+  .link-row--ink.card-item-bg {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    border-color: #000000 !important;
+  }
+  .profile-ink,
+  .profile-ink .text-gray-200,
+  .profile-ink .text-gray-300,
+  .profile-ink .text-gray-400,
+  .profile-ink .text-white,
+  .profile-ink .material-symbols-outlined,
+  .link-row--ink .link-row-label,
+  .link-row--ink .link-row-detail,
+  .link-row--ink .link-row-chevron {
+    color: #000000 !important;
+  }
+  .link-row--ink .link-row-icon {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: 1.5px solid #000000;
+  }
+  .link-row--ink .link-row-icon,
+  .link-row--ink .link-row-icon .material-symbols-outlined,
+  .link-row--ink .link-row-icon svg {
+    color: #000000 !important;
+  }
+  .link-row--ink.card-item-bg:hover,
+  button.profile-ink:hover {
+    background-color: #f4f4f5 !important;
+    color: #000000 !important;
+  }
 }
 
 .profile-banner {
