@@ -9,9 +9,7 @@ const props = defineProps({
   href: { type: String, default: '' },
   detail: { type: String, default: '' },
   external: { type: Boolean, default: false },
-  trackKey: { type: String, default: '' },
-  /** Light mode: white row, black label and icon. */
-  ink: { type: Boolean, default: false }
+  trackKey: { type: String, default: '' }
 })
 
 const emit = defineEmits(['track'])
@@ -30,7 +28,6 @@ const isInternal = computed(() => {
 
 const classes = computed(() => [
   'card-item-bg rounded-2xl flex items-center p-4 cursor-pointer hover:bg-zinc-800 transition-colors no-underline',
-  props.ink ? 'link-row--ink' : '',
   disabled.value ? 'opacity-40' : ''
 ])
 
@@ -135,17 +132,17 @@ function IconMark() {
     rel="noopener noreferrer"
     @click="onActivate"
   >
-    <div class="link-row-icon w-12 h-12 rounded-full bg-white flex items-center justify-center text-black mr-4 shadow-lg shrink-0">
+    <div class="w-12 h-12 rounded-full bg-white flex items-center justify-center text-black mr-4 shadow-lg shrink-0">
       <IconMark />
     </div>
     <div class="min-w-0 flex-1 text-left">
       <template v-if="detail">
-        <p class="link-row-label text-[10px] uppercase tracking-wide text-gray-500 leading-none mb-1">{{ label }}</p>
+        <p class="text-[10px] uppercase tracking-wide text-gray-500 leading-none mb-1">{{ label }}</p>
         <p class="link-row-detail text-gray-200 font-medium text-sm truncate">{{ detail }}</p>
       </template>
       <span v-else class="link-row-detail text-gray-300 font-medium text-sm">{{ label }}</span>
     </div>
-    <span class="link-row-chevron material-symbols-outlined text-gray-500 text-[22px] shrink-0 ml-2">chevron_right</span>
+    <span class="material-symbols-outlined text-gray-500 text-[22px] shrink-0 ml-2">chevron_right</span>
   </a>
   <RouterLink
     v-else-if="href && isInternal"
@@ -153,17 +150,17 @@ function IconMark() {
     :class="classes"
     @click="onActivate"
   >
-    <div class="link-row-icon w-12 h-12 rounded-full bg-white flex items-center justify-center text-black mr-4 shadow-lg shrink-0">
+    <div class="w-12 h-12 rounded-full bg-white flex items-center justify-center text-black mr-4 shadow-lg shrink-0">
       <IconMark />
     </div>
     <div class="min-w-0 flex-1 text-left">
       <template v-if="detail">
-        <p class="link-row-label text-[10px] uppercase tracking-wide text-gray-500 leading-none mb-1">{{ label }}</p>
+        <p class="text-[10px] uppercase tracking-wide text-gray-500 leading-none mb-1">{{ label }}</p>
         <p class="link-row-detail text-gray-200 font-medium text-sm truncate">{{ detail }}</p>
       </template>
       <span v-else class="link-row-detail text-gray-300 font-medium text-sm">{{ label }}</span>
     </div>
-    <span class="link-row-chevron material-symbols-outlined text-gray-500 text-[22px] shrink-0 ml-2">chevron_right</span>
+    <span class="material-symbols-outlined text-gray-500 text-[22px] shrink-0 ml-2">chevron_right</span>
   </RouterLink>
   <RouterLink
     v-else
@@ -171,16 +168,16 @@ function IconMark() {
     :class="classes"
     @click="onActivate"
   >
-    <div class="link-row-icon w-12 h-12 rounded-full bg-white flex items-center justify-center text-black mr-4 shadow-lg shrink-0">
+    <div class="w-12 h-12 rounded-full bg-white flex items-center justify-center text-black mr-4 shadow-lg shrink-0">
       <IconMark />
     </div>
     <div class="min-w-0 flex-1 text-left">
       <template v-if="detail">
-        <p class="link-row-label text-[10px] uppercase tracking-wide text-gray-500 leading-none mb-1">{{ label }}</p>
+        <p class="text-[10px] uppercase tracking-wide text-gray-500 leading-none mb-1">{{ label }}</p>
         <p class="link-row-detail text-gray-200 font-medium text-sm truncate">{{ detail }}</p>
       </template>
       <span v-else class="link-row-detail text-gray-300 font-medium text-sm">{{ label }}</span>
     </div>
-    <span class="link-row-chevron material-symbols-outlined text-gray-500 text-[22px] shrink-0 ml-2">chevron_right</span>
+    <span class="material-symbols-outlined text-gray-500 text-[22px] shrink-0 ml-2">chevron_right</span>
   </RouterLink>
 </template>

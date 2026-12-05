@@ -477,7 +477,7 @@ onUnmounted(() => {
         <!-- About business card -->
         <div
           v-if="profile.bio"
-          class="profile-ink mb-4 card-item-bg rounded-2xl p-4 border border-[var(--border)] text-left"
+          class="mb-4 card-item-bg rounded-2xl p-4 border border-[var(--border)] text-left"
         >
           <div class="flex items-center gap-2 mb-2 text-gray-400">
             <span class="material-symbols-outlined text-[18px]">format_quote</span>
@@ -494,7 +494,6 @@ onUnmounted(() => {
             :key="tile.key"
             :icon="tile.icon"
             :label="tile.label"
-            :ink="tile.key === 'phone' || tile.key === 'email' || tile.key === 'website' || tile.key === 'location'"
             :track-key="tile.trackKey"
             :detail="tile.detail"
             :href="tile.href"
