@@ -308,12 +308,34 @@ export function makeBar(
   })
 }
 
+function peakBarColors(rows, base, peak) {
+  const max = Math.max(0, ...rows.map((r) => Number(r.count) || 0))
+  if (!max) return base
+  return rows.map((r) => ((Number(r.count) || 0) === max ? peak : base))
+}
+
 export function makeHourBars(canvas, byHour = []) {
   const rows = Array.from({ length: 24 }, (_, hour) => {
     const hit = byHour.find((h) => Number(h.hour) === hour)
     return { name: String(hour).padStart(2, '0'), count: hit?.count || 0 }
   })
-  return makeBar(canvas, rows, { horizontal: false, color: '#a78bfa' })
+  return makeBar(canvas, rows, {
+    horizontal: false,
+    color: peakBarColors(rows, '#a78bfa', '#fbbf24')
+  })
+}
+
+const WEEKDAY_LABELS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+export function makeWeekdayBars(canvas, byWeekday = []) {
+  const rows = WEEKDAY_LABELS.map((name) => {
+    const hit = (byWeekday || []).find((d) => d.name === name || d.weekday === name)
+    return { name: name.slice(0, 3), count: hit?.count || 0 }
+  })
+  return makeBar(canvas, rows, {
+    horizontal: false,
+    color: peakBarColors(rows, '#34d399', '#fbbf24')
+  })
 }
 
 /** Dual-line owner vs staff login trend. Accepts loginsByBucket or legacy loginsByDay. */

@@ -40,6 +40,18 @@ const topVisibleCount = ref(10)
 
 const funnel = computed(() => props.analytics?.funnel || null)
 const hasData = computed(() => (props.analytics?.totals?.total || 0) > 0)
+const peakHourLabel = computed(() => {
+  const fromSeries = props.analytics?.series?.peakHour
+  let best = fromSeries && Number(fromSeries.count) > 0 ? fromSeries : null
+  if (!best) {
+    for (const row of props.analytics?.series?.byHour || []) {
+      const count = Number(row.count) || 0
+      if (!best || count > Number(best.count || 0)) best = { hour: row.hour, count }
+    }
+  }
+  if (!best || !Number(best.count)) return 'Local time (Africa/Windhoek)'
+  return `Peak ${String(best.hour).padStart(2, '0')}:00 · ${best.count} opens`
+})
 const windowLabel = computed(() => {
   if (props.rangeLabel) return props.rangeLabel
   if (props.days === 'all' || props.days == null) return 'All time'
@@ -268,9 +280,12 @@ onBeforeUnmount(() => clearCharts())
           </div>
         </div>
         <div class="card-item-bg rounded-2xl p-4">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-3">
-            Opens by hour (UTC)
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-400">
+            Opens by hour
           </h3>
+          <p class="text-[11px] mt-1 mb-3" :class="peakHourLabel.startsWith('Peak') ? 'text-amber-200' : 'text-gray-500'">
+            {{ peakHourLabel }}
+          </p>
           <div class="h-56">
             <canvas ref="hourCanvas" />
           </div>

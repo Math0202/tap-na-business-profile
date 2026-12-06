@@ -373,6 +373,56 @@ function countMapEntries(map, { limit = 12, labelUnknown = 'Unknown' } = {}) {
     .slice(0, limit)
 }
 
+/** Demo profile used for product walkthroughs — omit from aggregate dashboards only. */
+const ANALYTICS_EXCLUDED_PROFILE_IDS = ['prof_8f38952cf8e54ef9']
+
+const USAGE_TIME_ZONE = 'Africa/Windhoek'
+const USAGE_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+function zonedWeekdayHour(iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: USAGE_TIME_ZONE,
+      weekday: 'long',
+      hour: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(d)
+    const weekday = parts.find((p) => p.type === 'weekday')?.value || ''
+    const hour = Number(parts.find((p) => p.type === 'hour')?.value)
+    if (!weekday || !Number.isFinite(hour) || hour < 0 || hour > 23) return null
+    return { weekday, hour }
+  } catch {
+    return null
+  }
+}
+
+function peakCountEntry(rows) {
+  let best = null
+  for (const row of rows || []) {
+    const count = Number(row?.count) || 0
+    if (!best || count > best.count) best = { ...row, count }
+  }
+  return best && best.count > 0 ? best : null
+}
+
+async function loadAnalyticsExclusion(env) {
+  const ids = new Set(ANALYTICS_EXCLUDED_PROFILE_IDS)
+  const slugs = new Set()
+  if (!ids.size) return { ids, slugs }
+  try {
+    const filter = [...ids].map((id) => `profile_id.eq.${encodeURIComponent(id)}`).join(',')
+    const cards = await sb(env, `cards?or=(${filter})&select=slug,profile_id`, { skipErrorLog: true })
+    for (const card of cards || []) {
+      if (card?.slug) slugs.add(card.slug)
+    }
+  } catch {
+    /* exclusion still drops the profile id even if slug lookup fails */
+  }
+  return { ids, slugs }
+}
+
 function buildActivityAnalytics(rows = []) {
   const byChannelAll = {}
   const byChannelOpens = {}
@@ -426,8 +476,8 @@ function buildActivityAnalytics(rows = []) {
     }
 
     try {
-      const h = new Date(at).getUTCHours()
-      if (Number.isFinite(h) && isOpen) byHour[h] += 1
+      const zoned = zonedWeekdayHour(at)
+      if (zoned && isOpen) byHour[zoned.hour] += 1
     } catch {
       /* ignore */
     }
@@ -435,6 +485,7 @@ function buildActivityAnalytics(rows = []) {
 
   const total = rows.length
   const seriesByDay = Object.values(byDay).sort((a, b) => a.date.localeCompare(b.date))
+  const byHourRows = byHour.map((count, hour) => ({ hour, count }))
 
   return {
     totals: { total, opens, clicks, shares },
@@ -447,7 +498,8 @@ function buildActivityAnalytics(rows = []) {
     },
     series: {
       byDay: seriesByDay,
-      byHour: byHour.map((count, hour) => ({ hour, count }))
+      byHour: byHourRows,
+      peakHour: peakCountEntry(byHourRows)
     },
     byChannel: countMapEntries(byChannelAll),
     byChannelOpens: countMapEntries(byChannelOpens),
@@ -597,10 +649,25 @@ function buildAdminUsagePayload({
   const visitsByProfile = {}
   const globalClicks = {}
   let totalButtonClicks = 0
+  const weekdayCounts = {
+    Monday: 0,
+    Tuesday: 0,
+    Wednesday: 0,
+    Thursday: 0,
+    Friday: 0,
+    Saturday: 0,
+    Sunday: 0
+  }
+  const hourCounts = Array.from({ length: 24 }, () => 0)
 
   for (const a of activities || []) {
     const pid = slugToProfile[a.slug]
     if (!pid) continue
+    const zoned = zonedWeekdayHour(a.at)
+    if (zoned) {
+      if (weekdayCounts[zoned.weekday] != null) weekdayCounts[zoned.weekday] += 1
+      hourCounts[zoned.hour] += 1
+    }
     if (a.action === 'open') {
       visitsByProfile[pid] = (visitsByProfile[pid] || 0) + 1
       continue
@@ -695,6 +762,8 @@ function buildAdminUsagePayload({
   const totalProfiles = profileRows.length
   const catalogRatio =
     totalProfiles > 0 ? Math.round((withCatalog / totalProfiles) * 1000) / 10 : 0
+  const byWeekday = USAGE_WEEKDAYS.map((name) => ({ name, count: weekdayCounts[name] || 0 }))
+  const byHour = hourCounts.map((count, hour) => ({ hour, count }))
 
   return {
     kpis: {
@@ -711,6 +780,10 @@ function buildAdminUsagePayload({
       financeCalculates
     },
     buttonTotals,
+    byWeekday,
+    byHour,
+    peakWeekday: peakCountEntry(byWeekday),
+    peakHour: peakCountEntry(byHour),
     catalog: {
       withCatalog,
       withoutCatalog,
@@ -3398,6 +3471,261 @@ function isDeliverableEmail(value) {
   return true
 }
 
+/** Domains that look like a typo of a real inbox and bounce. */
+const TYPO_EMAIL_DOMAINS = new Set([
+  'gmal.com',
+  'gmial.com',
+  'gamil.com',
+  'gnail.com',
+  'gmaill.com',
+  'gmai.com',
+  'gmail.co',
+  'gmail.con',
+  'gmail.cm',
+  'hotmal.com',
+  'hotmial.com',
+  'hotmil.com',
+  'hotmail.co',
+  'hotmail.con',
+  'yahooo.com',
+  'yaho.com',
+  'yahoo.co',
+  'yahoo.con',
+  'outloo.com',
+  'outlok.com',
+  'outlook.co',
+  'outlook.con',
+  'icloud.co',
+  'icloud.con',
+  'live.co',
+  'live.con'
+])
+
+/** Throwaway inboxes. Mail to these is not a real recipient. */
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'mailinator.com',
+  'guerrillamail.com',
+  'guerrillamail.net',
+  'guerrillamail.org',
+  'guerrillamail.biz',
+  '10minutemail.com',
+  '10minutemail.net',
+  'tempmail.com',
+  'temp-mail.org',
+  'tempmailo.com',
+  'yopmail.com',
+  'yopmail.fr',
+  'trashmail.com',
+  'trashmail.de',
+  'trash-mail.com',
+  'getnada.com',
+  'dispostable.com',
+  'sharklasers.com',
+  'grr.la',
+  'maildrop.cc',
+  'fakeinbox.com',
+  'fakemail.net',
+  'throwaway.email',
+  'throwawaymail.com',
+  'mailnesia.com',
+  'tempail.com',
+  'discard.email',
+  'moakt.com',
+  'emailondeck.com',
+  'mintemail.com',
+  'mytemp.email',
+  'tmpmail.org',
+  'tmpmail.net',
+  'mailcatch.com',
+  'spamgourmet.com',
+  'spam4.me',
+  'getairmail.com',
+  'inboxkitten.com',
+  'burnermail.io',
+  'mailpoof.com',
+  'mailnull.com',
+  'tempinbox.com'
+])
+
+function emailDomain(email) {
+  const at = String(email || '').lastIndexOf('@')
+  return at >= 0 ? String(email).slice(at + 1).toLowerCase() : ''
+}
+
+function domainInList(domain, list) {
+  const d = String(domain || '').toLowerCase()
+  if (!d || !list) return false
+  if (list.has(d)) return true
+  const parts = d.split('.')
+  if (parts.length > 2 && list.has(parts.slice(-2).join('.'))) return true
+  return false
+}
+
+function undeliverableEmailError(blocked = []) {
+  const err = new Error('This address cannot receive email')
+  err.code = 'undeliverable'
+  err.status = 400
+  err.blocked = blocked
+  return err
+}
+
+async function rememberEmailRecipient(env, email, status, reason, extra = {}) {
+  const addr = String(email || '').trim().toLowerCase()
+  if (!addr || !addr.includes('@')) return
+  const now = new Date().toISOString()
+  const body = {
+    email: addr,
+    status,
+    reason: String(reason || '').slice(0, 300),
+    checked_at: extra.checkedAt || now
+  }
+  if (extra.lastSentAt) body.last_sent_at = extra.lastSentAt
+  try {
+    await sb(env, 'email_recipients?on_conflict=email', {
+      method: 'POST',
+      body,
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      skipErrorLog: true
+    })
+  } catch {
+    /* delivery memory is best-effort */
+  }
+}
+
+async function loadEmailRecipient(env, email) {
+  const addr = String(email || '').trim().toLowerCase()
+  if (!addr) return null
+  try {
+    const rows = await sb(
+      env,
+      `email_recipients?email=eq.${encodeURIComponent(addr)}&select=email,status,reason&limit=1`,
+      { skipErrorLog: true }
+    )
+    return rows?.[0] || null
+  } catch {
+    return null
+  }
+}
+
+/** True when the domain publishes a real MX. Null MX (".") does not count. */
+async function domainHasMx(domain) {
+  const url = `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=MX`
+  const res = await fetch(url, {
+    headers: { Accept: 'application/dns-json' },
+    signal: AbortSignal.timeout(4000)
+  })
+  if (!res.ok) {
+    const err = new Error('mx_lookup_failed')
+    err.transient = true
+    throw err
+  }
+  const data = await res.json().catch(() => null)
+  if (Number(data?.Status) === 3) return false
+  const answers = Array.isArray(data?.Answer) ? data.Answer : []
+  const mx = answers.filter((row) => Number(row.type) === 15)
+  if (!mx.length) return false
+  return mx.some((row) => {
+    const host = String(row.data || '')
+      .trim()
+      .replace(/^\d+\s+/, '')
+      .replace(/\.$/, '')
+      .trim()
+    return Boolean(host && host !== '.')
+  })
+}
+
+/**
+ * First send to an address checks syntax, typo domains, disposable inboxes, and MX.
+ * A stored deliverable / undeliverable / bounced row is reused with no new lookup.
+ * A failed DNS lookup stays unknown so a blip does not permanently block the address.
+ */
+async function screenEmailAddress(env, value) {
+  const email = String(value || '').trim().toLowerCase()
+  if (!email) return { email, status: 'undeliverable', reason: 'invalid_syntax' }
+  if (!isDeliverableEmail(email)) {
+    await rememberEmailRecipient(env, email, 'undeliverable', 'invalid_syntax')
+    return { email, status: 'undeliverable', reason: 'invalid_syntax' }
+  }
+  const domain = emailDomain(email)
+  if (domainInList(domain, TYPO_EMAIL_DOMAINS)) {
+    await rememberEmailRecipient(env, email, 'undeliverable', 'typo_domain')
+    return { email, status: 'undeliverable', reason: 'typo_domain' }
+  }
+  if (domainInList(domain, DISPOSABLE_EMAIL_DOMAINS)) {
+    await rememberEmailRecipient(env, email, 'undeliverable', 'disposable_domain')
+    return { email, status: 'undeliverable', reason: 'disposable_domain' }
+  }
+  const known = await loadEmailRecipient(env, email)
+  if (
+    known &&
+    (known.status === 'deliverable' || known.status === 'undeliverable' || known.status === 'bounced')
+  ) {
+    return { email, status: known.status, reason: known.reason || '', known: true }
+  }
+  try {
+    const ok = await domainHasMx(domain)
+    if (!ok) {
+      await rememberEmailRecipient(env, email, 'undeliverable', 'no_mx')
+      return { email, status: 'undeliverable', reason: 'no_mx' }
+    }
+  } catch {
+    return { email, status: 'unknown', reason: 'mx_lookup_failed' }
+  }
+  await rememberEmailRecipient(env, email, 'deliverable', 'mx_ok')
+  return { email, status: 'deliverable', reason: 'mx_ok' }
+}
+
+async function rejectUndeliverableEmail(env, email) {
+  const verdict = await screenEmailAddress(env, email)
+  if (verdict.status === 'undeliverable' || verdict.status === 'bounced') {
+    return bad('This address cannot receive email', 400)
+  }
+  return null
+}
+
+async function partitionEmailRecipients(env, rawTo) {
+  const seen = new Set()
+  const toList = []
+  const blocked = []
+  for (const item of rawTo) {
+    const email = String(item || '').trim().toLowerCase()
+    if (!email || seen.has(email)) continue
+    seen.add(email)
+    const verdict = await screenEmailAddress(env, email)
+    if (verdict.status === 'undeliverable' || verdict.status === 'bounced') blocked.push(email)
+    else toList.push(email)
+  }
+  return { toList, blocked }
+}
+
+async function finalizeEmailDelivery(env, toList, permanentBounces) {
+  const bounced = new Map()
+  for (const item of Array.isArray(permanentBounces) ? permanentBounces : []) {
+    if (typeof item === 'string') {
+      const email = item.trim().toLowerCase()
+      if (email) bounced.set(email, 'permanent_bounce')
+      continue
+    }
+    const email = String(item?.email || item?.address || '')
+      .trim()
+      .toLowerCase()
+    if (!email) continue
+    bounced.set(email, String(item?.reason || item?.message || 'permanent_bounce').slice(0, 300))
+  }
+  const now = new Date().toISOString()
+  for (const email of toList) {
+    if (bounced.has(email)) {
+      await rememberEmailRecipient(env, email, 'bounced', bounced.get(email), { checkedAt: now })
+    } else {
+      await rememberEmailRecipient(env, email, 'deliverable', 'accepted', {
+        checkedAt: now,
+        lastSentAt: now
+      })
+    }
+  }
+  return [...bounced.keys()]
+}
+
 function defaultEmailFrom(env) {
   return String(env.EMAIL_FROM || env.RESEND_FROM || 'tap-na <welcome@tapnam.com>').trim()
 }
@@ -3922,14 +4250,22 @@ async function sendCloudflareEmail(env, opts = {}) {
         .split(',')
         .map((x) => x.trim())
         .filter(Boolean)
-  const blocked = rawTo.filter((addr) => !isDeliverableEmail(addr))
-  const toList = rawTo.filter((addr) => isDeliverableEmail(addr))
+  const { toList, blocked } = await partitionEmailRecipients(env, rawTo)
   const subject = String(opts.subject || '').trim()
   const html = opts.html != null ? String(opts.html) : ''
   const text = opts.text != null ? String(opts.text) : ''
   if (!toList.length) {
     if (blocked.length) {
-      return { ok: true, skipped: true, reason: 'blocked_or_undeliverable', blocked }
+      if (opts.silentSkip) {
+        return {
+          ok: true,
+          skipped: true,
+          reason: 'undeliverable',
+          blocked,
+          message: 'This address cannot receive email'
+        }
+      }
+      throw undeliverableEmailError(blocked)
     }
     throw new Error('to is required')
   }
@@ -3963,6 +4299,24 @@ async function sendCloudflareEmail(env, opts = {}) {
       }))
     }
     const result = await env.EMAIL.send(payload)
+    const bounced = await finalizeEmailDelivery(
+      env,
+      toList,
+      result?.permanent_bounces || result?.permanentBounces
+    )
+    if (bounced.length >= toList.length) {
+      if (opts.silentSkip) {
+        return {
+          ok: true,
+          skipped: true,
+          reason: 'bounced',
+          blocked: bounced,
+          provider: 'cloudflare-binding',
+          message: 'This address cannot receive email'
+        }
+      }
+      throw undeliverableEmailError(bounced)
+    }
     return {
       ok: true,
       id: result?.messageId || result?.id || '',
@@ -4021,6 +4375,20 @@ async function sendCloudflareEmail(env, opts = {}) {
     e.data = data
     throw e
   }
+  const bounced = await finalizeEmailDelivery(env, toList, data?.result?.permanent_bounces)
+  if (bounced.length >= toList.length) {
+    if (opts.silentSkip) {
+      return {
+        ok: true,
+        skipped: true,
+        reason: 'bounced',
+        blocked: bounced,
+        provider: 'cloudflare-rest',
+        message: 'This address cannot receive email'
+      }
+    }
+    throw undeliverableEmailError(bounced)
+  }
   return {
     ok: true,
     id: data?.result?.message_id || data?.result?.id || '',
@@ -4028,7 +4396,8 @@ async function sendCloudflareEmail(env, opts = {}) {
     delivered: data?.result?.delivered || [],
     queued: data?.result?.queued || [],
     permanent_bounces: data?.result?.permanent_bounces || [],
-    raw: data
+    raw: data,
+    ...(blocked.length ? { blocked } : {})
   }
 }
 
@@ -4070,7 +4439,8 @@ async function sendWelcomeEmail(env, { email, name, cardType }) {
     to: email,
     subject: 'Welcome to tap-na',
     html,
-    text
+    text,
+    silentSkip: true
   })
 }
 
@@ -4094,7 +4464,8 @@ async function sendLoginAlertEmail(env, { email, name }) {
     replyTo: defaultEmailReplyTo(env) || 'welcome@tapnam.com',
     subject: 'tap-na sign-in alert',
     html,
-    text
+    text,
+    silentSkip: true
   })
 }
 
@@ -5317,6 +5688,10 @@ async function handleApi(request, env, url) {
     } else if (!inviteEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)) {
       return bad('Email is required when the card is not claimed yet')
     }
+    if (inviteEmail) {
+      const undeliverable = await rejectUndeliverableEmail(env, inviteEmail)
+      if (undeliverable) return undeliverable
+    }
 
     // Sync card personal type to assigned role
     await sb(env, `cards?id=eq.${encodeURIComponent(card.id)}`, {
@@ -5373,6 +5748,7 @@ async function handleApi(request, env, url) {
         method,
         context: { kind: 'team_invite_email', memberId }
       })
+      if (err?.code === 'undeliverable') return bad('This address cannot receive email', 400)
     }
 
     return json({
@@ -6017,6 +6393,8 @@ async function handleApi(request, env, url) {
     const profile = profiles?.[0]
     const loginEmail = String(profile?.login_email || profile?.email || '').trim().toLowerCase()
     if (profile && loginEmail.includes('@')) {
+      const undeliverable = await rejectUndeliverableEmail(env, loginEmail)
+      if (undeliverable) return undeliverable
       const tempPassword = generateTempPassword()
       const passwordHash = hashPassword(tempPassword)
       await sb(env, `profiles?id=eq.${encodeURIComponent(profile.id)}`, {
@@ -6024,18 +6402,24 @@ async function handleApi(request, env, url) {
         body: { password_hash: passwordHash },
         prefer: 'return=minimal'
       })
-      sendPasswordResetEmail(env, {
-        email: loginEmail,
-        name: profile.name || '',
-        password: tempPassword
-      }).catch((err) => logAppError(env, {
-        source: 'email',
-        message: err?.message || String(err),
-        stack: err?.stack || '',
-        path: pathname,
-        method,
-        context: { kind: 'password_reset_email' }
-      }))
+      try {
+        const sent = await sendPasswordResetEmail(env, {
+          email: loginEmail,
+          name: profile.name || '',
+          password: tempPassword
+        })
+        if (sent?.skipped) return bad('This address cannot receive email', 400)
+      } catch (err) {
+        if (err?.code === 'undeliverable') return bad('This address cannot receive email', 400)
+        logAppError(env, {
+          source: 'email',
+          message: err?.message || String(err),
+          stack: err?.stack || '',
+          path: pathname,
+          method,
+          context: { kind: 'password_reset_email' }
+        })
+      }
     }
     return json({ ok: true, message: okMsg })
   }
@@ -7455,7 +7839,8 @@ async function handleApi(request, env, url) {
     } catch {
       opens = []
     }
-    const activities = mapOpenRows(opens)
+    const exclusion = await loadAnalyticsExclusion(env)
+    const activities = mapOpenRows(opens).filter((row) => !exclusion.slugs.has(row.slug))
     const analytics = buildActivityAnalytics(activities)
 
     const ownerIds = new Set()
@@ -7488,8 +7873,10 @@ async function handleApi(request, env, url) {
       const sessionPath = sessionFilter
         ? `sessions?${sessionFilter}&select=id,profile_id,created_at&order=created_at.desc`
         : `sessions?select=id,profile_id,created_at&order=created_at.desc`
-      const sessions = await sbPaged(env, sessionPath)
-      logins = (sessions || []).length
+      const sessions = ((await sbPaged(env, sessionPath)) || []).filter(
+        (s) => !exclusion.ids.has(s.profile_id)
+      )
+      logins = sessions.length
       const map = {}
       const splitMap = {}
       for (const s of sessions || []) {
@@ -7519,10 +7906,12 @@ async function handleApi(request, env, url) {
     let connections = 0
     try {
       const connPath = connFilter
-        ? `profile_connections?deleted=eq.false&${connFilter}&select=id`
-        : `profile_connections?deleted=eq.false&select=id`
-      const rows = await sbPaged(env, connPath)
-      connections = (rows || []).length
+        ? `profile_connections?deleted=eq.false&${connFilter}&select=id,profile_id`
+        : `profile_connections?deleted=eq.false&select=id,profile_id`
+      const rows = ((await sbPaged(env, connPath)) || []).filter(
+        (row) => !exclusion.ids.has(row.profile_id)
+      )
+      connections = rows.length
     } catch {
       connections = 0
     }
@@ -7549,7 +7938,7 @@ async function handleApi(request, env, url) {
       const byProfile = {}
       for (const row of slugHits) {
         const pid = profileIdBySlug[row.name]
-        if (!pid) continue
+        if (!pid || exclusion.ids.has(pid)) continue
         byProfile[pid] = (byProfile[pid] || 0) + row.count
       }
       topProfiles.push(
@@ -7719,10 +8108,13 @@ async function handleApi(request, env, url) {
     const meetingFilter = timeRangeQuery('created_at', since, until)
     const cartFilter = timeRangeQuery('created_at', since, until)
 
-    const profiles = await sb(
-      env,
-      'profiles?deleted=eq.false&select=id,card_type,name,company,phone,work_cell,email,whatsapp,linkedin,youtube,x,facebook,instagram,tiktok,website,video,show_booking,show_checkin,show_feedback,menu_url,menu_pdf,menu_images,google_review,catalog_items,vehicle_finance,disabled&order=created_at.desc&limit=500'
-    )
+    const exclusion = await loadAnalyticsExclusion(env)
+    const profiles = (
+      await sb(
+        env,
+        'profiles?deleted=eq.false&select=id,card_type,name,company,phone,work_cell,email,whatsapp,linkedin,youtube,x,facebook,instagram,tiktok,website,video,show_booking,show_checkin,show_feedback,menu_url,menu_pdf,menu_images,google_review,catalog_items,vehicle_finance,disabled&order=created_at.desc&limit=500'
+      )
+    )?.filter((row) => !exclusion.ids.has(row.id))
     const cards = await sb(
       env,
       'cards?select=slug,profile_id,deleted&order=created_at.desc&limit=2000'
@@ -7737,7 +8129,7 @@ async function handleApi(request, env, url) {
     } catch {
       opens = []
     }
-    const activities = mapOpenRows(opens)
+    const activities = mapOpenRows(opens).filter((row) => !exclusion.slugs.has(row.slug))
 
     let meetings = []
     try {
@@ -7745,7 +8137,9 @@ async function handleApi(request, env, url) {
         ? `meetings?${meetingFilter}&select=id,profile_id,created_at,status`
         : `meetings?select=id,profile_id,created_at,status`
       meetings = (await sbPaged(env, meetingPath)) || []
-      meetings = meetings.filter((m) => String(m.status || '') !== 'cancelled')
+      meetings = meetings.filter(
+        (m) => String(m.status || '') !== 'cancelled' && !exclusion.ids.has(m.profile_id)
+      )
     } catch {
       meetings = []
     }
@@ -7756,13 +8150,14 @@ async function handleApi(request, env, url) {
         ? `profile_catalog_carts?${cartFilter}&select=id,profile_id,created_at,deleted`
         : `profile_catalog_carts?select=id,profile_id,created_at,deleted`
       carts = (await sbPaged(env, cartPath)) || []
+      carts = carts.filter((c) => !exclusion.ids.has(c.profile_id))
     } catch {
       carts = []
     }
 
     const usage = buildAdminUsagePayload({
       profiles: profiles || [],
-      cards: cards || [],
+      cards: (cards || []).filter((c) => !exclusion.ids.has(c.profile_id)),
       activities,
       meetings,
       carts
@@ -9152,6 +9547,8 @@ async function handleApi(request, env, url) {
 
     if (!name) return bad('Name is required')
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad('Valid email is required')
+    const undeliverableGuest = await rejectUndeliverableEmail(env, email)
+    if (undeliverableGuest) return undeliverableGuest
     if (!cartItems.length) return bad('Cart is empty')
 
     const allowedIds = new Set(catalogItems.map((x) => x.id).filter(Boolean))
@@ -9675,6 +10072,8 @@ async function handleApi(request, env, url) {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return bad('A valid email is required for the calendar invite')
     }
+    const undeliverableGuest = await rejectUndeliverableEmail(env, email)
+    if (undeliverableGuest) return undeliverableGuest
     await ensureProfileStub(env, profileId, name)
     const preferredRaw = body?.preferredAt || body?.preferred_at || null
     let preferredAt = null
@@ -10235,6 +10634,8 @@ async function handleApi(request, env, url) {
 
     if (!name) return bad('Name is required')
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad('Valid email is required')
+    const undeliverableBuyer = await rejectUndeliverableEmail(env, email)
+    if (undeliverableBuyer) return undeliverableBuyer
     if (!phone || phone.replace(/\D/g, '').length < 7) return bad('Valid phone is required')
     if (!town) return bad('Town is required')
     if (!items.length) return bad('Cart is empty')

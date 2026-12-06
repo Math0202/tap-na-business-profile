@@ -32,6 +32,7 @@ import { CARD_ID_LABEL, CARD_ID_HINT } from '../lib/cardLabels'
 import { cardImageSrc } from '../lib/cardLinkStore'
 import { purgeLocalDeletedRecords } from '../lib/salesStore'
 import ActivityCharts from '../components/ActivityCharts.vue'
+import UsageTimeCharts from '../components/UsageTimeCharts.vue'
 import ProfileButtonHits from '../components/ProfileButtonHits.vue'
 
 const route = useRoute()
@@ -1454,6 +1455,13 @@ onMounted(() => {
               </p>
             </div>
           </section>
+
+          <UsageTimeCharts
+            :by-weekday="usageData.byWeekday || []"
+            :by-hour="usageData.byHour || []"
+            :peak-weekday="usageData.peakWeekday"
+            :peak-hour="usageData.peakHour"
+          />
 
           <section class="space-y-3">
             <h3 class="text-sm font-semibold uppercase tracking-wide text-gray-400">All button clicks</h3>
