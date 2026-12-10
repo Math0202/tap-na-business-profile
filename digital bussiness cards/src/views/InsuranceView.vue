@@ -285,25 +285,27 @@ onMounted(load)
           <input v-model="email" type="email" autocomplete="email" class="finance-input mt-1" required>
         </label>
 
-        <label class="block min-w-0">
-          <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">Phone number *</span>
-          <input v-model="phone" type="tel" autocomplete="tel" class="finance-input mt-1" required>
-        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block min-w-0">
+            <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">Phone number *</span>
+            <input v-model="phone" type="tel" autocomplete="tel" class="finance-input mt-1" required>
+          </label>
+          <label class="block min-w-0">
+            <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">ID number</span>
+            <input v-model="idNumber" type="text" autocomplete="off" class="finance-input mt-1">
+          </label>
+        </div>
 
-        <label class="block min-w-0">
-          <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">ID number</span>
-          <input v-model="idNumber" type="text" autocomplete="off" class="finance-input mt-1">
-        </label>
-
-        <label class="block min-w-0">
-          <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">Employer</span>
-          <input v-model="employer" type="text" autocomplete="organization" class="finance-input mt-1">
-        </label>
-
-        <label class="block min-w-0">
-          <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">Occupation</span>
-          <input v-model="occupation" type="text" autocomplete="organization-title" class="finance-input mt-1">
-        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block min-w-0">
+            <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">Employer</span>
+            <input v-model="employer" type="text" autocomplete="organization" class="finance-input mt-1">
+          </label>
+          <label class="block min-w-0">
+            <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">Occupation</span>
+            <input v-model="occupation" type="text" autocomplete="organization-title" class="finance-input mt-1">
+          </label>
+        </div>
 
         <label class="block min-w-0">
           <span class="text-xs font-semibold uppercase tracking-wide text-gray-400">Write a message *</span>
