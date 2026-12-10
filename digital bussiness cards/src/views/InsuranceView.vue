@@ -18,6 +18,7 @@ const submitting = ref(false)
 const submitted = ref(false)
 const errorNote = ref('')
 const profile = ref(null)
+const learnMoreOpen = ref(false)
 
 const categoryId = ref('personal')
 const productId = ref('five_star_plus')
@@ -63,6 +64,15 @@ watch(categoryId, (next) => {
     productId.value = list[0]?.id || ''
   }
 })
+
+function openLearnMore() {
+  if (!selectedProduct.value) return
+  learnMoreOpen.value = true
+}
+
+function closeLearnMore() {
+  learnMoreOpen.value = false
+}
 
 function resetForm() {
   firstName.value = ''
@@ -221,14 +231,23 @@ onMounted(load)
       </p>
 
       <div
-        class="mt-5 rounded-2xl px-4 py-5 flex items-center justify-center min-h-[96px]"
+        class="mt-5 rounded-2xl px-4 py-5 flex items-center justify-between gap-3 min-h-[96px]"
         :class="logoOnDark ? 'bg-[#c8102e]' : 'card-item-bg'"
       >
         <img
           :src="productLogo"
           :alt="selectedProduct?.label || 'Momentum product'"
-          class="max-h-16 max-w-[220px] w-auto object-contain"
+          class="max-h-16 max-w-[180px] w-auto object-contain"
         >
+        <button
+          type="button"
+          class="shrink-0 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide px-3 py-2 rounded-full"
+          :class="logoOnDark ? 'bg-white text-black' : 'bg-white/10 text-white border border-[var(--border-strong)]'"
+          @click="openLearnMore"
+        >
+          <span class="material-symbols-outlined text-[16px]">info</span>
+          Learn more
+        </button>
       </div>
 
       <form class="mt-6 space-y-3" @submit.prevent="submitQuote">
@@ -322,5 +341,77 @@ onMounted(load)
         class="h-8 w-auto object-contain"
       >
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="learnMoreOpen && selectedProduct"
+        class="app-dialog-overlay fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="selectedProduct.label"
+      >
+        <button
+          type="button"
+          class="absolute inset-0 bg-black/55 border-0 cursor-pointer"
+          aria-label="Close"
+          @click="closeLearnMore"
+        />
+        <div class="relative w-full max-w-md max-h-[88vh] card-item-bg rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+          <div class="shrink-0 px-5 py-4 flex items-start justify-between gap-3 border-b border-[var(--border-strong)]">
+            <h2 class="text-lg font-bold tracking-tight pr-2">{{ selectedProduct.label }}</h2>
+            <button
+              type="button"
+              class="w-10 h-10 shrink-0 flex items-center justify-center rounded-full"
+              aria-label="Close"
+              @click="closeLearnMore"
+            >
+              <span class="material-symbols-outlined">close</span>
+            </button>
+          </div>
+          <div class="px-5 py-4 overflow-y-auto flex-1 min-h-0 space-y-4">
+            <div
+              class="rounded-2xl px-4 py-4 flex items-center justify-center"
+              :class="selectedProduct.logoOnDark ? 'bg-[#c8102e]' : 'bg-white/5'"
+            >
+              <img
+                :src="selectedProduct.logo || INSURANCE_FALLBACK_LOGO"
+                :alt="selectedProduct.label"
+                class="max-h-14 max-w-[200px] w-auto object-contain"
+              >
+            </div>
+            <p class="text-sm text-gray-300 leading-relaxed">{{ selectedProduct.summary }}</p>
+            <ul v-if="selectedProduct.highlights?.length" class="space-y-2">
+              <li
+                v-for="line in selectedProduct.highlights"
+                :key="line"
+                class="text-sm text-gray-200 flex gap-2"
+              >
+                <span class="material-symbols-outlined text-[16px] text-gray-500 shrink-0 mt-0.5">check_circle</span>
+                <span>{{ line }}</span>
+              </li>
+            </ul>
+          </div>
+          <div class="shrink-0 px-5 py-4 space-y-2 border-t border-[var(--border-strong)]">
+            <a
+              v-if="selectedProduct.url"
+              :href="selectedProduct.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="w-full py-3 rounded-full bg-white text-black text-sm font-bold flex items-center justify-center gap-2 no-underline"
+            >
+              Visit website
+              <span class="material-symbols-outlined text-[18px]">open_in_new</span>
+            </a>
+            <button
+              type="button"
+              class="w-full py-3 rounded-full border border-[var(--border-strong)] text-sm font-bold"
+              @click="closeLearnMore"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </main>
 </template>
