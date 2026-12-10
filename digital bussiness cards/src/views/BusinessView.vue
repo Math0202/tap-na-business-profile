@@ -25,6 +25,7 @@ import {
 import { downloadVcard, profileShareUrl, vcardPhotoLine } from '../lib/shareHelpers'
 import { preferredShareSlug } from '../lib/cardLinkStore'
 import { vehicleFinanceEnabled } from '../lib/vehicleFinance'
+import { insuranceEnabled } from '../lib/insurance'
 import { trackVisit, trackShare, trackClick, LOCAL_ID } from '../lib/adminStore'
 import { apiLogCardEvent } from '../lib/api'
 import { normalizeLinkOrder, businessLinkDef } from '../lib/businessLinks'
@@ -506,6 +507,13 @@ onUnmounted(() => {
             label="Vehicle financing"
             detail="Estimate a monthly payment"
             :href="`/c/${encodeURIComponent(shareSlug)}/finance`"
+          />
+          <LinkRow
+            v-if="insuranceEnabled(profile) && shareSlug"
+            icon="verified_user"
+            label="Insurance"
+            detail="Get a Momentum short-term quote"
+            :href="`/c/${encodeURIComponent(shareSlug)}/insurance`"
           />
         </section>
 

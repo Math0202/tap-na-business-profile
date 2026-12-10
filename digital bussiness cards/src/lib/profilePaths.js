@@ -18,11 +18,14 @@ export function personalPagePath(slug, page = 'profile') {
         ? '/catalog-cart'
         : page === 'finance'
           ? '/finance'
-          : ''
+          : page === 'insurance'
+            ? '/insurance'
+            : ''
   if (!code) {
     if (page === 'catalog') return '/catalog'
     if (page === 'catalog-cart') return '/catalog-cart'
     if (page === 'finance') return '/finance'
+    if (page === 'insurance') return '/insurance'
     return '/me'
   }
   return `/c/${encodeURIComponent(code)}${suffix}`

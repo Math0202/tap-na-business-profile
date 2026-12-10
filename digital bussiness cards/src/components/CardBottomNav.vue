@@ -14,6 +14,7 @@ import { anyCatalogCartCount, catalogCartCount } from '../lib/profileCatalogCart
 import { hideFloatingChrome } from '../lib/uiChrome'
 import { browsingPersonalSlug, personalPagePath } from '../lib/profilePaths'
 import { normalizeIndustry, vehicleFinanceEnabled } from '../lib/vehicleFinance'
+import { insuranceEnabled } from '../lib/insurance'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +25,7 @@ const guestCartCount = ref(anyCatalogCartCount())
 const canUseTeam = ref(false)
 const hasCatalog = ref(false)
 const financeOn = ref(false)
+const insuranceOn = ref(false)
 let catalogCheckSeq = 0
 
 function activeCatalogItems(list) {
@@ -81,7 +83,7 @@ function ownsViewedCard() {
   if (slug && mineSlug && slug.toLowerCase() === mineSlug.toLowerCase()) return true
   if (
     !slug &&
-    ['/me', '/profile', '/catalog', '/catalog-cart', '/connections', '/team', '/finance', '/cards'].includes(route.path)
+    ['/me', '/profile', '/catalog', '/catalog-cart', '/connections', '/team', '/finance', '/insurance', '/cards'].includes(route.path)
   ) {
     return true
   }
@@ -99,6 +101,10 @@ function refreshAuth() {
   const source = route.path === '/profile' ? loadProfile() : loadPublicProfile()
   const ownIndustry = normalizeIndustry(loadProfile()?.industry) === 'auto_dealer'
   financeOn.value = vehicleFinanceEnabled(source) || (ownsViewedCard() && ownIndustry)
+  insuranceOn.value =
+    insuranceEnabled(source) ||
+    (ownsViewedCard() && insuranceEnabled(loadProfile())) ||
+    insuranceEnabled({ shareSlug: browsingPersonalSlug(route) })
   refreshCatalogVisibility()
 }
 
@@ -141,7 +147,7 @@ const visible = computed(() => {
   ) {
     return true
   }
-  if (p === '/finance') {
+  if (p === '/finance' || p === '/insurance') {
     if (loadViewedProfile()) return !viewedIsTable.value
     return !isTableOwner.value
   }
@@ -168,7 +174,8 @@ const isOwnPersonalNav = computed(() => {
     p === '/catalog-cart' ||
     p === '/connections' ||
     p === '/team' ||
-    p === '/finance'
+    p === '/finance' ||
+    p === '/insurance'
   ) {
     return true
   }
@@ -180,6 +187,7 @@ const isOwnPersonalNav = computed(() => {
 const showCatalogNav = computed(() => hasCatalog.value || isOwnPersonalNav.value)
 
 const showFinanceNav = computed(() => financeOn.value)
+const showInsuranceNav = computed(() => insuranceOn.value)
 
 const navItems = computed(() => {
   const slug = browsingPersonalSlug(route)
@@ -210,6 +218,15 @@ const navItems = computed(() => {
       label: 'Finance',
       icon: 'payments',
       match: (p) => p === '/finance' || /\/c\/[^/]+\/finance$/.test(p)
+    })
+  }
+
+  if (showInsuranceNav.value) {
+    items.push({
+      to: personalPagePath(slug, 'insurance'),
+      label: 'Insurance',
+      icon: 'verified_user',
+      match: (p) => p === '/insurance' || /\/c\/[^/]+\/insurance$/.test(p)
     })
   }
 

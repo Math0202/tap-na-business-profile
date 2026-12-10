@@ -44,6 +44,8 @@ export const CLICK_LABELS = {
   catalog: 'Catalog',
   finance: 'Vehicle finance',
   finance_calculate: 'Finance calculate',
+  insurance: 'Insurance',
+  insurance_quote: 'Insurance quote',
   save_profile_app: 'Save profile app'
 }
 

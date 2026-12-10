@@ -218,6 +218,11 @@ const routes = [
     component: () => import('../views/VehicleFinanceView.vue')
   },
   {
+    path: '/insurance',
+    name: 'insurance',
+    component: () => import('../views/InsuranceView.vue')
+  },
+  {
     path: '/team',
     name: 'team',
     component: () => import('../views/TeamView.vue'),
@@ -237,6 +242,11 @@ const routes = [
     path: '/c/:serial/finance',
     name: 'card-finance',
     component: () => import('../views/VehicleFinanceView.vue')
+  },
+  {
+    path: '/c/:serial/insurance',
+    name: 'card-insurance',
+    component: () => import('../views/InsuranceView.vue')
   },
   {
     path: '/c/:serial',
@@ -269,7 +279,13 @@ router.beforeEach((to, from) => {
     return '/business'
   }
 
-  if (to.path === '/me' || to.path === '/catalog' || to.path === '/catalog-cart' || to.path === '/finance') {
+  if (
+    to.path === '/me' ||
+    to.path === '/catalog' ||
+    to.path === '/catalog-cart' ||
+    to.path === '/finance' ||
+    to.path === '/insurance'
+  ) {
     const slug = slugForLegacyPersonalRedirect(to.path)
     if (slug) {
       const page =
@@ -279,7 +295,9 @@ router.beforeEach((to, from) => {
             ? 'catalog-cart'
             : to.path === '/finance'
               ? 'finance'
-              : 'profile'
+              : to.path === '/insurance'
+                ? 'insurance'
+                : 'profile'
       return { path: personalPagePath(slug, page), query: to.query, hash: to.hash }
     }
   }

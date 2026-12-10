@@ -567,7 +567,35 @@ const USAGE_BUTTON_LABELS = {
   catalog: 'Catalog',
   finance: 'Vehicle finance',
   finance_calculate: 'Finance calculate',
+  insurance: 'Insurance',
+  insurance_quote: 'Insurance quote',
   save_profile_app: 'Save profile app'
+}
+
+const INSURANCE_QUOTE_EMAIL = 'auckmund@gmail.com'
+const INSURANCE_PROFILE_IDS = new Set(['prof_8f38952cf8e54ef9'])
+const INSURANCE_PRODUCTS = {
+  five_star_plus: { label: 'Momentum Five Star Plus', category: 'personal' },
+  woman: { label: 'Woman', category: 'personal' },
+  fifty_five_plus: { label: '55 Plus', category: 'personal' },
+  professional: { label: 'Professional', category: 'personal' },
+  petmed: { label: 'PetMed', category: 'personal' },
+  deposit_assist: { label: 'Deposit Assist', category: 'personal' },
+  mechanical_breakdown: { label: 'Mechanical Breakdown', category: 'personal' },
+  optimum: { label: 'Momentum Optimum', category: 'personal' },
+  multitrade: { label: 'Momentum MultiTrade', category: 'business' },
+  accicare: { label: 'Momentum AcciCare', category: 'specialised' },
+  asset_all_risk: { label: 'Momentum Asset All Risk', category: 'specialised' },
+  engineering: { label: 'Momentum Engineering', category: 'specialised' },
+  guarantees: { label: 'Momentum Guarantees', category: 'specialised' },
+  marine: { label: 'Momentum Marine', category: 'specialised' },
+  specialist_liabilities: { label: 'Momentum Specialist Liabilities', category: 'specialised' },
+  multifarm: { label: 'Momentum MultiFarm', category: 'agriculture' },
+  smart: { label: 'Momentum smART', category: 'smart' }
+}
+
+function insuranceQuoteAllowed(profileId) {
+  return INSURANCE_PROFILE_IDS.has(String(profileId || '').trim())
 }
 
 function usageButtonKeyFromAction(action) {
@@ -628,6 +656,10 @@ function presentButtonsForProfile(row) {
   if (finance.enabled) {
     keys.add('finance')
     keys.add('finance_calculate')
+  }
+  if (insuranceQuoteAllowed(row.id)) {
+    keys.add('insurance')
+    keys.add('insurance_quote')
   }
   return [...keys]
 }
@@ -9515,6 +9547,132 @@ async function handleApi(request, env, url) {
       ownerName: pageName,
       catalogItems: items
     })
+  }
+
+  const insuranceQuoteMatch = pathname.match(/^\/api\/profiles\/([^/]+)\/insurance-quote$/)
+  if (insuranceQuoteMatch && method === 'POST') {
+    const pageProfileId = decodeURIComponent(insuranceQuoteMatch[1])
+    if (!insuranceQuoteAllowed(pageProfileId)) return bad('Insurance quotes are not available on this card', 404)
+
+    const pageRows = await sb(
+      env,
+      `profiles?id=eq.${encodeURIComponent(pageProfileId)}&select=id,name,company,email,login_email,disabled`
+    )
+    const recipient = pageRows?.[0]
+    if (!recipient) return bad('Profile not found', 404)
+    if (recipient.disabled) return bad('This profile is disabled', 403)
+
+    const body = await readJson(request)
+    const productId = String(body?.productId || '').trim()
+    const category = String(body?.category || '').trim()
+    const catalog = INSURANCE_PRODUCTS[productId]
+    if (!catalog || catalog.category !== category) return bad('Select a valid insurance product')
+
+    const firstName = String(body?.firstName || '').trim().slice(0, 80)
+    const surname = String(body?.surname || '').trim().slice(0, 80)
+    const email = String(body?.email || '').trim().toLowerCase().slice(0, 200)
+    const phone = String(body?.phone || '').trim().slice(0, 40)
+    const idNumber = String(body?.idNumber || '').trim().slice(0, 40)
+    const employer = String(body?.employer || '').trim().slice(0, 120)
+    const occupation = String(body?.occupation || '').trim().slice(0, 120)
+    const message = String(body?.message || '').trim().slice(0, 2000)
+    const productLabel = catalog.label
+    const fullName = `${firstName} ${surname}`.trim()
+
+    if (!firstName) return bad('First name is required')
+    if (!surname) return bad('Surname is required')
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad('Valid email is required')
+    const undeliverableGuest = await rejectUndeliverableEmail(env, email)
+    if (undeliverableGuest) return undeliverableGuest
+    if (!phone) return bad('Phone number is required')
+    if (!message) return bad('Please write a message')
+
+    const hostName = String(recipient.name || recipient.company || 'tap-na host').trim() || 'tap-na host'
+    const subject = `Insurance quote — ${fullName} — ${productLabel}`
+    const detailsHtml = `
+      <p style="margin:0 0 8px;"><strong>Product:</strong> ${escapeHtml(productLabel)}</p>
+      <p style="margin:0 0 8px;"><strong>Category:</strong> ${escapeHtml(category)}</p>
+      <p style="margin:0 0 8px;"><strong>Name:</strong> ${escapeHtml(fullName)}</p>
+      <p style="margin:0 0 8px;"><strong>Email:</strong> ${escapeHtml(email)}</p>
+      <p style="margin:0 0 8px;"><strong>Phone:</strong> ${escapeHtml(phone)}</p>
+      <p style="margin:0 0 8px;"><strong>ID number:</strong> ${escapeHtml(idNumber || '—')}</p>
+      <p style="margin:0 0 8px;"><strong>Employer:</strong> ${escapeHtml(employer || '—')}</p>
+      <p style="margin:0 0 8px;"><strong>Occupation:</strong> ${escapeHtml(occupation || '—')}</p>
+      <p style="margin:12px 0 8px;"><strong>Message:</strong><br>${escapeHtml(message).replace(/\n/g, '<br>')}</p>`
+    const detailsText = [
+      `Product: ${productLabel}`,
+      `Category: ${category}`,
+      `Name: ${fullName}`,
+      `Email: ${email}`,
+      `Phone: ${phone}`,
+      `ID number: ${idNumber || '—'}`,
+      `Employer: ${employer || '—'}`,
+      `Occupation: ${occupation || '—'}`,
+      `Message: ${message}`
+    ].join('\n')
+
+    try {
+      const sends = [
+        sendCloudflareEmail(env, {
+          to: INSURANCE_QUOTE_EMAIL,
+          replyTo: email,
+          subject,
+          html: transactionalShell({
+            title: 'New insurance quote request',
+            intro: `${fullName} requested a Momentum Short-Term Insurance quote via ${hostName}.`,
+            bodyHtml: detailsHtml,
+            footerNote: 'Reply to this email to contact the guest.'
+          }),
+          text: [subject, detailsText].join('\n\n')
+        }),
+        sendCloudflareEmail(env, {
+          to: email,
+          replyTo: INSURANCE_QUOTE_EMAIL,
+          subject: `Your insurance quote request — ${productLabel}`,
+          html: transactionalShell({
+            title: 'Quote request sent',
+            intro: `Hi ${firstName}, we received your Momentum Short-Term Insurance quote request.`,
+            bodyHtml: `
+              <p style="margin:0 0 8px;"><strong>Product:</strong> ${escapeHtml(productLabel)}</p>
+              ${message ? `<p style="margin:12px 0 8px;"><strong>Your message:</strong><br>${escapeHtml(message).replace(/\n/g, '<br>')}</p>` : ''}
+              <p style="margin:12px 0 0;">A consultant will follow up by email or phone.</p>`,
+            footerNote: 'Sent via tap-na insurance quotes.'
+          }),
+          text: [
+            `Hi ${firstName}, we received your quote request for ${productLabel}.`,
+            message ? `Your message: ${message}` : '',
+            'A consultant will follow up by email or phone.'
+          ]
+            .filter(Boolean)
+            .join('\n')
+        })
+      ]
+      await Promise.all(
+        sends.map((p) =>
+          p.catch((err) =>
+            logAppError(env, {
+              source: 'email',
+              message: err?.message || String(err),
+              stack: err?.stack || '',
+              path: pathname,
+              method,
+              context: { kind: 'insurance_quote_email', profileId: pageProfileId }
+            })
+          )
+        )
+      )
+    } catch (err) {
+      await logAppError(env, {
+        source: 'email',
+        message: err?.message || String(err),
+        stack: err?.stack || '',
+        path: pathname,
+        method,
+        context: { kind: 'insurance_quote_email_build', profileId: pageProfileId }
+      })
+    }
+
+    return json({ ok: true })
   }
 
   const catalogCartSubmitMatch = pathname.match(/^\/api\/profiles\/([^/]+)\/catalog-cart$/)
