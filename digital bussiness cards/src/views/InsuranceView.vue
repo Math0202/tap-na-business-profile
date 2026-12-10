@@ -232,7 +232,7 @@ onMounted(load)
 
       <div
         class="mt-5 rounded-2xl px-4 py-5 flex items-center justify-between gap-3 min-h-[96px]"
-        :class="logoOnDark ? 'bg-[#c8102e]' : 'card-item-bg'"
+        :class="logoOnDark ? 'bg-[#c8102e]' : 'bg-white'"
       >
         <img
           :src="productLogo"
@@ -242,7 +242,7 @@ onMounted(load)
         <button
           type="button"
           class="shrink-0 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide px-3 py-2 rounded-full"
-          :class="logoOnDark ? 'bg-white text-black' : 'bg-white/10 text-white border border-[var(--border-strong)]'"
+          :class="logoOnDark ? 'bg-white text-black' : 'bg-black/5 text-black border border-black/15'"
           @click="openLearnMore"
         >
           <span class="material-symbols-outlined text-[16px]">info</span>
@@ -373,7 +373,7 @@ onMounted(load)
           <div class="px-5 py-4 overflow-y-auto flex-1 min-h-0 space-y-4">
             <div
               class="rounded-2xl px-4 py-4 flex items-center justify-center"
-              :class="selectedProduct.logoOnDark ? 'bg-[#c8102e]' : 'bg-white/5'"
+              :class="selectedProduct.logoOnDark ? 'bg-[#c8102e]' : 'bg-white'"
             >
               <img
                 :src="selectedProduct.logo || INSURANCE_FALLBACK_LOGO"

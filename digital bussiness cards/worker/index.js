@@ -574,24 +574,124 @@ const USAGE_BUTTON_LABELS = {
 
 const INSURANCE_QUOTE_EMAIL = 'auckmund@gmail.com'
 const INSURANCE_PROFILE_IDS = new Set(['prof_8f38952cf8e54ef9'])
+const INSURANCE_ASSET_BASE = 'https://tapnam.com'
+const MSTI_SITE = 'https://momentumshortterminsurance.com.na'
+const INSURANCE_CATEGORY_LABELS = {
+  personal: 'Personal',
+  business: 'Business',
+  specialised: 'Specialised',
+  agriculture: 'Agriculture',
+  smart: 'smART'
+}
 const INSURANCE_PRODUCTS = {
-  five_star_plus: { label: 'Momentum Five Star Plus', category: 'personal' },
-  woman: { label: 'Woman', category: 'personal' },
-  fifty_five_plus: { label: '55 Plus', category: 'personal' },
-  professional: { label: 'Professional', category: 'personal' },
-  petmed: { label: 'PetMed', category: 'personal' },
-  deposit_assist: { label: 'Deposit Assist', category: 'personal' },
-  mechanical_breakdown: { label: 'Mechanical Breakdown', category: 'personal' },
-  optimum: { label: 'Momentum Optimum', category: 'personal' },
-  multitrade: { label: 'Momentum MultiTrade', category: 'business' },
-  accicare: { label: 'Momentum AcciCare', category: 'specialised' },
-  asset_all_risk: { label: 'Momentum Asset All Risk', category: 'specialised' },
-  engineering: { label: 'Momentum Engineering', category: 'specialised' },
-  guarantees: { label: 'Momentum Guarantees', category: 'specialised' },
-  marine: { label: 'Momentum Marine', category: 'specialised' },
-  specialist_liabilities: { label: 'Momentum Specialist Liabilities', category: 'specialised' },
-  multifarm: { label: 'Momentum MultiFarm', category: 'agriculture' },
-  smart: { label: 'Momentum smART', category: 'smart' }
+  five_star_plus: {
+    label: 'Momentum Five Star Plus',
+    category: 'personal',
+    logo: '/msti/Five-Star-Plus-Primary.png',
+    url: `${MSTI_SITE}/five-star-plus/`
+  },
+  woman: {
+    label: 'Woman',
+    category: 'personal',
+    logo: '/msti/MSTI-Icon-Hand-Bag.png',
+    url: `${MSTI_SITE}/five-star-plus-variations/#women`
+  },
+  fifty_five_plus: {
+    label: '55 Plus',
+    category: 'personal',
+    logo: '/msti/MSTI-Icon-Elderly.png',
+    url: `${MSTI_SITE}/five-star-plus-variations/#55plus`
+  },
+  professional: {
+    label: 'Professional',
+    category: 'personal',
+    logo: '/msti/MSTI-Icon-User.png',
+    url: `${MSTI_SITE}/five-star-plus-variations/#professional`
+  },
+  petmed: {
+    label: 'PetMed',
+    category: 'personal',
+    logo: '/msti/MSTI-Icon-Pet.png',
+    url: `${MSTI_SITE}/five-star-plus-add-on/#petmed`
+  },
+  deposit_assist: {
+    label: 'Deposit Assist',
+    category: 'personal',
+    logo: '/msti/MSTI-Icon-Deposit-Assist.png',
+    url: `${MSTI_SITE}/five-star-plus-add-on/#deposit-assist`
+  },
+  mechanical_breakdown: {
+    label: 'Mechanical Breakdown',
+    category: 'personal',
+    logo: '/msti/MSTI-Icon-Car.png',
+    url: `${MSTI_SITE}/five-star-plus-add-on/#mechanical-breakdown`
+  },
+  optimum: {
+    label: 'Momentum Optimum',
+    category: 'personal',
+    logo: '/msti/Optimum.png',
+    url: `${MSTI_SITE}/momentum-optimum/`
+  },
+  multitrade: {
+    label: 'Momentum MultiTrade',
+    category: 'business',
+    logo: '/msti/multi-trade.png',
+    url: `${MSTI_SITE}/business/#multitrade`
+  },
+  accicare: {
+    label: 'Momentum AcciCare',
+    category: 'specialised',
+    logo: '/msti/accicare-white.png',
+    logoOnDark: true,
+    url: `${MSTI_SITE}/accicare/`
+  },
+  asset_all_risk: {
+    label: 'Momentum Asset All Risk',
+    category: 'specialised',
+    logo: '/msti/assets-all-risk-white.png',
+    logoOnDark: true,
+    url: `${MSTI_SITE}/specialised/`
+  },
+  engineering: {
+    label: 'Momentum Engineering',
+    category: 'specialised',
+    logo: '/msti/engineering-white.png',
+    logoOnDark: true,
+    url: `${MSTI_SITE}/specialised/`
+  },
+  guarantees: {
+    label: 'Momentum Guarantees',
+    category: 'specialised',
+    logo: '/msti/guarantees-white.png',
+    logoOnDark: true,
+    url: `${MSTI_SITE}/specialised/`
+  },
+  marine: {
+    label: 'Momentum Marine',
+    category: 'specialised',
+    logo: '/msti/marine-white.png',
+    logoOnDark: true,
+    url: `${MSTI_SITE}/marine/`
+  },
+  specialist_liabilities: {
+    label: 'Momentum Specialist Liabilities',
+    category: 'specialised',
+    logo: '/msti/specialist-liabilities-white.png',
+    logoOnDark: true,
+    url: `${MSTI_SITE}/specialist-liabilities/`
+  },
+  multifarm: {
+    label: 'Momentum MultiFarm',
+    category: 'agriculture',
+    logo: '/msti/multi-farm.png',
+    url: `${MSTI_SITE}/agriculture/#multifarm`
+  },
+  smart: {
+    label: 'Momentum smART',
+    category: 'smart',
+    logo: '/msti/MSTI-smART-Slogan-Colour.png',
+    url: `${MSTI_SITE}/smart/`
+  }
 }
 
 function insuranceQuoteAllowed(profileId) {
@@ -4444,6 +4544,88 @@ function transactionalShell({ title, intro, bodyHtml, footerNote }) {
   ${intro ? `<p style="margin:0 0 16px;color:#555;font-size:14px;">${escapeHtml(intro)}</p>` : ''}
   ${bodyHtml || ''}
   ${footerNote ? `<p style="font-size:12px;color:#777;margin:24px 0 0;">${escapeHtml(footerNote)}</p>` : ''}
+</body>
+</html>`.trim()
+}
+
+function insuranceAssetUrl(path) {
+  const raw = String(path || '').trim()
+  if (!raw) return `${INSURANCE_ASSET_BASE}/msti/MSTI-Logo-Primary.png`
+  if (/^https?:\/\//i.test(raw)) return raw
+  return `${INSURANCE_ASSET_BASE}${raw.startsWith('/') ? raw : `/${raw}`}`
+}
+
+function insuranceQuoteEmailHtml({ title, intro, product, categoryLabel, details, ctaUrl, footerNote }) {
+  const onDark = product?.logoOnDark === true
+  const productLogo = insuranceAssetUrl(product?.logo)
+  const stripBg = onDark ? '#c8102e' : '#ffffff'
+  const nameColor = onDark ? '#ffffff' : '#111111'
+  const catColor = onDark ? '#f7c9d0' : '#666666'
+  const rows = (Array.isArray(details) ? details : []).filter((row) => row && row.label)
+  const rowsHtml = rows
+    .map((row, i) => {
+      const bg = i % 2 === 0 ? '#f7f7f7' : '#ffffff'
+      return `<tr>
+        <td style="padding:10px 12px;font-size:12px;color:#666;width:38%;border-bottom:1px solid #eee;background:${bg};">${escapeHtml(row.label)}</td>
+        <td style="padding:10px 12px;font-size:14px;color:#111;border-bottom:1px solid #eee;background:${bg};">${row.html ? row.html : escapeHtml(row.value || '—')}</td>
+      </tr>`
+    })
+    .join('')
+  const cta = ctaUrl
+    ? `<tr><td style="padding:16px 24px 8px;">
+        <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#c8102e;color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;padding:12px 20px;border-radius:999px;">View product</a>
+      </td></tr>`
+    : ''
+  return `
+<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:0;background:#ececec;font-family:Arial,Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ececec;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
+          <tr>
+            <td style="background:#c8102e;padding:20px 24px;text-align:center;">
+              <img src="${insuranceAssetUrl('/msti/MSTI-Logo-White.png')}" alt="Momentum Short-Term Insurance" width="180" style="display:inline-block;max-width:180px;height:auto;border:0;">
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 24px 8px;">
+              <h1 style="margin:0 0 8px;font-size:20px;line-height:1.3;color:#111;">${escapeHtml(title)}</h1>
+              ${intro ? `<p style="margin:0;font-size:14px;line-height:1.5;color:#555;">${escapeHtml(intro)}</p>` : ''}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:${stripBg};border:1px solid ${onDark ? '#c8102e' : '#e5e5e5'};border-radius:10px;">
+                <tr>
+                  <td style="padding:18px 16px;text-align:center;">
+                    <img src="${productLogo}" alt="${escapeHtml(product?.label || 'Product')}" width="200" style="display:inline-block;max-width:200px;max-height:72px;height:auto;border:0;">
+                    <p style="margin:12px 0 0;font-size:16px;font-weight:bold;color:${nameColor};">${escapeHtml(product?.label || '')}</p>
+                    ${categoryLabel ? `<p style="margin:4px 0 0;font-size:12px;letter-spacing:0.04em;text-transform:uppercase;color:${catColor};">${escapeHtml(categoryLabel)}</p>` : ''}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          ${rowsHtml ? `<tr><td style="padding:0 24px 8px;">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #eee;border-radius:10px;overflow:hidden;">${rowsHtml}</table>
+          </td></tr>` : ''}
+          ${cta}
+          <tr>
+            <td style="padding:20px 24px 8px;text-align:center;">
+              <img src="${insuranceAssetUrl('/msti/MSTI-Logo-Primary.png')}" alt="Momentum Short-Term Insurance" width="120" style="display:inline-block;max-width:120px;height:auto;border:0;">
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 24px 24px;text-align:center;">
+              <p style="margin:0;font-size:11px;color:#888;">${escapeHtml(footerNote || 'Sent via tap-na · tapnam.com')}</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`.trim()
 }
@@ -9589,19 +9771,11 @@ async function handleApi(request, env, url) {
 
     const hostName = String(recipient.name || recipient.company || 'tap-na host').trim() || 'tap-na host'
     const subject = `Insurance quote — ${fullName} — ${productLabel}`
-    const detailsHtml = `
-      <p style="margin:0 0 8px;"><strong>Product:</strong> ${escapeHtml(productLabel)}</p>
-      <p style="margin:0 0 8px;"><strong>Category:</strong> ${escapeHtml(category)}</p>
-      <p style="margin:0 0 8px;"><strong>Name:</strong> ${escapeHtml(fullName)}</p>
-      <p style="margin:0 0 8px;"><strong>Email:</strong> ${escapeHtml(email)}</p>
-      <p style="margin:0 0 8px;"><strong>Phone:</strong> ${escapeHtml(phone)}</p>
-      <p style="margin:0 0 8px;"><strong>ID number:</strong> ${escapeHtml(idNumber || '—')}</p>
-      <p style="margin:0 0 8px;"><strong>Employer:</strong> ${escapeHtml(employer || '—')}</p>
-      <p style="margin:0 0 8px;"><strong>Occupation:</strong> ${escapeHtml(occupation || '—')}</p>
-      <p style="margin:12px 0 8px;"><strong>Message:</strong><br>${escapeHtml(message).replace(/\n/g, '<br>')}</p>`
+    const categoryLabel = INSURANCE_CATEGORY_LABELS[category] || category
+    const messageHtml = escapeHtml(message).replace(/\n/g, '<br>')
     const detailsText = [
       `Product: ${productLabel}`,
-      `Category: ${category}`,
+      `Category: ${categoryLabel}`,
       `Name: ${fullName}`,
       `Email: ${email}`,
       `Phone: ${phone}`,
@@ -9610,6 +9784,11 @@ async function handleApi(request, env, url) {
       `Occupation: ${occupation || '—'}`,
       `Message: ${message}`
     ].join('\n')
+    const quoteEmailOpts = {
+      product: catalog,
+      categoryLabel,
+      ctaUrl: catalog.url || ''
+    }
 
     try {
       const sends = [
@@ -9617,11 +9796,20 @@ async function handleApi(request, env, url) {
           to: INSURANCE_QUOTE_EMAIL,
           replyTo: email,
           subject,
-          html: transactionalShell({
-            title: 'New insurance quote request',
+          html: insuranceQuoteEmailHtml({
+            ...quoteEmailOpts,
+            title: 'New quote request',
             intro: `${fullName} requested a Momentum Short-Term Insurance quote via ${hostName}.`,
-            bodyHtml: detailsHtml,
-            footerNote: 'Reply to this email to contact the guest.'
+            details: [
+              { label: 'Name', value: fullName },
+              { label: 'Email', value: email },
+              { label: 'Phone', value: phone },
+              { label: 'ID number', value: idNumber || '—' },
+              { label: 'Employer', value: employer || '—' },
+              { label: 'Occupation', value: occupation || '—' },
+              { label: 'Message', html: messageHtml }
+            ],
+            footerNote: 'Reply to this email to contact the guest. Sent via tap-na · tapnam.com'
           }),
           text: [subject, detailsText].join('\n\n')
         }),
@@ -9629,14 +9817,15 @@ async function handleApi(request, env, url) {
           to: email,
           replyTo: INSURANCE_QUOTE_EMAIL,
           subject: `Your insurance quote request — ${productLabel}`,
-          html: transactionalShell({
-            title: 'Quote request sent',
-            intro: `Hi ${firstName}, we received your Momentum Short-Term Insurance quote request.`,
-            bodyHtml: `
-              <p style="margin:0 0 8px;"><strong>Product:</strong> ${escapeHtml(productLabel)}</p>
-              ${message ? `<p style="margin:12px 0 8px;"><strong>Your message:</strong><br>${escapeHtml(message).replace(/\n/g, '<br>')}</p>` : ''}
-              <p style="margin:12px 0 0;">A consultant will follow up by email or phone.</p>`,
-            footerNote: 'Sent via tap-na insurance quotes.'
+          html: insuranceQuoteEmailHtml({
+            ...quoteEmailOpts,
+            title: 'We received your quote request',
+            intro: `Hi ${firstName}, we received your Momentum Short-Term Insurance quote request. A consultant will follow up by email or phone.`,
+            details: [
+              { label: 'Product', value: productLabel },
+              ...(message ? [{ label: 'Your message', html: messageHtml }] : [])
+            ],
+            footerNote: 'Sent via tap-na insurance quotes · tapnam.com'
           }),
           text: [
             `Hi ${firstName}, we received your quote request for ${productLabel}.`,
