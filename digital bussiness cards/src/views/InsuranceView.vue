@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import BrandMark from '../components/BrandMark.vue'
 import { apiLogCardEvent, apiResolveCard, apiSubmitInsuranceQuote } from '../lib/api'
 import { isLoggedIn, isTableBusiness, loadProfile, setViewedProfile } from '../lib/profileStore'
 import { personalPagePath } from '../lib/profilePaths'
@@ -317,7 +316,11 @@ onMounted(load)
     </template>
 
     <div class="mt-10 flex justify-center">
-      <BrandMark size="sm" to="/" />
+      <img
+        src="/msti/MSTI-Logo-Primary.png"
+        alt="Momentum Short-Term Insurance"
+        class="h-8 w-auto object-contain"
+      >
     </div>
   </main>
 </template>

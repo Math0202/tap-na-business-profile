@@ -4,7 +4,10 @@ const CLIENTS = [
   { src: '/clients/cchub.png', alt: 'CCHub' },
   { src: '/clients/Cash Crusaders.png', alt: 'Cash Crusaders' },
   { src: '/clients/whk law.png', alt: 'WKH Law' },
-  { src: '/clients/indongo.png', alt: 'Indongo Auto' }
+  { src: '/clients/indongo.png', alt: 'Indongo Auto' },
+  { src: '/clients/bdo.png', alt: 'BDO' },
+  { src: '/clients/canopy-centre.jpg', alt: 'Canopy Centre' },
+  { src: '/clients/car-zone.jpg', alt: 'CarZone' }
 ]
 </script>
 

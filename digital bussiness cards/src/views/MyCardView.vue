@@ -27,6 +27,7 @@ import { preferredShareSlug, listCardsForAccount, cardImageSrc, kindLabel, perso
 import { trackVisit, trackShare, trackClick, LOCAL_ID } from '../lib/adminStore'
 import { apiLogCardEvent, apiPublicCatalog } from '../lib/api'
 import { personalPagePath } from '../lib/profilePaths'
+import { insuranceEnabled } from '../lib/insurance'
 import { prepareProfileAppInstall, promptProfileAppInstall, canInstallProfileApp, isAndroidDevice } from '../lib/profileAppInstall'
 import { CARD_ID_HINT_SHORT, CARD_ID_LABEL } from '../lib/cardLabels'
 
@@ -140,6 +141,14 @@ const shareUrl = computed(() =>
   profileShareUrl(shareSlug.value, undefined, { cardType: profile.value.cardType || 'personal' })
 )
 const catalogPath = computed(() => personalPagePath(shareSlug.value, 'catalog'))
+const insurancePath = computed(() => personalPagePath(shareSlug.value, 'insurance'))
+const showInsurance = computed(
+  () =>
+    !deleted.value &&
+    !disabled.value &&
+    !!shareSlug.value &&
+    insuranceEnabled({ ...profile.value, shareSlug: shareSlug.value })
+)
 
 const ownLinkedCards = computed(() => {
   if (!isLoggedIn()) return []
@@ -816,6 +825,20 @@ watch(() => route.path, () => {
             <span class="material-symbols-outlined">handshake</span>
             Connect
           </button>
+          <RouterLink
+            v-if="showInsurance"
+            :to="insurancePath"
+            class="w-full py-4 rounded-full bg-[#c8102e] text-white font-bold text-lg hover:bg-[#a50d26] transition-all flex items-center justify-center no-underline"
+            :class="{ 'opacity-40 pointer-events-none': actionsBlocked }"
+            aria-label="Momentum Short-Term Insurance"
+            @click="onLinkTrack('insurance', 'Momentum Short-Term Insurance')"
+          >
+            <img
+              src="/msti/MSTI-Logo-White.png"
+              alt=""
+              class="h-7 w-auto object-contain"
+            >
+          </RouterLink>
         </div>
         <SecurityMarquee />
       </div>
