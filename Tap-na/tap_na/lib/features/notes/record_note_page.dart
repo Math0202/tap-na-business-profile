@@ -155,12 +155,18 @@ class _RecordNotePageState extends State<RecordNotePage> {
       final ids = _linked.map((item) => item.id).toList();
       await NoteStore.instance.update(widget.note.copyWith(title: _title.text.trim().isEmpty ? 'New note' : _title.text.trim()));
       if (path != null && path.isNotEmpty) {
+        final latest = NoteStore.instance.find(widget.note.id);
+        final hasMeeting = (latest?.meetingId ?? '').trim().isNotEmpty;
         await NoteStore.instance.attachAudioAndContacts(
           id: widget.note.id,
           audioPath: path,
           contactIds: ids,
           durationMs: _elapsed.inMilliseconds,
           amplitude: List<double>.from(_levels),
+          status: hasMeeting ? 'processing' : 'ready',
+          error: hasMeeting
+              ? ''
+              : 'Transcript unavailable. Cloud transcription was not connected when this was recorded. You can still play the audio.',
         );
       }
       if (!mounted) return;

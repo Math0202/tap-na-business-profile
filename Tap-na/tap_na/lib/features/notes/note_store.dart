@@ -26,26 +26,47 @@ class NoteStore extends ChangeNotifier {
   }
 
   Future<void> ensureLoaded() async {
-    if (_loaded) return;
-    final file = await _file();
-    if (await file.exists()) {
-      try {
-        final decoded = jsonDecode(await file.readAsString());
-        final rows = decoded is Map ? decoded['notes'] : null;
-        if (rows is List) {
-          _notes
-            ..clear()
-            ..addAll(
-              rows.whereType<Map>().map(
-                (row) => SavedNote.fromJson(Map<String, dynamic>.from(row)),
-              ),
-            );
-        }
-      } catch (_) {}
+    if (!_loaded) {
+      final file = await _file();
+      if (await file.exists()) {
+        try {
+          final decoded = jsonDecode(await file.readAsString());
+          final rows = decoded is Map ? decoded['notes'] : null;
+          if (rows is List) {
+            _notes
+              ..clear()
+              ..addAll(
+                rows.whereType<Map>().map(
+                  (row) => SavedNote.fromJson(Map<String, dynamic>.from(row)),
+                ),
+              );
+          }
+        } catch (_) {}
+      }
+      _notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _loaded = true;
     }
-    _notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    _loaded = true;
+    await _releaseStuckNotes();
     notifyListeners();
+  }
+
+  Future<void> _releaseStuckNotes() async {
+    var changed = false;
+    final cutoff = DateTime.now().subtract(const Duration(minutes: 15));
+    for (var i = 0; i < _notes.length; i++) {
+      final note = _notes[i];
+      if (!note.isProcessing) continue;
+      final hasMeeting = note.meetingId.trim().isNotEmpty;
+      final stale = !note.createdAt.isAfter(cutoff);
+      if (hasMeeting && !stale) continue;
+      _notes[i] = note.copyWith(
+        status: note.audioPath == null || note.audioPath!.isEmpty ? 'error' : 'ready',
+        error:
+            'Transcript unavailable. Cloud transcription was not connected when this was recorded. You can still play the audio.',
+      );
+      changed = true;
+    }
+    if (changed) await _write();
   }
 
   Future<SavedNote> create({String title = 'New note'}) async {
@@ -81,6 +102,8 @@ class NoteStore extends ChangeNotifier {
     required List<String> contactIds,
     required int durationMs,
     required List<double> amplitude,
+    String status = 'processing',
+    String error = '',
   }) async {
     await ensureLoaded();
     final current = find(id);
@@ -91,7 +114,8 @@ class NoteStore extends ChangeNotifier {
       contactIds: contactIds,
       durationMs: durationMs,
       amplitude: amplitude,
-      status: 'processing',
+      status: status,
+      error: error,
     );
     await update(next);
     for (final contactId in contactIds) {

@@ -36,8 +36,13 @@ class _NotesPageState extends State<NotesPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                   child: Text(
-                    'AI Note taker',
-                    style: TextStyle(color: text, fontSize: 28, fontWeight: FontWeight.w700),
+                    textAlign: TextAlign.center,
+                    'My AI Notes',
+                    style: TextStyle(
+                      color: text,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 Expanded(
@@ -45,14 +50,17 @@ class _NotesPageState extends State<NotesPage> {
                       ? Center(
                           child: Text(
                             'Your recorded notes will show up here.',
-                            style: TextStyle(color: AppConstants.textSecondaryColor(context)),
+                            style: TextStyle(
+                              color: AppConstants.textSecondaryColor(context),
+                            ),
                           ),
                         )
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                           itemCount: notes.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) => _NoteTile(note: notes[index]),
+                          itemBuilder: (context, index) =>
+                              _NoteTile(note: notes[index]),
                         ),
                 ),
                 Padding(
@@ -63,7 +71,10 @@ class _NotesPageState extends State<NotesPage> {
                       foregroundColor: Colors.black,
                       minimumSize: const Size.fromHeight(56),
                       shape: const StadiumBorder(),
-                      textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      textStyle: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     onPressed: _record,
                     child: const Text('Record now'),
@@ -80,9 +91,9 @@ class _NotesPageState extends State<NotesPage> {
   Future<void> _record() async {
     final note = await NoteStore.instance.create();
     if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => RecordNotePage(note: note)),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => RecordNotePage(note: note)));
   }
 }
 
@@ -104,7 +115,9 @@ class _NoteTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: () {
           Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => NoteDetailPage(noteId: note.id)),
+            MaterialPageRoute<void>(
+              builder: (_) => NoteDetailPage(noteId: note.id),
+            ),
           );
         },
         child: Padding(
@@ -119,17 +132,31 @@ class _NoteTile extends StatelessWidget {
                       note.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 16),
+                      style: TextStyle(
+                        color: text,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      note.isProcessing ? 'Processing · $stamp' : stamp,
-                      style: TextStyle(color: AppConstants.textSecondaryColor(context), fontSize: 13),
+                      note.isProcessing
+                          ? 'Processing · $stamp'
+                          : note.error.isNotEmpty
+                          ? 'Audio saved · $stamp'
+                          : stamp,
+                      style: TextStyle(
+                        color: AppConstants.textSecondaryColor(context),
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: AppConstants.textMutedColor(context)),
+              Icon(
+                Icons.chevron_right,
+                color: AppConstants.textMutedColor(context),
+              ),
             ],
           ),
         ),

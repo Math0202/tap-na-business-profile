@@ -35,6 +35,7 @@ class SavedNote {
 
   bool get isReady => status == 'ready';
   bool get isProcessing => status == 'processing';
+  bool get isError => status == 'error';
 
   SavedNote copyWith({
     String? title,

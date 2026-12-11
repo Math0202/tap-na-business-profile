@@ -61,6 +61,16 @@ class _NoteDetailPageState extends State<NoteDetailPage> with SingleTickerProvid
   Future<void> _refresh() async {
     final local = NoteStore.instance.find(widget.noteId);
     if (local == null || !local.isProcessing) return;
+    if (local.meetingId.trim().isEmpty) {
+      await NoteStore.instance.update(
+        local.copyWith(
+          status: local.audioPath == null || local.audioPath!.isEmpty ? 'error' : 'ready',
+          error:
+              'Transcript unavailable. Cloud transcription was not connected when this was recorded. You can still play the audio.',
+        ),
+      );
+      return;
+    }
     try {
       final remote = await _api.fetch(widget.noteId);
       final status = (remote['status'] ?? '').toString();
@@ -78,6 +88,16 @@ class _NoteDetailPageState extends State<NoteDetailPage> with SingleTickerProvid
           error: remote['error'] as String? ?? '',
         ),
       );
+    } on NotesApiException catch (error) {
+      if (error.message.toLowerCase().contains('not found')) {
+        await NoteStore.instance.update(
+          local.copyWith(
+            status: 'ready',
+            error:
+                'Transcript unavailable. Cloud transcription was not connected when this was recorded. You can still play the audio.',
+          ),
+        );
+      }
     } catch (_) {}
   }
 
