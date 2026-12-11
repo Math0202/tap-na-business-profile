@@ -136,18 +136,20 @@ class _RecordNotePageState extends State<RecordNotePage> {
         '${_elapsed.inMinutes.remainder(60).toString().padLeft(2, '0')}:${_elapsed.inSeconds.remainder(60).toString().padLeft(2, '0')}';
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: text,
-        elevation: 0,
-        title: const Text('New note'),
-      ),
       body: SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 108),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Back',
+                      onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                      icon: Icon(Icons.arrow_back, color: text),
+                    ),
+                  ),
                   TextField(
                     controller: _title,
                     style: TextStyle(color: text, fontSize: 28, fontWeight: FontWeight.w700),

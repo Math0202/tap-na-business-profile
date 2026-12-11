@@ -33,11 +33,83 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  void _showNotifications() {
+    final text = AppConstants.textColor(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppConstants.cardColor(context),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Notifications',
+                  style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'No notifications yet.',
+                  style: TextStyle(color: AppConstants.textSecondaryColor(context)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final iconColor = AppConstants.textColor(context);
+    final showChrome = _index != 1;
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       extendBody: true,
+      drawer: Drawer(
+        backgroundColor: AppConstants.backgroundColor(context),
+        width: MediaQuery.sizeOf(context).width * 0.88,
+        child: SettingsPage(profile: widget.profile, onLogout: widget.onLogout),
+      ),
+      appBar: showChrome
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              shadowColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              forceMaterialTransparency: true,
+              automaticallyImplyLeading: false,
+              leading: Builder(
+                builder: (barContext) => IconButton(
+                  tooltip: 'Menu',
+                  onPressed: () => Scaffold.of(barContext).openDrawer(),
+                  icon: lucide.LucideAnimatedIcon(
+                    icon: lucide.menu,
+                    size: 22,
+                    color: iconColor,
+                    trigger: lucide.AnimationTrigger.manual,
+                  ),
+                ),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'Notifications',
+                  onPressed: _showNotifications,
+                  icon: lucide.LucideAnimatedIcon(
+                    icon: lucide.bell,
+                    size: 22,
+                    color: iconColor,
+                    trigger: lucide.AnimationTrigger.manual,
+                  ),
+                ),
+              ],
+            )
+          : null,
       body: switch (_index) {
         0 => OwnerHome(
           profile: widget.profile,
@@ -46,15 +118,14 @@ class _AppShellState extends State<AppShell> {
         ),
         1 => ScanPage(onBack: () => setState(() => _index = 0)),
         2 => const NotesPage(),
-        3 => const ContactsPage(),
-        _ => SettingsPage(profile: widget.profile, onLogout: widget.onLogout),
+        _ => const ContactsPage(),
       },
-      bottomNavigationBar: _index == 1
-          ? null
-          : _GlassNavBar(
+      bottomNavigationBar: showChrome
+          ? _GlassNavBar(
               index: _index,
               onSelected: (index) => setState(() => _index = index),
-            ),
+            )
+          : null,
     );
   }
 }
@@ -71,7 +142,6 @@ const _destinations = <_NavDestination>[
   _NavDestination(lucide.scan_text, 'Scan'),
   _NavDestination(lucide.mic, 'Notes'),
   _NavDestination(lucide.users, 'Contacts'),
-  _NavDestination(lucide.user, 'Profile'),
 ];
 
 class _GlassNavBar extends StatelessWidget {

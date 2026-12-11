@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
@@ -24,8 +25,41 @@ class NotesPage extends StatefulWidget {
 }
 
 class _NotesPageState extends State<NotesPage> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigatorPopHandler(
+      onPopWithResult: (result) {
+        final shell = Scaffold.maybeOf(context);
+        if (shell != null && shell.isDrawerOpen) {
+          shell.closeDrawer();
+          return;
+        }
+        _navigatorKey.currentState?.pop(result);
+      },
+      child: Navigator(
+        key: _navigatorKey,
+        onGenerateRoute: (settings) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => const _NotesList(),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _NotesList extends StatefulWidget {
+  const _NotesList();
+
+  @override
+  State<_NotesList> createState() => _NotesListState();
+}
+
+class _NotesListState extends State<_NotesList> {
   final _search = TextEditingController();
-  bool _searching = false;
 
   @override
   void initState() {
@@ -55,89 +89,80 @@ class _NotesPageState extends State<NotesPage> {
                 .where((note) => query.isEmpty || note.title.toLowerCase().contains(query))
                 .toList();
             final groups = _groupByDay(notes);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            return Stack(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                  child: Text(
-                    textAlign: TextAlign.center,
-                    'My AI Notes',
-                    style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                Center(
-                  child: IconButton(
-                    onPressed: () => setState(() => _searching = !_searching),
-                    icon: Icon(Icons.search, color: text),
-                  ),
-                ),
-                if (_searching)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                    child: TextField(
-                      controller: _search,
-                      autofocus: true,
-                      onChanged: (_) => setState(() {}),
-                      style: TextStyle(color: text),
-                      decoration: InputDecoration(
-                        hintText: 'Search notes',
-                        isDense: true,
-                        suffixIcon: IconButton(
-                          onPressed: () {
-                            _search.clear();
-                            setState(() => _searching = false);
-                          },
-                          icon: Icon(Icons.close, color: text),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: Text(
+                        textAlign: TextAlign.center,
+                        'My AI Notes',
+                        style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppConstants.cardColor(context),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppConstants.borderColor(context)),
+                        ),
+                        child: TextField(
+                          controller: _search,
+                          onChanged: (_) => setState(() {}),
+                          style: TextStyle(color: text),
+                          decoration: InputDecoration(
+                            hintText: 'Search notes',
+                            hintStyle: TextStyle(color: AppConstants.textSecondaryColor(context)),
+                            prefixIcon: Icon(Icons.search, color: text),
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                Expanded(
-                  child: notes.isEmpty
-                      ? Center(
-                          child: Text(
-                            query.isEmpty
-                                ? 'Your recorded notes will show up here.'
-                                : 'No notes match that search.',
-                            style: TextStyle(color: AppConstants.textSecondaryColor(context)),
-                          ),
-                        )
-                      : ListView(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                          children: [
-                            for (final group in groups) ...[
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                                child: Text(
-                                  group.label,
-                                  style: TextStyle(
-                                    color: AppConstants.textSecondaryColor(context),
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+                    Expanded(
+                      child: notes.isEmpty
+                          ? Center(
+                              child: Text(
+                                query.isEmpty
+                                    ? 'Your recorded notes will show up here.'
+                                    : 'No notes match that search.',
+                                style: TextStyle(color: AppConstants.textSecondaryColor(context)),
                               ),
-                              for (final note in group.notes) ...[
-                                _NoteTile(note: note),
-                                const SizedBox(height: 8),
+                            )
+                          : ListView(
+                              padding: const EdgeInsets.fromLTRB(20, 8, 20, 180),
+                              children: [
+                                for (final group in groups) ...[
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                                    child: Text(
+                                      group.label,
+                                      style: TextStyle(
+                                        color: AppConstants.textSecondaryColor(context),
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  for (final note in group.notes) ...[
+                                    _NoteTile(note: note),
+                                    const SizedBox(height: 8),
+                                  ],
+                                ],
                               ],
-                            ],
-                          ],
-                        ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.black,
-                      minimumSize: const Size.fromHeight(56),
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                            ),
                     ),
-                    onPressed: _record,
-                    child: const Text('Record now'),
-                  ),
+                  ],
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 96,
+                  child: Center(child: _RecordNowButton(onPressed: _record)),
                 ),
               ],
             );
@@ -152,6 +177,67 @@ class _NotesPageState extends State<NotesPage> {
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => RecordNotePage(note: note)),
+    );
+  }
+}
+
+class _RecordNowButton extends StatelessWidget {
+  const _RecordNowButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: const [
+          BoxShadow(color: Color(0x40000000), blurRadius: 30, offset: Offset(0, 10)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onPressed,
+              customBorder: const StadiumBorder(),
+              child: Ink(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0x8CFFFFFF), Color(0x2EFFFFFF), Color(0x47FFFFFF)],
+                    stops: [0, 0.42, 1],
+                  ),
+                  border: Border.all(color: const Color(0x73FFFFFF)),
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.mic, color: Color(0xFF0A0A0A)),
+                      SizedBox(width: 8),
+                      Text(
+                        'Record now',
+                        style: TextStyle(
+                          color: Color(0xFF0A0A0A),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

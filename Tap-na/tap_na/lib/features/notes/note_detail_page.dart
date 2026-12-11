@@ -139,8 +139,23 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
         final note = NoteStore.instance.find(widget.noteId);
         if (note == null) {
           return Scaffold(
-            appBar: AppBar(),
-            body: const Center(child: Text('Note not found')),
+            backgroundColor: AppConstants.backgroundColor(context),
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: Icon(Icons.arrow_back, color: text),
+                    ),
+                  ),
+                  const Expanded(child: Center(child: Text('Note not found'))),
+                ],
+              ),
+            ),
           );
         }
         _scheduleTitle(note);
@@ -149,15 +164,18 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
             .toList();
         return Scaffold(
           backgroundColor: AppConstants.backgroundColor(context),
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            foregroundColor: text,
-            elevation: 0,
-          ),
           body: SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: IconButton(
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.arrow_back, color: text),
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: TextField(
@@ -250,7 +268,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
         ? _position
         : Duration(milliseconds: note.durationMs);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
       child: GlassRecorderBar(
         child: Row(
           children: [

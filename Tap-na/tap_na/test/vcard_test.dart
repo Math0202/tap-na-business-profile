@@ -125,10 +125,12 @@ void main() {
     expect(find.text('Scan'), findsOneWidget);
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Contacts'), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
-    await tester.tap(find.text('Profile'));
-    await tester.pump();
+    expect(find.text('Profile'), findsNothing);
+    expect(find.byTooltip('Notifications'), findsOneWidget);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
     expect(find.text('Edit profile'), findsOneWidget);
     expect(find.text('Home screen widgets'), findsOneWidget);
+    expect(find.text('Log out'), findsOneWidget);
   });
 }
