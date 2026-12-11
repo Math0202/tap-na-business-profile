@@ -1,11 +1,20 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
 import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
+import '../contacts/contact_store.dart';
+import '../contacts/saved_contact.dart';
 import 'note_detail_page.dart';
 import 'note_store.dart';
 import 'note_sync.dart';
 import 'record_note_page.dart';
 import 'saved_note.dart';
+
+const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 class NotesPage extends StatefulWidget {
   const NotesPage({super.key});
@@ -15,11 +24,21 @@ class NotesPage extends StatefulWidget {
 }
 
 class _NotesPageState extends State<NotesPage> {
+  final _search = TextEditingController();
+  bool _searching = false;
+
   @override
   void initState() {
     super.initState();
     NoteStore.instance.ensureLoaded();
+    ContactStore.instance.ensureLoaded();
     NoteSync.instance.watch();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   @override
@@ -29,40 +48,81 @@ class _NotesPageState extends State<NotesPage> {
       backgroundColor: AppConstants.backgroundColor(context),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: NoteStore.instance,
+          listenable: Listenable.merge([NoteStore.instance, ContactStore.instance]),
           builder: (context, _) {
-            final notes = NoteStore.instance.notes;
+            final query = _search.text.trim().toLowerCase();
+            final notes = NoteStore.instance.notes
+                .where((note) => query.isEmpty || note.title.toLowerCase().contains(query))
+                .toList();
+            final groups = _groupByDay(notes);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                   child: Text(
                     textAlign: TextAlign.center,
                     'My AI Notes',
-                    style: TextStyle(
-                      color: text,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700),
                   ),
                 ),
+                Center(
+                  child: IconButton(
+                    onPressed: () => setState(() => _searching = !_searching),
+                    icon: Icon(Icons.search, color: text),
+                  ),
+                ),
+                if (_searching)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: TextField(
+                      controller: _search,
+                      autofocus: true,
+                      onChanged: (_) => setState(() {}),
+                      style: TextStyle(color: text),
+                      decoration: InputDecoration(
+                        hintText: 'Search notes',
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          onPressed: () {
+                            _search.clear();
+                            setState(() => _searching = false);
+                          },
+                          icon: Icon(Icons.close, color: text),
+                        ),
+                      ),
+                    ),
+                  ),
                 Expanded(
                   child: notes.isEmpty
                       ? Center(
                           child: Text(
-                            'Your recorded notes will show up here.',
-                            style: TextStyle(
-                              color: AppConstants.textSecondaryColor(context),
-                            ),
+                            query.isEmpty
+                                ? 'Your recorded notes will show up here.'
+                                : 'No notes match that search.',
+                            style: TextStyle(color: AppConstants.textSecondaryColor(context)),
                           ),
                         )
-                      : ListView.separated(
+                      : ListView(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                          itemCount: notes.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) =>
-                              _NoteTile(note: notes[index]),
+                          children: [
+                            for (final group in groups) ...[
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                                child: Text(
+                                  group.label,
+                                  style: TextStyle(
+                                    color: AppConstants.textSecondaryColor(context),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              for (final note in group.notes) ...[
+                                _NoteTile(note: note),
+                                const SizedBox(height: 8),
+                              ],
+                            ],
+                          ],
                         ),
                 ),
                 Padding(
@@ -73,10 +133,7 @@ class _NotesPageState extends State<NotesPage> {
                       foregroundColor: Colors.black,
                       minimumSize: const Size.fromHeight(56),
                       shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                     ),
                     onPressed: _record,
                     child: const Text('Record now'),
@@ -93,10 +150,38 @@ class _NotesPageState extends State<NotesPage> {
   Future<void> _record() async {
     final note = await NoteStore.instance.create();
     if (!mounted) return;
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => RecordNotePage(note: note)));
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => RecordNotePage(note: note)),
+    );
   }
+}
+
+class _DayGroup {
+  const _DayGroup(this.label, this.notes);
+  final String label;
+  final List<SavedNote> notes;
+}
+
+List<_DayGroup> _groupByDay(List<SavedNote> notes) {
+  final groups = <_DayGroup>[];
+  for (final note in notes) {
+    final label = _dayLabel(note.createdAt.toLocal());
+    if (groups.isEmpty || groups.last.label != label) {
+      groups.add(_DayGroup(label, [note]));
+    } else {
+      groups.last.notes.add(note);
+    }
+  }
+  return groups;
+}
+
+String _dayLabel(DateTime local) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(local.year, local.month, local.day);
+  if (day == today) return 'Today';
+  if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
+  return '${_weekdays[local.weekday - 1]} - ${local.day} ${_months[local.month - 1]} ${local.year}';
 }
 
 class _NoteTile extends StatelessWidget {
@@ -108,63 +193,110 @@ class _NoteTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
     final when = note.createdAt.toLocal();
-    final stamp =
-        '${when.year}-${when.month.toString().padLeft(2, '0')}-${when.day.toString().padLeft(2, '0')}  ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}';
-    return Material(
-      color: AppConstants.cardColor(context),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
+    final time =
+        '${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}';
+    final contacts = ContactStore.instance.contacts
+        .where((contact) => note.contactIds.contains(contact.id))
+        .toList();
+    return Dismissible(
+      key: ValueKey(note.id),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => NoteStore.instance.delete(note.id),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: const Color(0xFFB91C1C),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      child: Material(
+        color: AppConstants.cardColor(context),
         borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => NoteDetailPage(noteId: note.id),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      note.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: text,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => NoteDetailPage(noteId: note.id)),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        note.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 16),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      note.isProcessing
-                          ? 'Processing · $stamp'
-                          : note.isPending
-                          ? 'Saved on this phone · $stamp'
-                          : note.error.isNotEmpty
-                          ? 'Audio saved · $stamp'
-                          : stamp,
-                      style: TextStyle(
-                        color: AppConstants.textSecondaryColor(context),
-                        fontSize: 13,
+                      const SizedBox(height: 4),
+                      Text(
+                        time,
+                        style: TextStyle(
+                          color: AppConstants.textSecondaryColor(context),
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                color: AppConstants.textMutedColor(context),
-              ),
-            ],
+                if (contacts.isNotEmpty) _AvatarStack(contacts: contacts),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AvatarStack extends StatelessWidget {
+  const _AvatarStack({required this.contacts});
+
+  final List<SavedContact> contacts;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = contacts.take(4).toList();
+    const size = 28.0;
+    const overlap = 16.0;
+    final width = size + (shown.length - 1) * overlap;
+    return SizedBox(
+      width: width,
+      height: size,
+      child: Stack(
+        children: [
+          for (var i = 0; i < shown.length; i++)
+            Positioned(left: i * overlap, child: _MiniAvatar(contact: shown[i], size: size)),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniAvatar extends StatelessWidget {
+  const _MiniAvatar({required this.contact, required this.size});
+
+  final SavedContact contact;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = contact.photoPath;
+    final hasPhoto = photo != null && photo.isNotEmpty && File(photo).existsSync();
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundColor: AppConstants.btnSecondaryColor(context),
+      backgroundImage: hasPhoto ? FileImage(File(photo)) : null,
+      child: hasPhoto
+          ? null
+          : TapIcon(lucide.user, size: 14, color: AppConstants.textColor(context)),
     );
   }
 }

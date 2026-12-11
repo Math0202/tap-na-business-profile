@@ -128,8 +128,16 @@ class NoteStore extends ChangeNotifier {
 
   Future<void> delete(String id) async {
     await ensureLoaded();
+    final current = find(id);
     _notes.removeWhere((item) => item.id == id);
     await _write();
+    final path = current?.audioPath ?? '';
+    if (path.isNotEmpty) {
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+    }
     notifyListeners();
   }
 

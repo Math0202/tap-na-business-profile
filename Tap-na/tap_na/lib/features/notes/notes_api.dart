@@ -31,6 +31,7 @@ class NotesApi {
     required String title,
     required String audioPath,
     required int durationMs,
+    List<String> contacts = const [],
   }) async {
     final token = await _session.accessToken;
     final request = http.MultipartRequest(
@@ -44,6 +45,7 @@ class NotesApi {
     request.fields['noteId'] = noteId;
     request.fields['title'] = title;
     request.fields['durationMs'] = '$durationMs';
+    request.fields['contacts'] = jsonEncode(contacts);
     request.files.add(
       await http.MultipartFile.fromPath('file', audioPath, filename: 'note.m4a'),
     );
@@ -69,6 +71,12 @@ class NotesApi {
 
   Future<Map<String, dynamic>> fetch(String noteId) async {
     return _get('/api/app/notes/${Uri.encodeComponent(noteId)}');
+  }
+
+  Future<Map<String, dynamic>> relabel(String noteId, List<String> contacts) {
+    return _post('/api/app/notes/${Uri.encodeComponent(noteId)}/speakers', {
+      'contacts': contacts,
+    });
   }
 
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {

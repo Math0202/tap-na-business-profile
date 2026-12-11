@@ -16,6 +16,8 @@ class SavedNote {
     this.authToken = '',
     this.error = '',
     this.uploaded = false,
+    this.titleEdited = false,
+    this.speakersStale = false,
   });
 
   final String id;
@@ -34,6 +36,8 @@ class SavedNote {
   final String authToken;
   final String error;
   final bool uploaded;
+  final bool titleEdited;
+  final bool speakersStale;
 
   bool get isReady => status == 'ready';
   bool get isProcessing => status == 'processing';
@@ -55,6 +59,8 @@ class SavedNote {
     String? authToken,
     String? error,
     bool? uploaded,
+    bool? titleEdited,
+    bool? speakersStale,
     bool clearAudio = false,
   }) {
     return SavedNote(
@@ -74,6 +80,8 @@ class SavedNote {
       authToken: authToken ?? this.authToken,
       error: error ?? this.error,
       uploaded: uploaded ?? this.uploaded,
+      titleEdited: titleEdited ?? this.titleEdited,
+      speakersStale: speakersStale ?? this.speakersStale,
     );
   }
 
@@ -95,6 +103,8 @@ class SavedNote {
       'authToken': authToken,
       'error': error,
       'uploaded': uploaded,
+      'titleEdited': titleEdited,
+      'speakersStale': speakersStale,
     };
   }
 
@@ -123,6 +133,8 @@ class SavedNote {
       authToken: json['authToken'] as String? ?? '',
       error: json['error'] as String? ?? '',
       uploaded: json['uploaded'] == true,
+      titleEdited: json['titleEdited'] == true,
+      speakersStale: json['speakersStale'] == true,
     );
   }
 }

@@ -1228,73 +1228,157 @@ async function transcribeStoredAudio(env, bytes) {
     err.status = 503
     throw err
   }
-  const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+  const turbo = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
     audio: bytesToBase64(bytes)
   })
-  return String(result?.text || '').trim()
+  const text = String(turbo?.text || '').trim()
+  if (text) return text
+  const err = new Error('No speech was detected in this recording')
+  err.status = 422
+  throw err
 }
 
-async function summarizeStoredTranscript(env, transcript, fallbackTitle) {
-  const text = String(transcript || '').trim()
-  if (!text) {
-    return {
-      title: fallbackTitle,
-      summary: 'No speech was detected in this recording.',
-      insights: []
-    }
+function noteContactNames(value) {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => String(item || '').trim())
+      .filter(Boolean)
+      .slice(0, 12)
   }
-  let summary = ''
+  const raw = String(value || '').trim()
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) return noteContactNames(parsed)
+  } catch (_) {}
+  return raw
+    .split(/[,|\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 12)
+}
+
+function parseNoteDraft(raw, fallbackTitle, sourceTranscript) {
+  const text = String(raw || '').replace(/\r/g, '').trim()
+  const titleLine = text.match(/^Title:\s*(.+)$/im)
+  let title = String(titleLine?.[1] || '')
+    .split('\n')[0]
+    .trim()
+    .replace(/^["']|["']$/g, '')
+  const summaryBlock = text.match(/Summary:\s*([\s\S]*?)(?=\n\s*Insights:|\n\s*Transcript:|$)/i)
+  let summary = String(summaryBlock?.[1] || '').trim()
+  const insightBlock = text.match(/Insights:\s*([\s\S]*?)(?=\n\s*Transcript:|$)/i)
+  let insights = insightBlock ? insightsFromSummary(insightBlock[1]) : []
+  const transcriptBlock = text.match(/Transcript:\s*([\s\S]*)$/i)
+  let transcript = String(transcriptBlock?.[1] || '').trim()
+  if (!summary) {
+    summary = text
+      .replace(/^Title:.*$/gim, '')
+      .replace(/\n\s*Insights:[\s\S]*$/i, '')
+      .replace(/\n\s*Transcript:[\s\S]*$/i, '')
+      .replace(/^Summary:\s*/i, '')
+      .trim()
+  }
+  if (!title) title = titleFromSummary(summary, fallbackTitle)
+  if (!summary) summary = sourceTranscript.length > 600 ? `${sourceTranscript.slice(0, 600).trim()}…` : sourceTranscript
+  if (!insights.length) insights = insightsFromSummary(summary)
+  if (!transcript) transcript = sourceTranscript
+  return { title: title.slice(0, 80), summary, insights, transcript }
+}
+
+async function labelSpeakers(env, transcript, contacts) {
+  const source = String(transcript || '').trim()
+  if (!source) return ''
+  const names = noteContactNames(contacts)
+  const people = names.length ? names.join(', ') : 'none'
   try {
     const result = await env.AI.run('@cf/meta/llama-3.2-3b-instruct', {
       messages: [
         {
           role: 'system',
           content:
-            'Summarize this voice note in plain text, under 120 words. Then add up to 5 insight lines, each starting with "- ".'
+            'Rewrite the voice note as speaker lines only. Each line is "Name: sentence". Use a name from the people list when the words identify that person. Label every other speaker User A, User B, and so on, in the order they start speaking. Do not add a title or summary.'
         },
-        { role: 'user', content: text.slice(0, 8000) }
+        { role: 'user', content: `People: ${people}\n\n${source.slice(0, 8000)}` }
       ],
-      max_tokens: 400
+      max_tokens: 900
     })
-    summary = String(result?.response || '').trim()
-  } catch (_) {
-    summary = ''
-  }
-  if (!summary) summary = text.length > 600 ? `${text.slice(0, 600).trim()}…` : text
-  return {
-    title: titleFromSummary(summary, fallbackTitle),
-    summary,
-    insights: insightsFromSummary(summary)
-  }
+    const labeled = String(result?.response || '').trim()
+    if (labeled) return labeled
+  } catch (_) {}
+  return source
 }
 
-async function finishStoredVoiceNote(env, { profileId, noteId, title, bytes }) {
+async function summarizeStoredTranscript(env, transcript, fallbackTitle, contacts = []) {
+  const text = String(transcript || '').trim()
+  if (!text) {
+    return {
+      title: fallbackTitle,
+      summary: 'No speech was detected in this recording.',
+      insights: [],
+      transcript: ''
+    }
+  }
+  const names = noteContactNames(contacts)
+  const people = names.length ? names.join(', ') : 'none'
+  let drafted = ''
+  try {
+    const result = await env.AI.run('@cf/meta/llama-3.2-3b-instruct', {
+      messages: [
+        {
+          role: 'system',
+          content:
+            'Reply in exactly this shape:\nTitle: <3 to 6 words>\nSummary:\n<plain text under 120 words>\nInsights:\n- <short line>\nTranscript:\n<one speaker per line as Name: sentence>\nUse a name from the people list when the words identify that person. Label every other speaker User A, User B, and so on.'
+        },
+        { role: 'user', content: `People: ${people}\n\n${text.slice(0, 8000)}` }
+      ],
+      max_tokens: 900
+    })
+    drafted = String(result?.response || '').trim()
+  } catch (_) {
+    drafted = ''
+  }
+  const parsed = parseNoteDraft(drafted, fallbackTitle, text)
+  if (!/^[^:\n]{1,40}:\s+\S/m.test(parsed.transcript)) {
+    parsed.transcript = await labelSpeakers(env, parsed.transcript, names)
+  }
+  return parsed
+}
+
+async function finishStoredVoiceNote(env, { profileId, noteId, title, bytes, contacts = [] }) {
+  const patch = async (body) => {
+    await sb(env, `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}`, {
+      method: 'PATCH',
+      body: { ...body, updated_at: new Date().toISOString() },
+      prefer: 'return=minimal'
+    })
+  }
   try {
     const transcript = await transcribeStoredAudio(env, bytes)
-    const summary = await summarizeStoredTranscript(env, transcript, title)
-    await sb(env, `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}`, {
-      method: 'PATCH',
-      body: {
-        status: 'ready',
-        title: summary.title || title,
-        transcript,
-        summary: summary.summary,
-        insights: summary.insights,
-        error: '',
-        updated_at: new Date().toISOString()
-      },
-      prefer: 'return=minimal'
-    })
+    const summary = await summarizeStoredTranscript(env, transcript, title, contacts)
+    const ready = {
+      status: 'ready',
+      title: summary.title || title,
+      transcript: summary.transcript || transcript,
+      summary: summary.summary,
+      insights: summary.insights,
+      error: ''
+    }
+    await patch(ready)
+    return ready
   } catch (err) {
-    await sb(env, `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}`, {
-      method: 'PATCH',
-      body: {
-        status: 'error',
-        error: String(err?.message || 'Could not transcribe this recording').slice(0, 500),
-        updated_at: new Date().toISOString()
-      },
-      prefer: 'return=minimal'
-    })
+    const failed = {
+      status: 'error',
+      title,
+      transcript: '',
+      summary: '',
+      insights: [],
+      error: String(err?.message || 'Could not transcribe this recording').slice(0, 500)
+    }
+    try {
+      await patch(failed)
+    } catch (_) {}
+    return failed
   }
 }
 
@@ -9619,28 +9703,59 @@ async function handleApi(request, env, url) {
       }
       return bad(detail, uploadRes.status || 500)
     }
-    await sb(env, 'app_voice_notes', {
-      method: 'POST',
-      body: {
-        id: noteId,
-        profile_id: profile.id,
-        meeting_id: '',
-        session_id: '',
-        status: 'processing',
+    try {
+      await sb(env, 'app_voice_notes', {
+        method: 'POST',
+        body: {
+          id: noteId,
+          profile_id: profile.id,
+          meeting_id: '',
+          session_id: '',
+          status: 'processing',
+          title,
+          transcript: '',
+          summary: '',
+          insights: [],
+          audio_path: path,
+          error: '',
+          updated_at: new Date().toISOString()
+        },
+        prefer: 'resolution=merge-duplicates,return=minimal'
+      })
+      const contacts = noteContactNames(form.get('contacts'))
+      const finished = await finishStoredVoiceNote(env, {
+        profileId: profile.id,
+        noteId,
         title,
-        transcript: '',
-        summary: '',
-        insights: [],
-        audio_path: path,
-        error: '',
-        updated_at: new Date().toISOString()
-      },
-      prefer: 'resolution=merge-duplicates,return=minimal'
+        bytes,
+        contacts
+      })
+      return json({ ok: true, noteId, stored: true, ...finished })
+    } catch (err) {
+      return bad(err?.message || 'Could not store the recording', err?.status || 500)
+    }
+  }
+
+  const noteSpeakersMatch = pathname.match(/^\/api\/app\/notes\/([^/]+)\/speakers$/)
+  if (noteSpeakersMatch && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const noteId = decodeURIComponent(noteSpeakersMatch[1])
+    const body = await readJson(request)
+    const contacts = noteContactNames(body?.contacts)
+    const rows = await sb(
+      env,
+      `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+    )
+    const row = rows?.[0]
+    if (!row) return bad('Note not found', 404)
+    const transcript = await labelSpeakers(env, row.transcript || '', contacts)
+    await sb(env, `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profile.id)}`, {
+      method: 'PATCH',
+      body: { transcript, updated_at: new Date().toISOString() },
+      prefer: 'return=minimal'
     })
-    const work = finishStoredVoiceNote(env, { profileId: profile.id, noteId, title, bytes }).catch(() => {})
-    if (ctx?.waitUntil) ctx.waitUntil(work)
-    else await work
-    return json({ ok: true, noteId, status: 'processing', stored: true })
+    return json({ ok: true, noteId, transcript })
   }
 
   if (pathname === '/api/app/notes/start' && method === 'POST') {
