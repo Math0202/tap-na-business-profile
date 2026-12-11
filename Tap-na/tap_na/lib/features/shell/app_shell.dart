@@ -36,7 +36,7 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppConstants.bg,
+      backgroundColor: AppConstants.backgroundColor(context),
       extendBody: true,
       body: switch (_index) {
         0 => OwnerHome(

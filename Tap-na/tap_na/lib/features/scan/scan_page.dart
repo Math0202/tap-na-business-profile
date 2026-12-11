@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -62,10 +63,10 @@ class _ScanPageState extends State<ScanPage> {
                   _preview(),
                   _ScanOverlay(mode: _mode),
                   Positioned(
-                    left: 8,
-                    top: 8,
+                    left: 12,
+                    top: 12,
                     child: _RoundControl(
-                      icon: lucide.arrow_left,
+                      lucideIcon: lucide.arrow_left,
                       onPressed: widget.onBack,
                     ),
                   ),
@@ -104,7 +105,7 @@ class _ScanPageState extends State<ScanPage> {
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       _RoundControl(
-                        icon: lucide.gallery_thumbnails,
+                        iconData: Icons.photo_library_rounded,
                         enabled: _mode != ScanMode.qr,
                         onPressed: _mode == ScanMode.qr ? null : _pickGallery,
                       ),
@@ -114,7 +115,7 @@ class _ScanPageState extends State<ScanPage> {
                         onPressed: _mode == ScanMode.qr ? null : _capture,
                       ),
                       _RoundControl(
-                        icon: _torch ? lucide.zap : lucide.zap_off,
+                        lucideIcon: _torch ? lucide.zap : lucide.zap_off,
                         enabled: _torchReady,
                         onPressed: _torchReady ? _toggleTorch : null,
                       ),
@@ -326,52 +327,88 @@ class _ModeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _chip('QR Code', ScanMode.qr, lucide.scan_text),
-        const SizedBox(width: 8),
-        _chip('Business Card', ScanMode.card, lucide.id_card),
-        const SizedBox(width: 8),
-        _chip('Event Badge', ScanMode.badge, lucide.badge_alert),
-      ],
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x30000000),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0x8CFFFFFF),
+                  Color(0x2EFFFFFF),
+                  Color(0x47FFFFFF),
+                ],
+                stops: [0, 0.42, 1],
+              ),
+              border: Border.all(color: const Color(0x73FFFFFF)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Row(
+                children: [
+                  _chip('QR Code', ScanMode.qr, lucide.scan_text),
+                  _chip('Business Card', ScanMode.card, lucide.id_card),
+                  _chip('Event Badge', ScanMode.badge, lucide.badge_alert),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   Widget _chip(String label, ScanMode value, lucide.LucideAnimatedIconData icon) {
     final selected = mode == value;
-    final color = selected ? Colors.black : Colors.white;
+    final color = selected ? const Color(0xFF0A0A0A) : const Color(0x99000000);
     return Expanded(
-      child: Material(
-        color: selected ? Colors.white : AppConstants.btnSecondary,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => onChanged(value),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TapIcon(
-                  icon,
-                  size: 18,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xB8FFFFFF) : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TapIcon(
+                icon,
+                size: 18,
+                color: color,
+                onTap: () => onChanged(value),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
                   color: color,
-                  onTap: () => onChanged(value),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -430,33 +467,77 @@ class _Shutter extends StatelessWidget {
 
 class _RoundControl extends StatelessWidget {
   const _RoundControl({
-    required this.icon,
+    super.key,
+    this.lucideIcon,
+    this.iconData,
     required this.onPressed,
     this.enabled = true,
   });
 
-  final lucide.LucideAnimatedIconData icon;
+  final lucide.LucideAnimatedIconData? lucideIcon;
+  final IconData? iconData;
   final VoidCallback? onPressed;
   final bool enabled;
 
   @override
   Widget build(BuildContext context) {
+    const color = Color(0xFF0A0A0A);
+    Widget iconWidget;
+    if (iconData != null) {
+      iconWidget = Icon(iconData, color: color, size: 20);
+    } else if (lucideIcon != null) {
+      iconWidget = TapIcon(
+        lucideIcon!,
+        color: color,
+        size: 20,
+        onTap: enabled ? onPressed : null,
+      );
+    } else {
+      iconWidget = const SizedBox();
+    }
+
     return Opacity(
       opacity: enabled ? 1 : 0.35,
-      child: Material(
-        color: const Color(0xCC1A1A1A),
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: enabled ? onPressed : null,
-          child: SizedBox(
-            width: 52,
-            height: 52,
-            child: TapIcon(
-              icon,
-              color: Colors.white,
-              size: 22,
-              onTap: enabled ? onPressed : null,
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x30000000),
+              blurRadius: 16,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: ClipOval(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0x8CFFFFFF),
+                    Color(0x2EFFFFFF),
+                    Color(0x47FFFFFF),
+                  ],
+                  stops: [0, 0.42, 1],
+                ),
+                border: Border.all(color: const Color(0x73FFFFFF)),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: enabled ? onPressed : null,
+                  child: Center(child: iconWidget),
+                ),
+              ),
             ),
           ),
         ),
@@ -476,9 +557,86 @@ class _ScanOverlay extends StatelessWidget {
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
         final hole = _holeFor(size, mode);
-        return CustomPaint(
-          size: size,
-          painter: _FramePainter(hole: hole),
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(
+              size: size,
+              painter: _FramePainter(hole: hole),
+            ),
+            Positioned(
+              left: 20,
+              right: 20,
+              top: math.max(16.0, hole.top - 76.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  Text(
+                    'Scan contact information',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                      shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Capture name & Company info, we will add the info to your contacts.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xD9FFFFFF),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (mode == ScanMode.card)
+              Positioned.fromRect(
+                rect: hole,
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    alignment: Alignment.center,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(
+                          Icons.business_center_outlined,
+                          color: Color(0x55FFFFFF),
+                          size: 32,
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          'FULL NAME',
+                          style: TextStyle(
+                            color: Color(0x66FFFFFF),
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 2.0,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'COMPANY',
+                          style: TextStyle(
+                            color: Color(0x44FFFFFF),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
         );
       },
     );
@@ -491,11 +649,11 @@ class _ScanOverlay extends StatelessWidget {
         final side = math.min(size.width * 0.72, size.height * 0.62);
         return Rect.fromCenter(center: center, width: side, height: side);
       case ScanMode.card:
-        var width = math.min(size.width * 0.78, size.height);
-        var height = width / 2;
-        if (height > size.height * 0.42) {
-          height = size.height * 0.42;
-          width = height * 2;
+        var width = math.min(size.width * 0.88, size.height);
+        var height = width / 1.65;
+        if (height > size.height * 0.48) {
+          height = size.height * 0.48;
+          width = height * 1.65;
         }
         return Rect.fromCenter(center: center, width: width, height: height);
       case ScanMode.badge:
@@ -512,32 +670,54 @@ class _FramePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    const radius = 18.0;
     final full = Path()..addRect(Offset.zero & size);
     final opening = Path()
-      ..addRRect(RRect.fromRectAndRadius(hole, const Radius.circular(18)));
+      ..addRRect(RRect.fromRectAndRadius(hole, const Radius.circular(radius)));
     final dim = Path.combine(PathOperation.difference, full, opening);
     canvas.drawPath(dim, Paint()..color = const Color(0x99000000));
 
     final corner = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 3.5
       ..strokeCap = StrokeCap.round;
-    const length = 22.0;
+    const arm = 18.0;
     final r = hole;
     final path = Path()
-      ..moveTo(r.left, r.top + length)
-      ..lineTo(r.left, r.top)
-      ..lineTo(r.left + length, r.top)
-      ..moveTo(r.right - length, r.top)
-      ..lineTo(r.right, r.top)
-      ..lineTo(r.right, r.top + length)
-      ..moveTo(r.left, r.bottom - length)
-      ..lineTo(r.left, r.bottom)
-      ..lineTo(r.left + length, r.bottom)
-      ..moveTo(r.right - length, r.bottom)
-      ..lineTo(r.right, r.bottom)
-      ..lineTo(r.right, r.bottom - length);
+      // Top-Left corner
+      ..moveTo(r.left, r.top + radius + arm)
+      ..lineTo(r.left, r.top + radius)
+      ..arcToPoint(
+        Offset(r.left + radius, r.top),
+        radius: const Radius.circular(radius),
+      )
+      ..lineTo(r.left + radius + arm, r.top)
+      // Top-Right corner
+      ..moveTo(r.right - radius - arm, r.top)
+      ..lineTo(r.right - radius, r.top)
+      ..arcToPoint(
+        Offset(r.right, r.top + radius),
+        radius: const Radius.circular(radius),
+      )
+      ..lineTo(r.right, r.top + radius + arm)
+      // Bottom-Right corner
+      ..moveTo(r.right, r.bottom - radius - arm)
+      ..lineTo(r.right, r.bottom - radius)
+      ..arcToPoint(
+        Offset(r.right - radius, r.bottom),
+        radius: const Radius.circular(radius),
+      )
+      ..lineTo(r.right - radius - arm, r.bottom)
+      // Bottom-Left corner
+      ..moveTo(r.left + radius + arm, r.bottom)
+      ..lineTo(r.left + radius, r.bottom)
+      ..arcToPoint(
+        Offset(r.left, r.bottom - radius),
+        radius: const Radius.circular(radius),
+      )
+      ..lineTo(r.left, r.bottom - radius - arm);
+
     canvas.drawPath(path, corner);
   }
 

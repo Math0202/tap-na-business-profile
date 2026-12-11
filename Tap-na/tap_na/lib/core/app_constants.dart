@@ -32,7 +32,46 @@ class AppConstants {
   static const Color textSecondary = Color(0xFFA1A1AA);
   static const Color textMuted = Color(0xFF71717A);
   static const Color btnSecondary = Color(0xFF3F3F46);
+
+  static const Color lightBg = Color(0xFFE4E4E7);
+  static const Color lightBgElevated = Color(0xFFF4F4F5);
+  static const Color lightCard = Color(0xFFFFFFFF);
+  static const Color lightBorder = Color(0xFFD4D4D8);
+  static const Color lightText = Color(0xFF111111);
+  static const Color lightTextSecondary = Color(0xFF52525B);
+  static const Color lightTextMuted = Color(0xFF3F3F46);
+  static const Color lightBtnSecondary = Color(0xFFD4D4D8);
   static const String logoUrl = '$baseUrl/tap-na_logo.png';
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color backgroundColor(BuildContext context) =>
+      isDark(context) ? bg : lightBg;
+
+  static Color elevatedColor(BuildContext context) =>
+      isDark(context) ? bgElevated : lightBgElevated;
+
+  static Color cardColor(BuildContext context) =>
+      isDark(context) ? card : lightCard;
+
+  static Color borderColor(BuildContext context) =>
+      isDark(context) ? border : lightBorder;
+
+  static Color avatarBorderColor(BuildContext context) =>
+      isDark(context) ? bg : lightBg;
+
+  static Color textColor(BuildContext context) =>
+      isDark(context) ? Colors.white : lightText;
+
+  static Color textSecondaryColor(BuildContext context) =>
+      isDark(context) ? textSecondary : lightTextSecondary;
+
+  static Color textMutedColor(BuildContext context) =>
+      isDark(context) ? textMuted : lightTextMuted;
+
+  static Color btnSecondaryColor(BuildContext context) =>
+      isDark(context) ? btnSecondary : lightBtnSecondary;
 
   static String ownerHomeUrl({required bool isVenue}) =>
       isVenue ? venueUrl : profileUrl;

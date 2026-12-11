@@ -25,8 +25,9 @@ class _ContactsPageState extends State<ContactsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final textColor = AppConstants.textColor(context);
     return Scaffold(
-      backgroundColor: AppConstants.bg,
+      backgroundColor: AppConstants.backgroundColor(context),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: ContactStore.instance,
@@ -35,12 +36,12 @@ class _ContactsPageState extends State<ContactsPage> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                   child: Text(
                     'Contacts',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: textColor,
                       fontSize: 28,
                       fontWeight: FontWeight.w700,
                     ),
@@ -90,9 +91,10 @@ class _ContactTile extends StatelessWidget {
       contact.sourceLabel,
     ].where((part) => part.isNotEmpty).take(2).join(' · ');
     final photo = contact.photoPath;
+    final textColor = AppConstants.textColor(context);
 
     return Material(
-      color: AppConstants.card,
+      color: AppConstants.cardColor(context),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -109,13 +111,13 @@ class _ContactTile extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: AppConstants.btnSecondary,
+                backgroundColor: AppConstants.btnSecondaryColor(context),
                 backgroundImage: photo != null && File(photo).existsSync()
                     ? FileImage(File(photo))
                     : null,
                 child: photo != null && File(photo).existsSync()
                     ? null
-                    : const TapIcon(lucide.user, color: Colors.white),
+                    : TapIcon(lucide.user, color: textColor),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -126,8 +128,8 @@ class _ContactTile extends StatelessWidget {
                       contact.displayName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: textColor,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -136,8 +138,8 @@ class _ContactTile extends StatelessWidget {
                         detail,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppConstants.textSecondary,
+                        style: TextStyle(
+                          color: AppConstants.textSecondaryColor(context),
                           fontSize: 13,
                         ),
                       ),

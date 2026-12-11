@@ -20,7 +20,18 @@ class TapNaApp extends StatelessWidget {
     return MaterialApp(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.system,
       theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: AppConstants.lightBg,
+        colorScheme: const ColorScheme.light(
+          surface: AppConstants.lightBg,
+          primary: AppConstants.lightText,
+          secondary: AppConstants.lightTextSecondary,
+        ),
+      ),
+      darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
         scaffoldBackgroundColor: AppConstants.bg,

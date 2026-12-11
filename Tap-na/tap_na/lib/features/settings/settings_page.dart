@@ -23,8 +23,10 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textColor = AppConstants.textColor(context);
+    final isDark = AppConstants.isDark(context);
     return Scaffold(
-      backgroundColor: AppConstants.bg,
+      backgroundColor: AppConstants.backgroundColor(context),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
@@ -41,8 +43,8 @@ class SettingsPage extends StatelessWidget {
                         profile.safeName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: textColor,
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
                         ),
@@ -52,7 +54,9 @@ class SettingsPage extends StatelessWidget {
                           profile.title.trim(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: AppConstants.textSecondary),
+                          style: TextStyle(
+                            color: AppConstants.textSecondaryColor(context),
+                          ),
                         ),
                     ],
                   ),
@@ -62,20 +66,24 @@ class SettingsPage extends StatelessWidget {
             const SizedBox(height: 20),
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black,
+                backgroundColor: isDark ? Colors.white : AppConstants.ink,
+                foregroundColor: isDark ? Colors.black : Colors.white,
                 minimumSize: const Size.fromHeight(48),
                 shape: const StadiumBorder(),
               ),
               onPressed: () => _editProfile(profile),
-              icon: const TapIcon(lucide.square_pen, size: 18),
+              icon: TapIcon(
+                lucide.square_pen,
+                size: 18,
+                color: isDark ? Colors.black : Colors.white,
+              ),
               label: const Text('Edit profile'),
             ),
             const SizedBox(height: 28),
-            const Text(
+            Text(
               'Home screen widgets',
               style: TextStyle(
-                color: Colors.white,
+                color: textColor,
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
               ),
@@ -119,13 +127,13 @@ class SettingsPage extends StatelessWidget {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: AppConstants.border),
+                foregroundColor: textColor,
+                side: BorderSide(color: AppConstants.borderColor(context)),
                 minimumSize: const Size.fromHeight(48),
                 shape: const StadiumBorder(),
               ),
               onPressed: onLogout,
-              icon: const TapIcon(lucide.logout),
+              icon: TapIcon(lucide.logout, color: textColor),
               label: const Text('Log out'),
             ),
           ],

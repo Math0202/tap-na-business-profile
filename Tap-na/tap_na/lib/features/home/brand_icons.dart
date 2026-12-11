@@ -19,10 +19,10 @@ class BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (iconKey == 'workCell') {
-      return TapIcon(lucide.smartphone_nfc, size: size, color: color);
+      return Center(child: TapIcon(lucide.smartphone_nfc, size: size, color: color));
     }
     if (iconKey == 'location') {
-      return TapIcon(lucide.map_pin, size: size, color: color);
+      return Center(child: TapIcon(lucide.map_pin, size: size, color: color));
     }
     final spec = _brands[iconKey];
     if (spec == null) {

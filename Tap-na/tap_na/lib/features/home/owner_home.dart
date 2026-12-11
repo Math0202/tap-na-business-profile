@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -50,7 +51,7 @@ class _OwnerHomeState extends State<OwnerHome> {
     final message = widget.errorMessage;
 
     return Scaffold(
-      backgroundColor: AppConstants.bg,
+      backgroundColor: AppConstants.backgroundColor(context),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
@@ -115,25 +116,29 @@ class _OwnerHomeState extends State<OwnerHome> {
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppConstants.card,
+                    color: AppConstants.cardColor(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppConstants.border),
+                    border: Border.all(color: AppConstants.borderColor(context)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
                           TapIcon(
                             lucide.book_text,
-                            color: AppConstants.textSecondary,
+                            color: AppConstants.isDark(context)
+                                ? AppConstants.textSecondary
+                                : AppConstants.textMutedColor(context),
                             size: 18,
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Text(
                             'ABOUT',
                             style: TextStyle(
-                              color: AppConstants.textSecondary,
+                              color: AppConstants.isDark(context)
+                                  ? AppConstants.textSecondary
+                                  : AppConstants.textMutedColor(context),
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.8,
@@ -144,8 +149,10 @@ class _OwnerHomeState extends State<OwnerHome> {
                       const SizedBox(height: 8),
                       Text(
                         profile.bio.trim(),
-                        style: const TextStyle(
-                          color: Color(0xFFE4E4E7),
+                        style: TextStyle(
+                          color: AppConstants.isDark(context)
+                              ? const Color(0xFFE4E4E7)
+                              : AppConstants.textColor(context),
                           fontSize: 14,
                           height: 1.45,
                         ),
@@ -243,11 +250,19 @@ class _OwnerHomeState extends State<OwnerHome> {
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF27272A),
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppConstants.isDark(context)
+                        ? const Color(0xFF27272A)
+                        : AppConstants.btnSecondaryColor(context),
+                    foregroundColor: AppConstants.isDark(context)
+                        ? Colors.white
+                        : AppConstants.textColor(context),
                     minimumSize: const Size.fromHeight(56),
-                    shape: const StadiumBorder(
-                      side: BorderSide(color: Color(0xFF3F3F46)),
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: AppConstants.isDark(context)
+                            ? const Color(0xFF3F3F46)
+                            : AppConstants.borderColor(context),
+                      ),
                     ),
                     textStyle: const TextStyle(
                       fontSize: 18,
@@ -324,26 +339,91 @@ class _OwnerHomeState extends State<OwnerHome> {
   Future<void> _saveContact(ProfileData profile) async {
     setState(() => _saving = true);
     try {
-      final dir = await getTemporaryDirectory();
-      final safe = profile.safeName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
-      final file = File('${dir.path}/$safe.vcf');
-      await file.writeAsString(buildShareVcard(profile));
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [
-            XFile(file.path, mimeType: 'text/vcard', name: '$safe.vcf'),
-          ],
-          subject: profile.safeName,
-        ),
+      final nameParts = profile.safeName
+          .split(RegExp(r'\s+'))
+          .where((p) => p.isNotEmpty)
+          .toList();
+      final first = nameParts.isEmpty ? '' : nameParts.first;
+      final last = nameParts.length < 2 ? '' : nameParts.sublist(1).join(' ');
+
+      final phones = <Phone>[];
+      if (profile.phone.isNotEmpty) {
+        phones.add(Phone(number: profile.phone, label: const Label(PhoneLabel.mobile)));
+      }
+      final workCell = _field(profile, 'workCell');
+      if (workCell.isNotEmpty && workCell != profile.phone) {
+        phones.add(Phone(number: workCell, label: const Label(PhoneLabel.work)));
+      }
+
+      final emails = <Email>[];
+      if (profile.email.isNotEmpty) {
+        emails.add(Email(address: profile.email, label: const Label(EmailLabel.work)));
+      }
+
+      final addresses = <Address>[];
+      final addrStr = _field(profile, 'address').isNotEmpty
+          ? _field(profile, 'address')
+          : _field(profile, 'location');
+      if (addrStr.isNotEmpty) {
+        addresses.add(Address(street: addrStr, label: const Label(AddressLabel.work)));
+      }
+
+      final websites = <Website>[];
+      if (profile.publicProfileUrl.isNotEmpty) {
+        websites.add(Website(url: profile.publicProfileUrl, label: const Label(WebsiteLabel.homepage)));
+      }
+      final customWeb = _field(profile, 'website');
+      if (customWeb.isNotEmpty && customWeb != profile.publicProfileUrl) {
+        websites.add(Website(url: customWeb, label: const Label(WebsiteLabel.work)));
+      }
+
+      final orgs = <Organization>[];
+      if (profile.company.trim().isNotEmpty || profile.title.trim().isNotEmpty) {
+        orgs.add(Organization(
+          name: profile.company.trim(),
+          jobTitle: profile.title.trim(),
+        ));
+      }
+
+      final notes = <Note>[];
+      if (profile.bio.trim().isNotEmpty) {
+        notes.add(Note(note: profile.bio.trim()));
+      }
+
+      final contact = Contact(
+        name: Name(first: first, last: last),
+        organizations: orgs,
+        phones: phones,
+        emails: emails,
+        addresses: addresses,
+        websites: websites,
+        notes: notes,
       );
+
+      await FlutterContacts.native.showCreator(contact: contact);
     } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppConstants.card,
-          content: Text('Could not prepare the contact. $error'),
-        ),
-      );
+      try {
+        final dir = await getTemporaryDirectory();
+        final safe = profile.safeName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+        final file = File('${dir.path}/$safe.vcf');
+        await file.writeAsString(buildShareVcard(profile));
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [
+              XFile(file.path, mimeType: 'text/vcard', name: '$safe.vcf'),
+            ],
+            subject: profile.safeName,
+          ),
+        );
+      } catch (err) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppConstants.cardColor(context),
+            content: Text('Could not prepare the contact. $err'),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -363,6 +443,8 @@ class _Identity extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textColor = AppConstants.textColor(context);
+    final btnBg = AppConstants.btnSecondaryColor(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -371,8 +453,8 @@ class _Identity extends StatelessWidget {
           profile.safeName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: textColor,
             fontSize: 20,
             fontWeight: FontWeight.w700,
           ),
@@ -382,8 +464,8 @@ class _Identity extends StatelessWidget {
             profile.title.trim(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppConstants.textSecondary,
+            style: TextStyle(
+              color: AppConstants.textSecondaryColor(context),
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -393,8 +475,8 @@ class _Identity extends StatelessWidget {
             profile.company.trim(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppConstants.textMuted,
+            style: TextStyle(
+              color: AppConstants.textMutedColor(context),
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -404,9 +486,9 @@ class _Identity extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Material(
-              color: AppConstants.btnSecondary,
-              shape: const CircleBorder(
-                side: BorderSide(color: Color(0xFF3F3F46)),
+              color: btnBg,
+              shape: CircleBorder(
+                side: BorderSide(color: AppConstants.borderColor(context)),
               ),
               child: InkWell(
                 customBorder: const CircleBorder(),
@@ -414,23 +496,29 @@ class _Identity extends StatelessWidget {
                 child: SizedBox(
                   width: 36,
                   height: 36,
-                  child: TapIcon(lucide.upload, color: Colors.white, size: 18, onTap: onShare),
+                  child: Center(
+                    child: Icon(
+                      Icons.ios_share,
+                      color: textColor,
+                      size: 18,
+                    ),
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
             TextButton.icon(
               style: TextButton.styleFrom(
-                foregroundColor: Colors.white,
-                backgroundColor: AppConstants.btnSecondary,
-                shape: const StadiumBorder(
-                  side: BorderSide(color: Color(0xFF3F3F46)),
+                foregroundColor: textColor,
+                backgroundColor: btnBg,
+                shape: StadiumBorder(
+                  side: BorderSide(color: AppConstants.borderColor(context)),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 minimumSize: const Size(0, 36),
               ),
               onPressed: onEdit,
-              icon: TapIcon(lucide.square_pen, size: 16, onTap: onEdit),
+              icon: TapIcon(lucide.square_pen, size: 16, color: textColor, onTap: onEdit),
               label: const Text(
                 'Edit',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
@@ -448,21 +536,22 @@ class _BannerFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const DecoratedBox(
+    final bg = AppConstants.backgroundColor(context);
+    return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0x26121212),
-            Color(0x2E121212),
-            Color(0x57121212),
-            Color(0x8C121212),
-            Color(0xC2121212),
-            Color(0xEB121212),
-            Color(0xFF121212),
+            bg.withValues(alpha: 0.15),
+            bg.withValues(alpha: 0.18),
+            bg.withValues(alpha: 0.34),
+            bg.withValues(alpha: 0.55),
+            bg.withValues(alpha: 0.76),
+            bg.withValues(alpha: 0.92),
+            bg,
           ],
-          stops: [0, 0.28, 0.46, 0.62, 0.76, 0.88, 1],
+          stops: const [0, 0.28, 0.46, 0.62, 0.76, 0.88, 1],
         ),
       ),
     );
@@ -540,8 +629,9 @@ class _Banner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final banner = url;
+    final fallback = AppConstants.elevatedColor(context);
     if (banner == null) {
-      return const ColoredBox(color: AppConstants.bgElevated);
+      return ColoredBox(color: fallback);
     }
     return ClipRect(
       child: SizedBox.expand(
@@ -549,7 +639,7 @@ class _Banner extends StatelessWidget {
           banner,
           fit: BoxFit.fitHeight,
           alignment: Alignment.center,
-          errorBuilder: (_, _, _) => const ColoredBox(color: AppConstants.bgElevated),
+          errorBuilder: (_, _, _) => ColoredBox(color: fallback),
         ),
       ),
     );
@@ -572,19 +662,24 @@ class _Avatar extends StatelessWidget {
       image = NetworkImage(profile.profileImageUrl!);
     }
 
+    final dark = AppConstants.isDark(context);
     return Container(
       width: 136,
       height: 136,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppConstants.btnSecondary,
-        border: Border.all(color: const Color(0xFFE4E4E7), width: 3),
+        color: AppConstants.btnSecondaryColor(context),
+        border: Border.all(color: AppConstants.avatarBorderColor(context), width: 3),
         image: image == null
             ? null
             : DecorationImage(image: image, fit: BoxFit.cover),
       ),
       child: image == null
-          ? const TapIcon(lucide.user, color: Colors.white, size: 56)
+          ? TapIcon(
+              lucide.user,
+              color: dark ? Colors.white : AppConstants.textColor(context),
+              size: 56,
+            )
           : null,
     );
   }
@@ -597,9 +692,16 @@ class _LinkRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = AppConstants.isDark(context);
+    final muted = dark ? AppConstants.textMuted : AppConstants.textMutedColor(context);
     return Material(
-      color: AppConstants.card,
-      borderRadius: BorderRadius.circular(16),
+      color: AppConstants.cardColor(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: dark ? Colors.transparent : AppConstants.borderColor(context),
+        ),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () => launchUrl(
@@ -627,8 +729,8 @@ class _LinkRow extends StatelessWidget {
                   children: [
                     Text(
                       row.label.toUpperCase(),
-                      style: const TextStyle(
-                        color: AppConstants.textMuted,
+                      style: TextStyle(
+                        color: muted,
                         fontSize: 10,
                         letterSpacing: 0.6,
                         fontWeight: FontWeight.w700,
@@ -639,8 +741,8 @@ class _LinkRow extends StatelessWidget {
                       row.detail,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFE4E4E7),
+                      style: TextStyle(
+                        color: dark ? const Color(0xFFE4E4E7) : AppConstants.textColor(context),
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
@@ -648,9 +750,9 @@ class _LinkRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const TapIcon(
+              TapIcon(
                 lucide.chevron_right,
-                color: AppConstants.textMuted,
+                color: muted,
               ),
             ],
           ),
@@ -677,10 +779,13 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = enabled ? Colors.white : AppConstants.textMuted;
+    final dark = AppConstants.isDark(context);
+    final color = enabled
+        ? (dark ? Colors.white : AppConstants.textColor(context))
+        : (dark ? AppConstants.textMuted : AppConstants.textMutedColor(context));
     return Expanded(
       child: Material(
-        color: AppConstants.card,
+        color: dark ? AppConstants.card : AppConstants.btnSecondaryColor(context),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
