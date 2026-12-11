@@ -1104,31 +1104,52 @@ async function ensureProfileStub(env, profileId, venueName = '') {
   })
 }
 
-async function realtimeKitRequest(env, method, path, body) {
+function isRealtimeKitAppUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || '').trim())
+}
+
+function realtimeKitErrorMessage(data, text, status) {
+  const details = data?.error?.details
+  const detailText = Array.isArray(details)
+    ? details
+        .map((item) => item?.message || item?.field)
+        .filter(Boolean)
+        .join('; ')
+    : ''
+  const msg =
+    data?.error?.message ||
+    data?.errors?.[0]?.message ||
+    detailText ||
+    (typeof data?.error === 'string' ? data.error : '') ||
+    (typeof data?.raw === 'string' ? data.raw : '')
+  const trimmed = String(msg || '').trim()
+  if (trimmed && trimmed !== String(status)) return trimmed
+  if (text && !String(text).startsWith('{') && String(text).trim() !== String(status)) return String(text).trim()
+  return `RealtimeKit request failed (${status})`
+}
+
+function realtimeKitPayload(data) {
+  if (data == null) return data
+  if (Array.isArray(data)) return data
+  return data.result || data.data || data.app || data
+}
+
+async function realtimeKitAccountFetch(env, method, path, body) {
   const account = String(env.CLOUDFLARE_ACCOUNT_ID || '').trim()
-  const appId = String(env.REALTIMEKIT_APP_ID || '').trim()
   const token = String(env.CLOUDFLARE_API_TOKEN || env.REALTIMEKIT_API_TOKEN || '').trim()
-  if (!account || !appId || !token) {
-    const missing = [
-      !account ? 'CLOUDFLARE_ACCOUNT_ID' : '',
-      !appId ? 'REALTIMEKIT_APP_ID' : '',
-      !token ? 'REALTIMEKIT_API_TOKEN' : ''
-    ]
+  if (!account || !token) {
+    const missing = [!account ? 'CLOUDFLARE_ACCOUNT_ID' : '', !token ? 'REALTIMEKIT_API_TOKEN' : '']
       .filter(Boolean)
       .join(', ')
     const err = new Error(`RealtimeKit is not configured (missing ${missing})`)
     err.status = 503
     throw err
   }
-  const url = `https://api.cloudflare.com/client/v4/accounts/${account}/realtime/kit/${appId}${path}`
-  const res = await fetch(url, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  })
+  const url = `https://api.cloudflare.com/client/v4/accounts/${account}/realtime/kit${path}`
+  const headers = { Authorization: `Bearer ${token}` }
+  const payload = body === undefined ? undefined : JSON.stringify(body)
+  if (payload !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(url, { method, headers, body: payload })
   const text = await res.text()
   let data = null
   try {
@@ -1137,12 +1158,59 @@ async function realtimeKitRequest(env, method, path, body) {
     data = { raw: text }
   }
   if (!res.ok || data?.success === false) {
-    const msg = data?.error?.message || data?.errors?.[0]?.message || text || `HTTP ${res.status}`
-    const err = new Error(msg)
-    err.status = res.status
+    const err = new Error(realtimeKitErrorMessage(data, text, res.status))
+    err.status = res.status || 400
     throw err
   }
-  return data?.result || data?.data || data
+  return realtimeKitPayload(data)
+}
+
+async function resolveRealtimeKitAppId(env) {
+  if (env.__realtimeKitAppId) return env.__realtimeKitAppId
+  const configured = String(env.REALTIMEKIT_APP_ID || '').trim()
+  if (isRealtimeKitAppUuid(configured)) {
+    env.__realtimeKitAppId = configured
+    return configured
+  }
+  const listed = await realtimeKitAccountFetch(env, 'GET', '/apps')
+  const apps = Array.isArray(listed) ? listed : listed?.data || []
+  const match = apps.find(
+    (app) => String(app?.id || '') === configured || String(app?.name || '') === configured
+  )
+  const picked = String((match || apps[0])?.id || '').trim()
+  if (isRealtimeKitAppUuid(picked)) {
+    env.__realtimeKitAppId = picked
+    return picked
+  }
+  const created = await realtimeKitAccountFetch(env, 'POST', '/apps', { name: 'tap-na-notes' })
+  const createdId = String(created?.id || created?.app?.id || '').trim()
+  if (!isRealtimeKitAppUuid(createdId)) {
+    const err = new Error(
+      'REALTIMEKIT_APP_ID must be the RealtimeKit app UUID from Cloudflare Realtime, not an organization number.'
+    )
+    err.status = 400
+    throw err
+  }
+  env.__realtimeKitAppId = createdId
+  return createdId
+}
+
+async function resolveRealtimeKitPreset(env, appId) {
+  const wanted = String(env.REALTIMEKIT_PRESET_NAME || 'group_call_host').trim() || 'group_call_host'
+  try {
+    const listed = await realtimeKitAccountFetch(env, 'GET', `/${appId}/presets`)
+    const presets = Array.isArray(listed) ? listed : listed?.data || []
+    const names = presets.map((item) => item?.name || item?.preset_name).filter(Boolean)
+    if (names.includes(wanted)) return wanted
+    if (names.includes('group_call_host')) return 'group_call_host'
+    if (names[0]) return names[0]
+  } catch (_) {}
+  return wanted
+}
+
+async function realtimeKitRequest(env, method, path, body) {
+  const appId = await resolveRealtimeKitAppId(env)
+  return realtimeKitAccountFetch(env, method, `/${appId}${path}`, body)
 }
 
 function insightsFromSummary(summary) {
@@ -9430,9 +9498,11 @@ async function handleApi(request, env, url) {
     const body = await readJson(request)
     const noteId = String(body?.noteId || uid('note')).trim()
     const title = String(body?.title || 'New note').trim() || 'New note'
-    const preset = String(env.REALTIMEKIT_PRESET_NAME || 'group_call_host').trim()
     try {
-      const meeting = await realtimeKitRequest(env, 'POST', '/meetings', {
+      const appId = await resolveRealtimeKitAppId(env)
+      const preset = await resolveRealtimeKitPreset(env, appId)
+      let meeting
+      const meetingBody = {
         title: title.slice(0, 80),
         transcribe_on_end: true,
         summarize_on_end: true,
@@ -9440,15 +9510,27 @@ async function handleApi(request, env, url) {
           transcription: { language: 'en-US' },
           summarization: { summary_type: 'one_on_one_meeting', text_format: 'plain_text', word_limit: 250 }
         }
-      })
-      const meetingId = String(meeting?.id || meeting?.data?.id || '').trim()
+      }
+      try {
+        meeting = await realtimeKitRequest(env, 'POST', '/meetings', meetingBody)
+      } catch (err) {
+        if ((err.status || 0) !== 400) throw err
+        meeting = await realtimeKitRequest(env, 'POST', '/meetings', {
+          title: title.slice(0, 80),
+          transcribe_on_end: true,
+          summarize_on_end: true
+        })
+      }
+      const meetingId = String(meeting?.id || meeting?.data?.id || meeting?.meeting?.id || '').trim()
       if (!meetingId) return bad('Could not create a transcription meeting', 502)
       const participant = await realtimeKitRequest(env, 'POST', `/meetings/${meetingId}/participants`, {
         name: String(profile.name || profile.company || 'Tap Na').trim() || 'Tap Na',
         preset_name: preset,
         custom_participant_id: String(profile.id)
       })
-      const authToken = String(participant?.token || participant?.authToken || participant?.auth_token || '').trim()
+      const authToken = String(
+        participant?.token || participant?.authToken || participant?.auth_token || participant?.data?.token || ''
+      ).trim()
       await sb(env, 'app_voice_notes', {
         method: 'POST',
         body: {

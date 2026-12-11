@@ -62,8 +62,11 @@ class NotesApi {
       if (decoded is Map<String, dynamic>) json = decoded;
     } catch (_) {}
     if (response.statusCode < 200 || response.statusCode >= 300 || json['ok'] == false) {
+      final detail = (json['error'] ?? json['message'] ?? 'Request failed').toString().trim();
       throw NotesApiException(
-        (json['error'] ?? json['message'] ?? 'Request failed').toString(),
+        detail.isEmpty || detail == '${response.statusCode}'
+            ? 'Request failed (${response.statusCode})'
+            : detail,
       );
     }
     return json;
