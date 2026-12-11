@@ -11,6 +11,8 @@ import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/models/vcard.dart';
 import '../../core/services/session_service.dart';
+import '../insurance/insurance_catalog.dart';
+import '../insurance/insurance_page.dart';
 import 'brand_icons.dart';
 import 'connect_sheet.dart';
 import 'meeting_sheet.dart';
@@ -272,6 +274,34 @@ class _OwnerHomeState extends State<OwnerHome> {
                       const SizedBox(width: 8),
                       const Text('Connect'),
                     ],
+                  ),
+                ),
+              ),
+            if (insuranceEnabled(profile))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(momentumRed),
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(56),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => InsurancePage(profile: profile),
+                      ),
+                    );
+                  },
+                  child: Semantics(
+                    label: 'Momentum Short-Term Insurance',
+                    button: true,
+                    child: Image.asset(
+                      insuranceWhiteLogoAsset,
+                      height: 28,
+                      fit: BoxFit.contain,
+                    ),
                   ),
                 ),
               ),

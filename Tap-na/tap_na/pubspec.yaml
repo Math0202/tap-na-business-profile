@@ -83,6 +83,7 @@ flutter:
     - public/scan_qr_icon.png
     - public/backward_arrow_icon.png
     - public/forward_arrow_icon.png
+    - public/msti/
 
 flutter_launcher_icons:
   android: true
