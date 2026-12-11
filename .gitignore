@@ -1,0 +1,7 @@
+.cursor/*.log
+.vscode/
+
+Tap-na/.idea/
+Tap-na/tap_na/android/build/
+Tap-na/tap_na/build/
+Tap-na/tap_na/build_old_*/
