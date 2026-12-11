@@ -9,6 +9,7 @@ import '../../core/services/profile_api_service.dart';
 import '../../core/services/profile_cache_service.dart';
 import '../../core/services/session_service.dart';
 import '../../core/services/widget_sync_service.dart';
+import '../notes/note_sync.dart';
 import '../shell/app_shell.dart';
 import 'web_login_shell.dart';
 
@@ -44,6 +45,7 @@ class _SessionGateState extends State<SessionGate> {
       setState(() => _online = online);
       if (online && _loggedIn) {
         _refreshProfile();
+        NoteSync.instance.flush(retryErrors: true);
       }
     });
   }
@@ -87,6 +89,9 @@ class _SessionGateState extends State<SessionGate> {
     }
     if (hasSession && online) {
       await _refreshProfile(loadHomeIfLogin: true);
+      NoteSync.instance.watch();
+    } else if (hasSession) {
+      NoteSync.instance.watch();
     }
   }
 
@@ -120,6 +125,7 @@ class _SessionGateState extends State<SessionGate> {
     await _sessionService.storeSession(accessToken: token);
     if (!mounted) return;
     setState(() => _loggedIn = true);
+    NoteSync.instance.watch();
 
     final result = await _profileApiService.fetchProfile(token: token);
     if (result.unauthorized) {

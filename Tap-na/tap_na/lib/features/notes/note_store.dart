@@ -55,7 +55,7 @@ class NoteStore extends ChangeNotifier {
     final cutoff = DateTime.now().subtract(const Duration(minutes: 15));
     for (var i = 0; i < _notes.length; i++) {
       final note = _notes[i];
-      if (!note.isProcessing) continue;
+      if (!note.isProcessing || note.uploaded) continue;
       final hasMeeting = note.meetingId.trim().isNotEmpty;
       final stale = !note.createdAt.isAfter(cutoff);
       if (hasMeeting && !stale) continue;

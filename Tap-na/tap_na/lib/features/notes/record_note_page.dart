@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:record/record.dart';
-import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
@@ -12,8 +10,8 @@ import '../contacts/contact_store.dart';
 import '../contacts/saved_contact.dart';
 import 'note_contacts.dart';
 import 'note_store.dart';
+import 'note_sync.dart';
 import 'note_waveform.dart';
-import 'notes_api.dart';
 import 'saved_note.dart';
 
 class RecordNotePage extends StatefulWidget {
@@ -28,7 +26,6 @@ class RecordNotePage extends StatefulWidget {
 class _RecordNotePageState extends State<RecordNotePage> {
   final _title = TextEditingController(text: 'New note');
   final _recorder = AudioRecorder();
-  final _api = NotesApi();
   final _levels = <double>[];
   final _linked = <SavedContact>[];
   Timer? _ticker;
@@ -38,8 +35,6 @@ class _RecordNotePageState extends State<RecordNotePage> {
   bool _paused = false;
   bool _busy = false;
   String? _error;
-  String? _joinUrl;
-  WebViewController? _join;
 
   @override
   void initState() {
@@ -59,37 +54,6 @@ class _RecordNotePageState extends State<RecordNotePage> {
   Future<void> _boot() async {
     await ContactStore.instance.ensureLoaded();
     await _startLocal();
-    try {
-      final started = await _api.start(noteId: widget.note.id, title: _title.text.trim());
-      final token = (started['authToken'] ?? '').toString();
-      if (token.isNotEmpty && mounted) {
-        final url =
-            '${AppConstants.baseUrl}/notes-join.html?authToken=${Uri.encodeComponent(token)}';
-        final controller = WebViewController()
-          ..setJavaScriptMode(JavaScriptMode.unrestricted)
-          ..setBackgroundColor(Colors.transparent);
-        final platform = controller.platform;
-        if (platform is AndroidWebViewController) {
-          platform.setOnPlatformPermissionRequest((request) => request.grant());
-        }
-        await controller.loadRequest(Uri.parse(url));
-        await NoteStore.instance.update(
-          widget.note.copyWith(
-            meetingId: (started['meetingId'] ?? '').toString(),
-            sessionId: (started['sessionId'] ?? '').toString(),
-            authToken: token,
-          ),
-        );
-        if (!mounted) return;
-        setState(() {
-          _join = controller;
-          _joinUrl = url;
-        });
-      }
-    } on NotesApiException catch (error) {
-      if (!mounted) return;
-      setState(() => _error = error.message);
-    } catch (_) {}
   }
 
   Future<void> _startLocal() async {
@@ -125,15 +89,9 @@ class _RecordNotePageState extends State<RecordNotePage> {
   Future<void> _togglePause() async {
     if (_paused) {
       await _recorder.resume();
-      await _join?.runJavaScript(
-        "window.tapnaMeeting && window.tapnaMeeting.self.enableAudio && window.tapnaMeeting.self.enableAudio()",
-      );
       _started = DateTime.now().subtract(_elapsed);
     } else {
       await _recorder.pause();
-      await _join?.runJavaScript(
-        "window.tapnaMeeting && window.tapnaMeeting.self.disableAudio && window.tapnaMeeting.self.disableAudio()",
-      );
     }
     if (!mounted) return;
     setState(() => _paused = !_paused);
@@ -146,28 +104,19 @@ class _RecordNotePageState extends State<RecordNotePage> {
       final path = await _recorder.stop();
       _ticker?.cancel();
       _amp?.cancel();
-      await _join?.runJavaScript(
-        "window.tapnaMeeting && window.tapnaMeeting.leave && window.tapnaMeeting.leave()",
-      );
-      try {
-        await _api.end(widget.note.id);
-      } catch (_) {}
       final ids = _linked.map((item) => item.id).toList();
       await NoteStore.instance.update(widget.note.copyWith(title: _title.text.trim().isEmpty ? 'New note' : _title.text.trim()));
       if (path != null && path.isNotEmpty) {
-        final latest = NoteStore.instance.find(widget.note.id);
-        final hasMeeting = (latest?.meetingId ?? '').trim().isNotEmpty;
         await NoteStore.instance.attachAudioAndContacts(
           id: widget.note.id,
           audioPath: path,
           contactIds: ids,
           durationMs: _elapsed.inMilliseconds,
           amplitude: List<double>.from(_levels),
-          status: hasMeeting ? 'processing' : 'ready',
-          error: hasMeeting
-              ? ''
-              : 'Transcript unavailable. Cloud transcription was not connected when this was recorded. You can still play the audio.',
+          status: 'pending',
+          error: '',
         );
+        await NoteSync.instance.flush(retryErrors: true);
       }
       if (!mounted) return;
       Navigator.pop(context);
@@ -193,14 +142,7 @@ class _RecordNotePageState extends State<RecordNotePage> {
         elevation: 0,
         title: const Text('New note'),
       ),
-      body: Stack(
-        children: [
-          if (_join != null)
-            Offstage(
-              offstage: true,
-              child: SizedBox(width: 1, height: 1, child: WebViewWidget(controller: _join!)),
-            ),
-          SafeArea(
+      body: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               child: Column(
@@ -273,20 +215,17 @@ class _RecordNotePageState extends State<RecordNotePage> {
                       ],
                     ),
                   ),
-                  if (_joinUrl == null && _error == null)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Saving a local copy. Cloud transcription starts when RealtimeKit is configured.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppConstants.textMuted, fontSize: 11),
-                      ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Saves on this phone, then uploads and transcribes when you are online.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppConstants.textMuted, fontSize: 11),
                     ),
+                  ),
                 ],
               ),
             ),
-          ),
-        ],
       ),
     );
   }

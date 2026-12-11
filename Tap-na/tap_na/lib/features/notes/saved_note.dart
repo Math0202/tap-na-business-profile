@@ -15,6 +15,7 @@ class SavedNote {
     this.sessionId = '',
     this.authToken = '',
     this.error = '',
+    this.uploaded = false,
   });
 
   final String id;
@@ -32,9 +33,11 @@ class SavedNote {
   final String sessionId;
   final String authToken;
   final String error;
+  final bool uploaded;
 
   bool get isReady => status == 'ready';
   bool get isProcessing => status == 'processing';
+  bool get isPending => status == 'pending';
   bool get isError => status == 'error';
 
   SavedNote copyWith({
@@ -51,6 +54,7 @@ class SavedNote {
     String? sessionId,
     String? authToken,
     String? error,
+    bool? uploaded,
     bool clearAudio = false,
   }) {
     return SavedNote(
@@ -69,6 +73,7 @@ class SavedNote {
       sessionId: sessionId ?? this.sessionId,
       authToken: authToken ?? this.authToken,
       error: error ?? this.error,
+      uploaded: uploaded ?? this.uploaded,
     );
   }
 
@@ -89,6 +94,7 @@ class SavedNote {
       'sessionId': sessionId,
       'authToken': authToken,
       'error': error,
+      'uploaded': uploaded,
     };
   }
 
@@ -116,6 +122,7 @@ class SavedNote {
       sessionId: json['sessionId'] as String? ?? '',
       authToken: json['authToken'] as String? ?? '',
       error: json['error'] as String? ?? '',
+      uploaded: json['uploaded'] == true,
     );
   }
 }

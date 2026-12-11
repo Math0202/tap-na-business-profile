@@ -26,6 +26,39 @@ class NotesApi {
     };
   }
 
+  Future<Map<String, dynamic>> upload({
+    required String noteId,
+    required String title,
+    required String audioPath,
+    required int durationMs,
+  }) async {
+    final token = await _session.accessToken;
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('${AppConstants.baseUrl}/api/app/notes/process'),
+    );
+    request.headers['Accept'] = 'application/json';
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    request.fields['noteId'] = noteId;
+    request.fields['title'] = title;
+    request.fields['durationMs'] = '$durationMs';
+    request.files.add(
+      await http.MultipartFile.fromPath('file', audioPath, filename: 'note.m4a'),
+    );
+    final client = http.Client();
+    try {
+      final streamed = await client
+          .send(request)
+          .timeout(const Duration(minutes: 2));
+      final response = await http.Response.fromStream(streamed);
+      return _decode(response);
+    } finally {
+      client.close();
+    }
+  }
+
   Future<Map<String, dynamic>> start({required String noteId, required String title}) async {
     return _post('/api/app/notes/start', {'noteId': noteId, 'title': title});
   }

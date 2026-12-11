@@ -1213,6 +1213,91 @@ async function realtimeKitRequest(env, method, path, body) {
   return realtimeKitAccountFetch(env, method, `/${appId}${path}`, body)
 }
 
+function bytesToBase64(bytes) {
+  let binary = ''
+  const size = 0x8000
+  for (let i = 0; i < bytes.length; i += size) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + size))
+  }
+  return btoa(binary)
+}
+
+async function transcribeStoredAudio(env, bytes) {
+  if (!env.AI?.run) {
+    const err = new Error('Transcription is not configured')
+    err.status = 503
+    throw err
+  }
+  const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+    audio: bytesToBase64(bytes)
+  })
+  return String(result?.text || '').trim()
+}
+
+async function summarizeStoredTranscript(env, transcript, fallbackTitle) {
+  const text = String(transcript || '').trim()
+  if (!text) {
+    return {
+      title: fallbackTitle,
+      summary: 'No speech was detected in this recording.',
+      insights: []
+    }
+  }
+  let summary = ''
+  try {
+    const result = await env.AI.run('@cf/meta/llama-3.2-3b-instruct', {
+      messages: [
+        {
+          role: 'system',
+          content:
+            'Summarize this voice note in plain text, under 120 words. Then add up to 5 insight lines, each starting with "- ".'
+        },
+        { role: 'user', content: text.slice(0, 8000) }
+      ],
+      max_tokens: 400
+    })
+    summary = String(result?.response || '').trim()
+  } catch (_) {
+    summary = ''
+  }
+  if (!summary) summary = text.length > 600 ? `${text.slice(0, 600).trim()}…` : text
+  return {
+    title: titleFromSummary(summary, fallbackTitle),
+    summary,
+    insights: insightsFromSummary(summary)
+  }
+}
+
+async function finishStoredVoiceNote(env, { profileId, noteId, title, bytes }) {
+  try {
+    const transcript = await transcribeStoredAudio(env, bytes)
+    const summary = await summarizeStoredTranscript(env, transcript, title)
+    await sb(env, `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}`, {
+      method: 'PATCH',
+      body: {
+        status: 'ready',
+        title: summary.title || title,
+        transcript,
+        summary: summary.summary,
+        insights: summary.insights,
+        error: '',
+        updated_at: new Date().toISOString()
+      },
+      prefer: 'return=minimal'
+    })
+  } catch (err) {
+    await sb(env, `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}`, {
+      method: 'PATCH',
+      body: {
+        status: 'error',
+        error: String(err?.message || 'Could not transcribe this recording').slice(0, 500),
+        updated_at: new Date().toISOString()
+      },
+      prefer: 'return=minimal'
+    })
+  }
+}
+
 function insightsFromSummary(summary) {
   const text = String(summary || '').trim()
   if (!text) return []
@@ -9492,6 +9577,72 @@ async function handleApi(request, env, url) {
     })
   }
 
+  if (pathname === '/api/app/notes/process' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '')
+      .trim()
+      .replace(/^["']|["']$/g, '')
+    if (!serviceKey.startsWith('eyJ')) return bad('Storage is not configured', 500)
+    const form = await request.formData()
+    const file = form.get('file')
+    if (!file || typeof file === 'string') return bad('file is required')
+    const noteId = String(form.get('noteId') || uid('note')).trim()
+    const title = String(form.get('title') || 'New note').trim() || 'New note'
+    const contentType = file.type || 'audio/mp4'
+    const allowed =
+      contentType.startsWith('audio/') ||
+      contentType === 'application/octet-stream' ||
+      contentType === 'video/mp4'
+    if (!allowed) return bad('Upload an audio recording', 400)
+    if (file.size > 25 * 1024 * 1024) return bad('Recording must be under 25 MB', 413)
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const path = `${encodeURIComponent(profile.id)}/${encodeURIComponent(noteId)}.m4a`
+    const uploadRes = await fetch(`${env.SUPABASE_URL}/storage/v1/object/voice-notes/${path}`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': contentType.startsWith('audio/') ? contentType : 'audio/mp4',
+        'x-upsert': 'true'
+      },
+      body: bytes
+    })
+    if (!uploadRes.ok) {
+      const errText = await uploadRes.text()
+      let detail = 'Could not store the recording'
+      try {
+        const parsed = JSON.parse(errText)
+        detail = parsed.message || parsed.error || detail
+      } catch {
+        if (errText) detail = errText.slice(0, 300)
+      }
+      return bad(detail, uploadRes.status || 500)
+    }
+    await sb(env, 'app_voice_notes', {
+      method: 'POST',
+      body: {
+        id: noteId,
+        profile_id: profile.id,
+        meeting_id: '',
+        session_id: '',
+        status: 'processing',
+        title,
+        transcript: '',
+        summary: '',
+        insights: [],
+        audio_path: path,
+        error: '',
+        updated_at: new Date().toISOString()
+      },
+      prefer: 'resolution=merge-duplicates,return=minimal'
+    })
+    const work = finishStoredVoiceNote(env, { profileId: profile.id, noteId, title, bytes }).catch(() => {})
+    if (ctx?.waitUntil) ctx.waitUntil(work)
+    else await work
+    return json({ ok: true, noteId, status: 'processing', stored: true })
+  }
+
   if (pathname === '/api/app/notes/start' && method === 'POST') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
@@ -9595,7 +9746,7 @@ async function handleApi(request, env, url) {
       transcript: row.transcript || '',
       summary: row.summary || '',
       insights: Array.isArray(row.insights) ? row.insights : [],
-      error: row.status === 'error' ? row.summary : '',
+      error: row.error || (row.status === 'error' ? row.summary : ''),
       meetingId: row.meeting_id || ''
     })
   }
@@ -11939,7 +12090,7 @@ async function serveStatic(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
 
     // Canonicalize www / legacy hosts → tapnam.com

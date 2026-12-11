@@ -9,8 +9,8 @@ import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../contacts/contact_store.dart';
 import 'note_store.dart';
+import 'note_sync.dart';
 import 'note_waveform.dart';
-import 'notes_api.dart';
 import 'saved_note.dart';
 
 class NoteDetailPage extends StatefulWidget {
@@ -24,7 +24,6 @@ class NoteDetailPage extends StatefulWidget {
 
 class _NoteDetailPageState extends State<NoteDetailPage> with SingleTickerProviderStateMixin {
   final _player = AudioPlayer();
-  final _api = NotesApi();
   late final TabController _tabs;
   Timer? _poll;
   Duration _position = Duration.zero;
@@ -46,7 +45,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> with SingleTickerProvid
     _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playing = false);
     });
-    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _refresh());
+    _poll = Timer.periodic(const Duration(seconds: 4), (_) => NoteSync.instance.flush());
     _refresh();
   }
 
@@ -60,45 +59,10 @@ class _NoteDetailPageState extends State<NoteDetailPage> with SingleTickerProvid
 
   Future<void> _refresh() async {
     final local = NoteStore.instance.find(widget.noteId);
-    if (local == null || !local.isProcessing) return;
-    if (local.meetingId.trim().isEmpty) {
-      await NoteStore.instance.update(
-        local.copyWith(
-          status: local.audioPath == null || local.audioPath!.isEmpty ? 'error' : 'ready',
-          error:
-              'Transcript unavailable. Cloud transcription was not connected when this was recorded. You can still play the audio.',
-        ),
-      );
-      return;
+    if (local == null) return;
+    if (local.isPending || local.isProcessing || local.isError) {
+      await NoteSync.instance.flush(retryErrors: local.isPending || local.isError);
     }
-    try {
-      final remote = await _api.fetch(widget.noteId);
-      final status = (remote['status'] ?? '').toString();
-      if (status.isEmpty) return;
-      final insights = (remote['insights'] as List? ?? []).map((item) => item.toString()).toList();
-      await NoteStore.instance.update(
-        local.copyWith(
-          status: status,
-          title: (remote['title'] as String?)?.trim().isNotEmpty == true
-              ? remote['title'] as String
-              : local.title,
-          transcript: remote['transcript'] as String? ?? local.transcript,
-          summary: remote['summary'] as String? ?? local.summary,
-          insights: insights.isEmpty ? local.insights : insights,
-          error: remote['error'] as String? ?? '',
-        ),
-      );
-    } on NotesApiException catch (error) {
-      if (error.message.toLowerCase().contains('not found')) {
-        await NoteStore.instance.update(
-          local.copyWith(
-            status: 'ready',
-            error:
-                'Transcript unavailable. Cloud transcription was not connected when this was recorded. You can still play the audio.',
-          ),
-        );
-      }
-    } catch (_) {}
   }
 
   Future<void> _toggle(SavedNote note) async {
@@ -183,10 +147,15 @@ class _NoteDetailPageState extends State<NoteDetailPage> with SingleTickerProvid
                       ],
                     ),
                   ),
+                if (note.isPending)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: Text('Saved on this phone. It will upload when you are online.', style: TextStyle(color: AppConstants.textMuted)),
+                  ),
                 if (note.isProcessing)
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 20),
-                    child: Text('Transcribing with RealtimeKit…', style: TextStyle(color: AppConstants.textMuted)),
+                    child: Text('Transcribing…', style: TextStyle(color: AppConstants.textMuted)),
                   ),
                 if (note.error.isNotEmpty)
                   Padding(

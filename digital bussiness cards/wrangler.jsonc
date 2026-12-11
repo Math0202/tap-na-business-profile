@@ -18,6 +18,9 @@
     "EMAIL_REPLY_TO": "welcome@tapnam.com",
     "REALTIMEKIT_PRESET_NAME": "group_call_host"
   },
+  "ai": {
+    "binding": "AI"
+  },
   "send_email": [
     {
       "name": "EMAIL"

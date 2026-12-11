@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_constants.dart';
 import 'note_detail_page.dart';
 import 'note_store.dart';
+import 'note_sync.dart';
 import 'record_note_page.dart';
 import 'saved_note.dart';
 
@@ -18,6 +19,7 @@ class _NotesPageState extends State<NotesPage> {
   void initState() {
     super.initState();
     NoteStore.instance.ensureLoaded();
+    NoteSync.instance.watch();
   }
 
   @override
@@ -142,6 +144,8 @@ class _NoteTile extends StatelessWidget {
                     Text(
                       note.isProcessing
                           ? 'Processing · $stamp'
+                          : note.isPending
+                          ? 'Saved on this phone · $stamp'
                           : note.error.isNotEmpty
                           ? 'Audio saved · $stamp'
                           : stamp,
