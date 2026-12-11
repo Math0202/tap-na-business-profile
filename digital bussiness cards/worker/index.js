@@ -1109,7 +1109,14 @@ async function realtimeKitRequest(env, method, path, body) {
   const appId = String(env.REALTIMEKIT_APP_ID || '').trim()
   const token = String(env.CLOUDFLARE_API_TOKEN || env.REALTIMEKIT_API_TOKEN || '').trim()
   if (!account || !appId || !token) {
-    const err = new Error('RealtimeKit is not configured')
+    const missing = [
+      !account ? 'CLOUDFLARE_ACCOUNT_ID' : '',
+      !appId ? 'REALTIMEKIT_APP_ID' : '',
+      !token ? 'REALTIMEKIT_API_TOKEN' : ''
+    ]
+      .filter(Boolean)
+      .join(', ')
+    const err = new Error(`RealtimeKit is not configured (missing ${missing})`)
     err.status = 503
     throw err
   }
