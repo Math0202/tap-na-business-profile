@@ -1104,6 +1104,77 @@ async function ensureProfileStub(env, profileId, venueName = '') {
   })
 }
 
+async function realtimeKitRequest(env, method, path, body) {
+  const account = String(env.CLOUDFLARE_ACCOUNT_ID || '').trim()
+  const appId = String(env.REALTIMEKIT_APP_ID || '').trim()
+  const token = String(env.CLOUDFLARE_API_TOKEN || env.REALTIMEKIT_API_TOKEN || '').trim()
+  if (!account || !appId || !token) {
+    const err = new Error('RealtimeKit is not configured')
+    err.status = 503
+    throw err
+  }
+  const url = `https://api.cloudflare.com/client/v4/accounts/${account}/realtime/kit/${appId}${path}`
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  })
+  const text = await res.text()
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = { raw: text }
+  }
+  if (!res.ok || data?.success === false) {
+    const msg = data?.error?.message || data?.errors?.[0]?.message || text || `HTTP ${res.status}`
+    const err = new Error(msg)
+    err.status = res.status
+    throw err
+  }
+  return data?.result || data?.data || data
+}
+
+function insightsFromSummary(summary) {
+  const text = String(summary || '').trim()
+  if (!text) return []
+  return text
+    .split(/\n+|•|\u2022|(?<=[.!?])\s+/)
+    .map((line) => line.replace(/^[-*]\s+/, '').trim())
+    .filter((line) => line.length > 12)
+    .slice(0, 6)
+}
+
+function titleFromSummary(summary, fallback = 'New note') {
+  const first = String(summary || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .slice(0, 8)
+    .join(' ')
+  return first || fallback
+}
+
+function transcriptTextFromPayload(payload) {
+  if (!payload) return ''
+  if (typeof payload === 'string') return payload
+  if (Array.isArray(payload)) {
+    return payload
+      .map((row) => {
+        const who = row?.peerData?.displayName || row?.name || ''
+        const sentence = row?.sentence || row?.transcript || row?.text || ''
+        return who ? `${who}: ${sentence}` : sentence
+      })
+      .filter(Boolean)
+      .join('\n')
+  }
+  if (Array.isArray(payload.transcript)) return transcriptTextFromPayload(payload.transcript)
+  return String(payload.transcript || payload.text || '')
+}
+
 async function getSessionProfile(env, request) {
   const auth = request.headers.get('Authorization') || ''
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
@@ -9344,6 +9415,161 @@ async function handleApi(request, env, url) {
       shareSlug,
       publicProfileUrl: shareSlug ? `${CANONICAL_ORIGIN}/c/${encodeURIComponent(shareSlug)}` : ''
     })
+  }
+
+  if (pathname === '/api/app/notes/start' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const noteId = String(body?.noteId || uid('note')).trim()
+    const title = String(body?.title || 'New note').trim() || 'New note'
+    const preset = String(env.REALTIMEKIT_PRESET_NAME || 'group_call_host').trim()
+    try {
+      const meeting = await realtimeKitRequest(env, 'POST', '/meetings', {
+        title: title.slice(0, 80),
+        transcribe_on_end: true,
+        summarize_on_end: true,
+        ai_config: {
+          transcription: { language: 'en-US' },
+          summarization: { summary_type: 'one_on_one_meeting', text_format: 'plain_text', word_limit: 250 }
+        }
+      })
+      const meetingId = String(meeting?.id || meeting?.data?.id || '').trim()
+      if (!meetingId) return bad('Could not create a transcription meeting', 502)
+      const participant = await realtimeKitRequest(env, 'POST', `/meetings/${meetingId}/participants`, {
+        name: String(profile.name || profile.company || 'Tap Na').trim() || 'Tap Na',
+        preset_name: preset,
+        custom_participant_id: String(profile.id)
+      })
+      const authToken = String(participant?.token || participant?.authToken || participant?.auth_token || '').trim()
+      await sb(env, 'app_voice_notes', {
+        method: 'POST',
+        body: {
+          id: noteId,
+          profile_id: profile.id,
+          meeting_id: meetingId,
+          session_id: '',
+          status: 'processing',
+          title,
+          transcript: '',
+          summary: '',
+          insights: []
+        },
+        prefer: 'resolution=merge-duplicates,return=minimal'
+      })
+      return json({ ok: true, noteId, meetingId, authToken, joinUrl: `${CANONICAL_ORIGIN}/notes-join.html?authToken=${encodeURIComponent(authToken)}` })
+    } catch (err) {
+      return bad(err.message || 'RealtimeKit is not configured', err.status || 503)
+    }
+  }
+
+  const noteEndMatch = pathname.match(/^\/api\/app\/notes\/([^/]+)\/end$/)
+  if (noteEndMatch && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const noteId = decodeURIComponent(noteEndMatch[1])
+    const rows = await sb(
+      env,
+      `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+    )
+    const row = rows?.[0]
+    if (!row) return bad('Note not found', 404)
+    const meetingId = String(row.meeting_id || '').trim()
+    if (meetingId) {
+      try {
+        await realtimeKitRequest(env, 'POST', `/meetings/${meetingId}/active-session/end`, {})
+      } catch (_) {
+        try {
+          await realtimeKitRequest(env, 'PATCH', `/meetings/${meetingId}`, { status: 'INACTIVE' })
+        } catch (_) {}
+      }
+    }
+    return json({ ok: true, noteId, meetingId })
+  }
+
+  const noteGetMatch = pathname.match(/^\/api\/app\/notes\/([^/]+)$/)
+  if (noteGetMatch && method === 'GET') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const noteId = decodeURIComponent(noteGetMatch[1])
+    const rows = await sb(
+      env,
+      `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+    )
+    const row = rows?.[0]
+    if (!row) return bad('Note not found', 404)
+    return json({
+      ok: true,
+      noteId: row.id,
+      status: row.status,
+      title: row.title,
+      transcript: row.transcript || '',
+      summary: row.summary || '',
+      insights: Array.isArray(row.insights) ? row.insights : [],
+      error: row.status === 'error' ? row.summary : '',
+      meetingId: row.meeting_id || ''
+    })
+  }
+
+  if (pathname === '/api/realtimekit/webhook' && method === 'POST') {
+    const body = await readJson(request)
+    const event = String(body?.event || body?.type || '').trim()
+    const meetingId = String(body?.meeting?.id || body?.meetingId || '').trim()
+    const sessionId = String(body?.meeting?.sessionId || body?.sessionId || '').trim()
+    if (!meetingId) return json({ ok: true, ignored: true })
+    const rows = await sb(env, `app_voice_notes?meeting_id=eq.${encodeURIComponent(meetingId)}&select=*`)
+    const row = rows?.[0]
+    if (!row) return json({ ok: true, ignored: true })
+
+    let transcript = row.transcript || ''
+    let summary = row.summary || ''
+    if (event.includes('transcript') || body?.transcriptDownloadUrl) {
+      const url = String(body.transcriptDownloadUrl || '').trim()
+      if (url) {
+        try {
+          const fileRes = await fetch(url)
+          const raw = await fileRes.text()
+          let parsed = raw
+          try {
+            parsed = JSON.parse(raw)
+          } catch {
+            parsed = raw
+          }
+          transcript = transcriptTextFromPayload(parsed) || raw
+        } catch (_) {}
+      }
+      if (sessionId) {
+        try {
+          const sessionTranscript = await realtimeKitRequest(
+            env,
+            'GET',
+            `/sessions/${sessionId}/transcript`
+          )
+          const next = transcriptTextFromPayload(sessionTranscript)
+          if (next) transcript = next
+        } catch (_) {}
+      }
+    }
+    if (event.includes('summary') || body?.summary) {
+      summary = String(body.summary?.text || body.summary || summary || '').trim()
+    }
+    const insights = insightsFromSummary(summary || transcript)
+    const title = titleFromSummary(summary || transcript, row.title || 'New note')
+    const ready = !!(transcript || summary)
+    await sb(env, `app_voice_notes?id=eq.${encodeURIComponent(row.id)}`, {
+      method: 'PATCH',
+      body: {
+        session_id: sessionId || row.session_id || '',
+        status: ready ? 'ready' : row.status,
+        title,
+        transcript,
+        summary,
+        insights,
+        updated_at: new Date().toISOString()
+      },
+      prefer: 'return=minimal'
+    })
+    return json({ ok: true })
   }
 
   if (pathname === '/api/me' && method === 'PUT') {

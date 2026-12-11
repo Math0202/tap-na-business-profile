@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>tap-na note</title>
+    <script src="https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@latest/dist/browser.js"></script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      const authToken = new URL(window.location.href).searchParams.get('authToken')
+      if (authToken && window.RealtimeKitClient) {
+        window.RealtimeKitClient.init({ authToken }).then(async (meeting) => {
+          window.tapnaMeeting = meeting
+          await meeting.join()
+          try {
+            await meeting.self.disableVideo()
+          } catch (_) {}
+        })
+      }
+    </script>
+  </body>
+</html>

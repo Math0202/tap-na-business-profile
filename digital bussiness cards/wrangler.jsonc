@@ -15,7 +15,8 @@
     "CLOUDFLARE_ACCOUNT_ID": "90cfcc1f7ec6362997f8b063c094c308",
     "EMAIL_FROM": "tap-na <welcome@tapnam.com>",
     "EMAIL_ALERT_FROM": "tap-na <welcome@mail.tapnam.com>",
-    "EMAIL_REPLY_TO": "welcome@tapnam.com"
+    "EMAIL_REPLY_TO": "welcome@tapnam.com",
+    "REALTIMEKIT_PRESET_NAME": "group_call_host"
   },
   "send_email": [
     {

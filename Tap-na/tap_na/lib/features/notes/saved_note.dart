@@ -1,0 +1,120 @@
+class SavedNote {
+  const SavedNote({
+    required this.id,
+    required this.title,
+    required this.contactIds,
+    required this.status,
+    required this.createdAt,
+    this.audioPath,
+    this.durationMs = 0,
+    this.amplitude = const [],
+    this.transcript = '',
+    this.summary = '',
+    this.insights = const [],
+    this.meetingId = '',
+    this.sessionId = '',
+    this.authToken = '',
+    this.error = '',
+  });
+
+  final String id;
+  final String title;
+  final List<String> contactIds;
+  final String status;
+  final DateTime createdAt;
+  final String? audioPath;
+  final int durationMs;
+  final List<double> amplitude;
+  final String transcript;
+  final String summary;
+  final List<String> insights;
+  final String meetingId;
+  final String sessionId;
+  final String authToken;
+  final String error;
+
+  bool get isReady => status == 'ready';
+  bool get isProcessing => status == 'processing';
+
+  SavedNote copyWith({
+    String? title,
+    List<String>? contactIds,
+    String? status,
+    String? audioPath,
+    int? durationMs,
+    List<double>? amplitude,
+    String? transcript,
+    String? summary,
+    List<String>? insights,
+    String? meetingId,
+    String? sessionId,
+    String? authToken,
+    String? error,
+    bool clearAudio = false,
+  }) {
+    return SavedNote(
+      id: id,
+      title: title ?? this.title,
+      contactIds: contactIds ?? this.contactIds,
+      status: status ?? this.status,
+      createdAt: createdAt,
+      audioPath: clearAudio ? null : (audioPath ?? this.audioPath),
+      durationMs: durationMs ?? this.durationMs,
+      amplitude: amplitude ?? this.amplitude,
+      transcript: transcript ?? this.transcript,
+      summary: summary ?? this.summary,
+      insights: insights ?? this.insights,
+      meetingId: meetingId ?? this.meetingId,
+      sessionId: sessionId ?? this.sessionId,
+      authToken: authToken ?? this.authToken,
+      error: error ?? this.error,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'contactIds': contactIds,
+      'status': status,
+      'createdAt': createdAt.toUtc().toIso8601String(),
+      'audioPath': audioPath,
+      'durationMs': durationMs,
+      'amplitude': amplitude,
+      'transcript': transcript,
+      'summary': summary,
+      'insights': insights,
+      'meetingId': meetingId,
+      'sessionId': sessionId,
+      'authToken': authToken,
+      'error': error,
+    };
+  }
+
+  factory SavedNote.fromJson(Map<String, dynamic> json) {
+    return SavedNote(
+      id: (json['id'] as String? ?? '').trim(),
+      title: (json['title'] as String? ?? 'New note').trim().isEmpty
+          ? 'New note'
+          : (json['title'] as String).trim(),
+      contactIds: (json['contactIds'] as List? ?? [])
+          .map((item) => item.toString())
+          .where((item) => item.isNotEmpty)
+          .toList(),
+      status: (json['status'] as String? ?? 'ready').trim(),
+      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+      audioPath: (json['audioPath'] as String?)?.trim(),
+      durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
+      amplitude: (json['amplitude'] as List? ?? [])
+          .map((item) => (item as num).toDouble())
+          .toList(),
+      transcript: json['transcript'] as String? ?? '',
+      summary: json['summary'] as String? ?? '',
+      insights: (json['insights'] as List? ?? []).map((item) => item.toString()).toList(),
+      meetingId: json['meetingId'] as String? ?? '',
+      sessionId: json['sessionId'] as String? ?? '',
+      authToken: json['authToken'] as String? ?? '',
+      error: json['error'] as String? ?? '',
+    );
+  }
+}
