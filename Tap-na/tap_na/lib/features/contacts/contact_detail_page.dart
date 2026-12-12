@@ -1413,19 +1413,26 @@ class _ContactAvatar extends StatelessWidget {
     final image = contactAvatarProvider(contact);
     final logoAsAvatar = contactUsesLogoAsAvatar(contact);
     final dark = AppConstants.isDark(context);
+    if (logoAsAvatar && image != null) {
+      return contactLogoCircle(
+        context: context,
+        image: image,
+        size: 136,
+        borderColor: AppConstants.avatarBorderColor(context),
+        borderWidth: 3,
+      );
+    }
     return Container(
       width: 136,
       height: 136,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: logoAsAvatar
-            ? contactLogoPlateColor(context)
-            : AppConstants.btnSecondaryColor(context),
+        color: AppConstants.btnSecondaryColor(context),
         border: Border.all(
           color: AppConstants.avatarBorderColor(context),
           width: 3,
         ),
-        image: image == null || logoAsAvatar
+        image: image == null
             ? null
             : DecorationImage(image: image, fit: BoxFit.cover),
       ),
@@ -1440,11 +1447,6 @@ class _ContactAvatar extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-            )
-          : logoAsAvatar
-          ? Padding(
-              padding: const EdgeInsets.all(22),
-              child: Image(image: image, fit: BoxFit.contain),
             )
           : null,
     );

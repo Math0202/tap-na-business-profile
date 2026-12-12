@@ -434,17 +434,10 @@ class _ContactListAvatar extends StatelessWidget {
       );
     }
     if (logoAsAvatar) {
-      return Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: contactLogoPlateColor(context),
-        ),
-        padding: const EdgeInsets.all(8),
-        child: ClipOval(
-          child: Image(image: image!, fit: BoxFit.contain),
-        ),
+      return contactLogoCircle(
+        context: context,
+        image: image!,
+        size: 48,
       );
     }
     return CircleAvatar(
