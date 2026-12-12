@@ -181,13 +181,17 @@ class _RecordNotePageState extends State<RecordNotePage> {
               ),
               if (_linked.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                for (final contact in _linked) ...[
-                  LinkedContactCard(
-                    contact: contact,
-                    onRemove: () => setState(() => _linked.remove(contact)),
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final contact in _linked)
+                      LinkedContactPill(
+                        contact: contact,
+                        onRemove: () => setState(() => _linked.remove(contact)),
+                      ),
+                  ],
+                ),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 12),

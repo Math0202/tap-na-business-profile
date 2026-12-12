@@ -170,7 +170,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
             backgroundColor: AppConstants.backgroundColor(context),
             body: SafeArea(
               child: Padding(
-                padding: const EdgeInsets.only(top: kToolbarHeight),
+                padding: const EdgeInsets.only(top: 48),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -199,7 +199,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
           backgroundColor: AppConstants.backgroundColor(context),
           body: SafeArea(
             child: Padding(
-              padding: const EdgeInsets.only(top: kToolbarHeight),
+              padding: const EdgeInsets.only(top: 48),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -231,16 +231,16 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                   ),
                   if (contacts.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                      child: Column(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          for (final contact in contacts) ...[
-                            LinkedContactCard(
+                          for (final contact in contacts)
+                            LinkedContactPill(
                               contact: contact,
                               onRemove: () => _unlinkContact(note, contact.id),
                             ),
-                            const SizedBox(height: 8),
-                          ],
                         ],
                       ),
                     ),
@@ -300,8 +300,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
 
   Widget _panelBody(SavedNote note, Color text) {
     if (_panel == 0) {
-      if (note.insights.isEmpty)
-        return _scrollText('Insights will appear here.', text);
+      if (note.insights.isEmpty) return _scrollText('Insights will appear here.', text);
       return ListView(
         padding: const EdgeInsets.all(20),
         children: [

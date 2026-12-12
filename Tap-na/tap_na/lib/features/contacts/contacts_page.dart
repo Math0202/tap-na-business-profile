@@ -37,12 +37,7 @@ class _ContactsPageState extends State<ContactsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    16 + kToolbarHeight,
-                    20,
-                    8,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 16 + 48, 20, 8),
                   child: Text(
                     'Contacts',
                     style: TextStyle(

@@ -79,7 +79,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    const iconColor = Color(0xFF0A0A0A);
+    final iconColor = AppConstants.textColor(context);
     final showChrome = _index != 1;
     final showHeader = showChrome && !_recording;
     return Scaffold(
@@ -99,6 +99,7 @@ class _AppShellState extends State<AppShell> {
               elevation: 0,
               scrolledUnderElevation: 0,
               forceMaterialTransparency: true,
+              toolbarHeight: 48,
               automaticallyImplyLeading: false,
               titleSpacing: 0,
               flexibleSpace: const _GlassHeaderBackdrop(),
@@ -106,7 +107,7 @@ class _AppShellState extends State<AppShell> {
                 builder: (barContext) => IconButton(
                   tooltip: 'Menu',
                   onPressed: () => Scaffold.of(barContext).openDrawer(),
-                  icon: const lucide.LucideAnimatedIcon(
+                  icon: lucide.LucideAnimatedIcon(
                     icon: lucide.menu,
                     size: 22,
                     color: iconColor,
@@ -121,7 +122,7 @@ class _AppShellState extends State<AppShell> {
                 IconButton(
                   tooltip: 'Notifications',
                   onPressed: _showNotifications,
-                  icon: const lucide.LucideAnimatedIcon(
+                  icon: lucide.LucideAnimatedIcon(
                     icon: lucide.bell,
                     size: 22,
                     color: iconColor,
@@ -324,13 +325,8 @@ class _GlassHeaderBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: const DecoratedBox(
-          decoration: BoxDecoration(
-            color: Color(0x47FFFFFF),
-            border: Border(bottom: BorderSide(color: Color(0x33FFFFFF))),
-          ),
-        ),
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: const ColoredBox(color: Color(0x14FFFFFF)),
       ),
     );
   }
@@ -346,35 +342,32 @@ class _NoteSearchField extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: SizedBox(
-        height: 40,
+        height: 32,
         child: TextField(
           controller: controller,
-          style: const TextStyle(color: Color(0xFF0A0A0A), fontSize: 15),
+          style: const TextStyle(color: Color(0xFF0A0A0A), fontSize: 14),
           cursorColor: const Color(0xFF0A0A0A),
           textAlignVertical: TextAlignVertical.center,
           decoration: InputDecoration(
             hintText: 'Find my ai note',
-            hintStyle: const TextStyle(color: Color(0x990A0A0A), fontSize: 15),
+            hintStyle: const TextStyle(color: Color(0x990A0A0A), fontSize: 14),
             prefixIcon: const Icon(
               Icons.search,
               color: Color(0xFF0A0A0A),
-              size: 20,
+              size: 18,
+            ),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 32,
+              minHeight: 32,
             ),
             filled: true,
-            fillColor: const Color(0x33FFFFFF),
+            fillColor: const Color(0x24FFFFFF),
             isDense: true,
-            contentPadding: EdgeInsets.zero,
+            isCollapsed: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 8),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(999),
               borderSide: BorderSide.none,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(999),
-              borderSide: const BorderSide(color: Color(0x33FFFFFF)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(999),
-              borderSide: const BorderSide(color: Color(0x73FFFFFF)),
             ),
           ),
         ),
