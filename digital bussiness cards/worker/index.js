@@ -4,6 +4,11 @@
  * Database: Supabase Postgres (PostgREST via service_role)
  */
 
+import {
+  runContactEnrichment,
+  serializeContactRow
+} from './contact_enrichment.js'
+
 const SLUG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const TABLE_ORIGIN = 'https://tapnam.com'
 const PERSONAL_ORIGIN = 'https://tapnam.com'
@@ -5239,7 +5244,7 @@ function destinationFor(card, profile) {
   return { path: '/business', blocked: false }
 }
 
-async function handleApi(request, env, url) {
+async function handleApi(request, env, url, ctx) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return bad('Supabase is not configured on this Worker', 500)
   }
@@ -9663,6 +9668,130 @@ async function handleApi(request, env, url) {
     })
   }
 
+  if (pathname === '/api/app/contacts/enrich' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const contactId = String(body?.id || body?.contactId || '').trim()
+    const name = String(body?.name || '').trim()
+    const company = String(body?.company || '').trim()
+    const phone = String(body?.phone || '').trim()
+    const email = String(body?.email || '').trim()
+    const country = String(body?.country || 'NA').trim() || 'NA'
+    if (!contactId) return bad('id is required')
+    if (!name) return bad('name is required')
+    if (!company) return bad('company is required')
+    if (!phone) return bad('phone is required')
+    try {
+      await sb(env, 'app_contacts', {
+        method: 'POST',
+        body: {
+          id: contactId,
+          profile_id: profile.id,
+          name,
+          phone,
+          email,
+          company,
+          title: String(body?.title || '').trim(),
+          country,
+          status: 'enriching',
+          enrichment: {},
+          error: '',
+          updated_at: new Date().toISOString()
+        },
+        prefer: 'resolution=merge-duplicates,return=minimal'
+      })
+    } catch (err) {
+      return bad(err?.message || 'Could not save contact', err?.status || 500)
+    }
+    const job = runContactEnrichment(env, sb, {
+      profileId: profile.id,
+      contactId,
+      name,
+      company,
+      email,
+      country
+    })
+    if (ctx?.waitUntil) ctx.waitUntil(job)
+    else await job
+    const rows = await sb(
+      env,
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+    )
+    return json({ ok: true, contact: serializeContactRow(rows?.[0] || { id: contactId, profile_id: profile.id, status: 'enriching' }) })
+  }
+
+  const contactEnrichMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)\/enrichment$/)
+  if (contactEnrichMatch && method === 'GET') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const contactId = decodeURIComponent(contactEnrichMatch[1])
+    const rows = await sb(
+      env,
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+    )
+    const row = rows?.[0]
+    if (!row) return bad('Contact not found', 404)
+    return json({ ok: true, contact: serializeContactRow(row) })
+  }
+
+  const contactConfirmMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)\/confirm$/)
+  if (contactConfirmMatch && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const contactId = decodeURIComponent(contactConfirmMatch[1])
+    const body = await readJson(request)
+    const rows = await sb(
+      env,
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+    )
+    const row = rows?.[0]
+    if (!row) return bad('Contact not found', 404)
+    const enrichment = { ...(row.enrichment || {}) }
+    const applyField = (key, patchKey) => {
+      const choice = body?.[key]
+      if (!choice || typeof choice !== 'object') return
+      const value = String(choice.value || '').trim()
+      const accepted = choice.accepted === true
+      if (enrichment[key] && typeof enrichment[key] === 'object') {
+        enrichment[key] = { ...enrichment[key], value, accepted }
+      } else if (value) {
+        enrichment[key] = { value, confidence: 1, source: 'user', accepted }
+      }
+      if (accepted && value) {
+        // column updates below
+      }
+    }
+    applyField('linkedin', 'linkedin_url')
+    applyField('website', 'website')
+    applyField('photo', 'photo_url')
+    applyField('logo', 'logo_url')
+    applyField('banner', 'banner_url')
+    const patch = {
+      enrichment,
+      status: 'confirmed',
+      website: body?.website?.accepted ? String(body.website.value || '').trim() : row.website || '',
+      linkedin_url: body?.linkedin?.accepted ? String(body.linkedin.value || '').trim() : row.linkedin_url || '',
+      photo_url: body?.photo?.accepted ? String(body.photo.value || '').trim() : row.photo_url || '',
+      logo_url: body?.logo?.accepted ? String(body.logo.value || '').trim() : row.logo_url || '',
+      banner_url: body?.banner?.accepted ? String(body.banner.value || '').trim() : row.banner_url || '',
+      company: body?.suggestedCompany?.accepted
+        ? String(body.suggestedCompany.value || row.company || '').trim()
+        : row.company || '',
+      updated_at: new Date().toISOString()
+    }
+    await sb(
+      env,
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}`,
+      { method: 'PATCH', body: patch, prefer: 'return=minimal' }
+    )
+    const next = await sb(
+      env,
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+    )
+    return json({ ok: true, contact: serializeContactRow(next?.[0] || row) })
+  }
+
   if (pathname === '/api/app/notes/process' && method === 'POST') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
@@ -12239,7 +12368,7 @@ export default {
 
     if (url.pathname.startsWith('/api/')) {
       try {
-        return await handleApi(request, env, url)
+        return await handleApi(request, env, url, ctx)
       } catch (err) {
         if (!err?._logged) {
           await logAppError(env, {

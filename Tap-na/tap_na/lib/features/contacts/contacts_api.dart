@@ -1,0 +1,160 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../core/app_constants.dart';
+import '../../core/services/session_service.dart';
+import 'saved_contact.dart';
+
+class ContactsApiException implements Exception {
+  ContactsApiException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class ContactsApi {
+  ContactsApi({SessionService? session}) : _session = session ?? SessionService();
+
+  final SessionService _session;
+
+  Future<Map<String, String>> _headers() async {
+    final token = await _session.accessToken;
+    return {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+  }
+
+  Future<ContactEnrichmentSnapshot> enrich({
+    required String id,
+    required String name,
+    required String company,
+    required String phone,
+    String email = '',
+    String country = 'NA',
+    String title = '',
+  }) async {
+    final json = await _post('/api/app/contacts/enrich', {
+      'id': id,
+      'name': name,
+      'company': company,
+      'phone': phone,
+      'email': email,
+      'country': country,
+      'title': title,
+    });
+    return ContactEnrichmentSnapshot.fromJson(
+      Map<String, dynamic>.from(json['contact'] as Map? ?? {}),
+    );
+  }
+
+  Future<ContactEnrichmentSnapshot> fetchEnrichment(String id) async {
+    final json = await _get(
+      '/api/app/contacts/${Uri.encodeComponent(id)}/enrichment',
+    );
+    return ContactEnrichmentSnapshot.fromJson(
+      Map<String, dynamic>.from(json['contact'] as Map? ?? {}),
+    );
+  }
+
+  Future<ContactEnrichmentSnapshot> confirm({
+    required String id,
+    required Map<String, dynamic> body,
+  }) async {
+    final json = await _post(
+      '/api/app/contacts/${Uri.encodeComponent(id)}/confirm',
+      body,
+    );
+    return ContactEnrichmentSnapshot.fromJson(
+      Map<String, dynamic>.from(json['contact'] as Map? ?? {}),
+    );
+  }
+
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await http.post(
+      Uri.parse('${AppConstants.baseUrl}$path'),
+      headers: await _headers(),
+      body: jsonEncode(body),
+    );
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> _get(String path) async {
+    final response = await http.get(
+      Uri.parse('${AppConstants.baseUrl}$path'),
+      headers: await _headers(),
+    );
+    return _decode(response);
+  }
+
+  Map<String, dynamic> _decode(http.Response response) {
+    Map<String, dynamic> json = {};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) json = decoded;
+    } catch (_) {}
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        json['ok'] == false) {
+      final detail = (json['error'] ?? json['message'] ?? 'Request failed')
+          .toString()
+          .trim();
+      throw ContactsApiException(
+        detail.isEmpty || detail == '${response.statusCode}'
+            ? 'Request failed (${response.statusCode})'
+            : detail,
+      );
+    }
+    return json;
+  }
+}
+
+class ContactEnrichmentSnapshot {
+  const ContactEnrichmentSnapshot({
+    required this.id,
+    required this.status,
+    required this.website,
+    required this.linkedinUrl,
+    required this.photoUrl,
+    required this.logoUrl,
+    required this.bannerUrl,
+    required this.company,
+    required this.enrichment,
+    this.error = '',
+  });
+
+  final String id;
+  final String status;
+  final String website;
+  final String linkedinUrl;
+  final String photoUrl;
+  final String logoUrl;
+  final String bannerUrl;
+  final String company;
+  final ContactEnrichment enrichment;
+  final String error;
+
+  factory ContactEnrichmentSnapshot.fromJson(Map<String, dynamic> json) {
+    return ContactEnrichmentSnapshot(
+      id: (json['id'] as String? ?? '').trim(),
+      status: (json['status'] as String? ?? 'enriching').trim(),
+      website: (json['website'] as String? ?? '').trim(),
+      linkedinUrl: (json['linkedinUrl'] as String? ?? '').trim(),
+      photoUrl: (json['photoUrl'] as String? ?? '').trim(),
+      logoUrl: (json['logoUrl'] as String? ?? '').trim(),
+      bannerUrl: (json['bannerUrl'] as String? ?? '').trim(),
+      company: (json['company'] as String? ?? '').trim(),
+      enrichment: ContactEnrichment.fromJson(
+        json['enrichment'] is Map
+            ? Map<String, dynamic>.from(json['enrichment'] as Map)
+            : null,
+      ),
+      error: (json['error'] as String? ?? '').trim(),
+    );
+  }
+}

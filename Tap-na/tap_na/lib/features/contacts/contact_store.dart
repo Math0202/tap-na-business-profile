@@ -55,6 +55,8 @@ class ContactStore extends ChangeNotifier {
     String company = '',
     String title = '',
     String note = '',
+    String country = 'NA',
+    String enrichmentStatus = 'idle',
     String? photoPath,
     String? audioPath,
   }) async {
@@ -70,6 +72,8 @@ class ContactStore extends ChangeNotifier {
       note: note.trim(),
       source: source,
       createdAt: DateTime.now(),
+      country: country.trim().isEmpty ? 'NA' : country.trim(),
+      enrichmentStatus: enrichmentStatus,
       photoPath: await _copyMedia(photoPath, 'photo_$id'),
       audioPath: await _copyMedia(audioPath, 'audio_$id'),
     );
@@ -77,6 +81,26 @@ class ContactStore extends ChangeNotifier {
     await _write();
     notifyListeners();
     return contact;
+  }
+
+  List<SavedContact> findDuplicates({
+    required String name,
+    required String phone,
+    required String company,
+  }) {
+    final normalizedPhone = phone.replaceAll(RegExp(r'[^\d+]'), '');
+    final normalizedName = name.trim().toLowerCase();
+    final normalizedCompany = company.trim().toLowerCase();
+    return _contacts.where((contact) {
+      final phoneMatch =
+          normalizedPhone.isNotEmpty &&
+          contact.phone.replaceAll(RegExp(r'[^\d+]'), '') == normalizedPhone;
+      final identityMatch =
+          contact.name.trim().toLowerCase() == normalizedName &&
+          contact.company.trim().toLowerCase() == normalizedCompany &&
+          normalizedName.isNotEmpty;
+      return phoneMatch || identityMatch;
+    }).toList();
   }
 
   Future<void> update(SavedContact contact) async {

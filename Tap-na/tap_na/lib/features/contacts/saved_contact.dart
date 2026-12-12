@@ -1,3 +1,167 @@
+class EnrichmentCandidate {
+  const EnrichmentCandidate({
+    this.value = '',
+    this.confidence = 0,
+    this.source = '',
+    this.accepted = false,
+    this.name = '',
+    this.logoUrl = '',
+    this.pageUrl = '',
+  });
+
+  final String value;
+  final double confidence;
+  final String source;
+  final bool accepted;
+  final String name;
+  final String logoUrl;
+  final String pageUrl;
+
+  EnrichmentCandidate copyWith({
+    String? value,
+    double? confidence,
+    String? source,
+    bool? accepted,
+    String? name,
+    String? logoUrl,
+    String? pageUrl,
+  }) {
+    return EnrichmentCandidate(
+      value: value ?? this.value,
+      confidence: confidence ?? this.confidence,
+      source: source ?? this.source,
+      accepted: accepted ?? this.accepted,
+      name: name ?? this.name,
+      logoUrl: logoUrl ?? this.logoUrl,
+      pageUrl: pageUrl ?? this.pageUrl,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'value': value,
+    'confidence': confidence,
+    'source': source,
+    'accepted': accepted,
+    if (name.isNotEmpty) 'name': name,
+    if (logoUrl.isNotEmpty) 'logoUrl': logoUrl,
+    if (pageUrl.isNotEmpty) 'pageUrl': pageUrl,
+  };
+
+  factory EnrichmentCandidate.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const EnrichmentCandidate();
+    return EnrichmentCandidate(
+      value: (json['value'] as String? ?? '').trim(),
+      confidence: (json['confidence'] as num?)?.toDouble() ?? 0,
+      source: (json['source'] as String? ?? '').trim(),
+      accepted: json['accepted'] == true,
+      name: (json['name'] as String? ?? '').trim(),
+      logoUrl: (json['logoUrl'] as String? ?? json['logo_url'] as String? ?? '')
+          .trim(),
+      pageUrl: (json['pageUrl'] as String? ?? '').trim(),
+    );
+  }
+}
+
+class ContactEnrichment {
+  const ContactEnrichment({
+    this.linkedin,
+    this.website,
+    this.photo,
+    this.logo,
+    this.banner,
+    this.suggestedCompany = '',
+    this.companyCandidates = const [],
+  });
+
+  final EnrichmentCandidate? linkedin;
+  final EnrichmentCandidate? website;
+  final EnrichmentCandidate? photo;
+  final EnrichmentCandidate? logo;
+  final EnrichmentCandidate? banner;
+  final String suggestedCompany;
+  final List<EnrichmentCandidate> companyCandidates;
+
+  bool get hasSuggestions =>
+      (linkedin?.value.isNotEmpty ?? false) ||
+      (website?.value.isNotEmpty ?? false) ||
+      (photo?.value.isNotEmpty ?? false) ||
+      (logo?.value.isNotEmpty ?? false) ||
+      (banner?.value.isNotEmpty ?? false);
+
+  ContactEnrichment copyWith({
+    EnrichmentCandidate? linkedin,
+    EnrichmentCandidate? website,
+    EnrichmentCandidate? photo,
+    EnrichmentCandidate? logo,
+    EnrichmentCandidate? banner,
+    String? suggestedCompany,
+    List<EnrichmentCandidate>? companyCandidates,
+  }) {
+    return ContactEnrichment(
+      linkedin: linkedin ?? this.linkedin,
+      website: website ?? this.website,
+      photo: photo ?? this.photo,
+      logo: logo ?? this.logo,
+      banner: banner ?? this.banner,
+      suggestedCompany: suggestedCompany ?? this.suggestedCompany,
+      companyCandidates: companyCandidates ?? this.companyCandidates,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'linkedin': linkedin?.toJson(),
+    'website': website?.toJson(),
+    'photo': photo?.toJson(),
+    'logo': logo?.toJson(),
+    'banner': banner?.toJson(),
+    'suggestedCompany': suggestedCompany,
+    'companyCandidates': companyCandidates.map((c) => c.toJson()).toList(),
+  };
+
+  factory ContactEnrichment.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const ContactEnrichment();
+    final companies = json['companyCandidates'];
+    return ContactEnrichment(
+      linkedin: json['linkedin'] is Map
+          ? EnrichmentCandidate.fromJson(
+              Map<String, dynamic>.from(json['linkedin'] as Map),
+            )
+          : null,
+      website: json['website'] is Map
+          ? EnrichmentCandidate.fromJson(
+              Map<String, dynamic>.from(json['website'] as Map),
+            )
+          : null,
+      photo: json['photo'] is Map
+          ? EnrichmentCandidate.fromJson(
+              Map<String, dynamic>.from(json['photo'] as Map),
+            )
+          : null,
+      logo: json['logo'] is Map
+          ? EnrichmentCandidate.fromJson(
+              Map<String, dynamic>.from(json['logo'] as Map),
+            )
+          : null,
+      banner: json['banner'] is Map
+          ? EnrichmentCandidate.fromJson(
+              Map<String, dynamic>.from(json['banner'] as Map),
+            )
+          : null,
+      suggestedCompany: (json['suggestedCompany'] as String? ?? '').trim(),
+      companyCandidates: companies is List
+          ? companies
+                .whereType<Map>()
+                .map(
+                  (row) => EnrichmentCandidate.fromJson(
+                    Map<String, dynamic>.from(row),
+                  ),
+                )
+                .toList()
+          : const [],
+    );
+  }
+}
+
 class SavedContact {
   const SavedContact({
     required this.id,
@@ -11,6 +175,16 @@ class SavedContact {
     required this.createdAt,
     this.photoPath,
     this.audioPath,
+    this.website = '',
+    this.linkedinUrl = '',
+    this.country = 'NA',
+    this.logoPath,
+    this.logoUrl = '',
+    this.bannerPath,
+    this.bannerUrl = '',
+    this.photoUrl = '',
+    this.enrichmentStatus = 'idle',
+    this.enrichment = const ContactEnrichment(),
   });
 
   final String id;
@@ -24,12 +198,37 @@ class SavedContact {
   final DateTime createdAt;
   final String? photoPath;
   final String? audioPath;
+  final String website;
+  final String linkedinUrl;
+  final String country;
+  final String? logoPath;
+  final String logoUrl;
+  final String? bannerPath;
+  final String bannerUrl;
+  final String photoUrl;
+  final String enrichmentStatus;
+  final ContactEnrichment enrichment;
 
   String get displayName {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty) return trimmed;
     return 'Unnamed contact';
   }
+
+  String get initials {
+    final parts = displayName
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .take(2)
+        .toList();
+    if (parts.isEmpty) return '?';
+    return parts.map((p) => p[0].toUpperCase()).join();
+  }
+
+  bool get needsEnrichmentReview =>
+      enrichmentStatus == 'enriching' ||
+      enrichmentStatus == 'ready' ||
+      enrichmentStatus == 'failed';
 
   String get sourceLabel {
     switch (source) {
@@ -43,6 +242,8 @@ class SavedContact {
         return 'Note';
       case 'phonebook':
         return 'Phone book';
+      case 'manual':
+        return 'Manual';
       default:
         return 'Contact';
     }
@@ -58,8 +259,20 @@ class SavedContact {
     String? source,
     String? photoPath,
     String? audioPath,
+    String? website,
+    String? linkedinUrl,
+    String? country,
+    String? logoPath,
+    String? logoUrl,
+    String? bannerPath,
+    String? bannerUrl,
+    String? photoUrl,
+    String? enrichmentStatus,
+    ContactEnrichment? enrichment,
     bool clearPhoto = false,
     bool clearAudio = false,
+    bool clearLogo = false,
+    bool clearBanner = false,
   }) {
     return SavedContact(
       id: id,
@@ -73,6 +286,16 @@ class SavedContact {
       createdAt: createdAt,
       photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
       audioPath: clearAudio ? null : (audioPath ?? this.audioPath),
+      website: website ?? this.website,
+      linkedinUrl: linkedinUrl ?? this.linkedinUrl,
+      country: country ?? this.country,
+      logoPath: clearLogo ? null : (logoPath ?? this.logoPath),
+      logoUrl: logoUrl ?? this.logoUrl,
+      bannerPath: clearBanner ? null : (bannerPath ?? this.bannerPath),
+      bannerUrl: bannerUrl ?? this.bannerUrl,
+      photoUrl: photoUrl ?? this.photoUrl,
+      enrichmentStatus: enrichmentStatus ?? this.enrichmentStatus,
+      enrichment: enrichment ?? this.enrichment,
     );
   }
 
@@ -89,6 +312,16 @@ class SavedContact {
       'createdAt': createdAt.toUtc().toIso8601String(),
       'photoPath': photoPath,
       'audioPath': audioPath,
+      'website': website,
+      'linkedinUrl': linkedinUrl,
+      'country': country,
+      'logoPath': logoPath,
+      'logoUrl': logoUrl,
+      'bannerPath': bannerPath,
+      'bannerUrl': bannerUrl,
+      'photoUrl': photoUrl,
+      'enrichmentStatus': enrichmentStatus,
+      'enrichment': enrichment.toJson(),
     };
   }
 
@@ -103,9 +336,26 @@ class SavedContact {
       note: (json['note'] as String? ?? '').trim(),
       source: (json['source'] as String? ?? 'manual').trim(),
       createdAt:
-          DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+          DateTime.now(),
       photoPath: (json['photoPath'] as String?)?.trim(),
       audioPath: (json['audioPath'] as String?)?.trim(),
+      website: (json['website'] as String? ?? '').trim(),
+      linkedinUrl: (json['linkedinUrl'] as String? ?? '').trim(),
+      country: (json['country'] as String? ?? 'NA').trim().isEmpty
+          ? 'NA'
+          : (json['country'] as String? ?? 'NA').trim(),
+      logoPath: (json['logoPath'] as String?)?.trim(),
+      logoUrl: (json['logoUrl'] as String? ?? '').trim(),
+      bannerPath: (json['bannerPath'] as String?)?.trim(),
+      bannerUrl: (json['bannerUrl'] as String? ?? '').trim(),
+      photoUrl: (json['photoUrl'] as String? ?? '').trim(),
+      enrichmentStatus: (json['enrichmentStatus'] as String? ?? 'idle').trim(),
+      enrichment: ContactEnrichment.fromJson(
+        json['enrichment'] is Map
+            ? Map<String, dynamic>.from(json['enrichment'] as Map)
+            : null,
+      ),
     );
   }
 }
@@ -165,7 +415,8 @@ QrPayload parseQrPayload(String raw) {
   }
 
   final uri = Uri.tryParse(text);
-  final isUrl = uri != null &&
+  final isUrl =
+      uri != null &&
       uri.hasScheme &&
       (uri.scheme == 'http' || uri.scheme == 'https');
   final firstLine = text.split(RegExp(r'\r?\n')).first.trim();

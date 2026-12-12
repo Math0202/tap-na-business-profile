@@ -1,0 +1,504 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/app_constants.dart';
+import 'contact_store.dart';
+import 'contacts_api.dart';
+import 'saved_contact.dart';
+
+class EnrichmentReviewPage extends StatefulWidget {
+  const EnrichmentReviewPage({super.key, required this.contactId});
+
+  final String contactId;
+
+  @override
+  State<EnrichmentReviewPage> createState() => _EnrichmentReviewPageState();
+}
+
+class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
+  final _api = ContactsApi();
+  Timer? _poll;
+  bool _starting = true;
+  bool _saving = false;
+  String? _error;
+  ContactEnrichment _draft = const ContactEnrichment();
+  String _status = 'enriching';
+
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _boot() async {
+    await ContactStore.instance.ensureLoaded();
+    final contact = ContactStore.instance.find(widget.contactId);
+    if (contact == null) {
+      if (mounted) setState(() => _starting = false);
+      return;
+    }
+    try {
+      final snap = await _api.enrich(
+        id: contact.id,
+        name: contact.name,
+        company: contact.company,
+        phone: contact.phone,
+        email: contact.email,
+        country: contact.country,
+        title: contact.title,
+      );
+      await _applySnapshot(snap);
+    } catch (err) {
+      _error = err.toString();
+    }
+    if (!mounted) return;
+    setState(() => _starting = false);
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final snap = await _api.fetchEnrichment(widget.contactId);
+      await _applySnapshot(snap);
+      if (snap.status == 'ready' ||
+          snap.status == 'failed' ||
+          snap.status == 'confirmed') {
+        _poll?.cancel();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _applySnapshot(ContactEnrichmentSnapshot snap) async {
+    final contact = ContactStore.instance.find(widget.contactId);
+    if (contact == null) return;
+    final enrichment = snap.enrichment.copyWith(
+      linkedin: _mergeChoice(_draft.linkedin, snap.enrichment.linkedin),
+      website: _mergeChoice(_draft.website, snap.enrichment.website),
+      photo: _mergeChoice(_draft.photo, snap.enrichment.photo),
+      logo: _mergeChoice(_draft.logo, snap.enrichment.logo),
+      banner: _mergeChoice(_draft.banner, snap.enrichment.banner),
+    );
+    await ContactStore.instance.update(
+      contact.copyWith(
+        enrichmentStatus: snap.status,
+        enrichment: enrichment,
+        website: snap.website.isNotEmpty ? snap.website : contact.website,
+        linkedinUrl: snap.linkedinUrl.isNotEmpty
+            ? snap.linkedinUrl
+            : contact.linkedinUrl,
+        photoUrl: snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
+        logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
+        bannerUrl: snap.bannerUrl.isNotEmpty
+            ? snap.bannerUrl
+            : contact.bannerUrl,
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _draft = enrichment;
+      _status = snap.status;
+      if (snap.error.isNotEmpty) _error = snap.error;
+    });
+  }
+
+  EnrichmentCandidate? _mergeChoice(
+    EnrichmentCandidate? local,
+    EnrichmentCandidate? remote,
+  ) {
+    if (local != null && local.accepted) return local;
+    if (local != null && local.value.isNotEmpty && remote == null) return local;
+    if (remote == null) return local;
+    if (local != null && local.value == remote.value) {
+      return remote.copyWith(accepted: local.accepted);
+    }
+    return remote.copyWith(accepted: local?.accepted ?? remote.confidence >= 0.6);
+  }
+
+  void _setField(
+    EnrichmentCandidate? Function(ContactEnrichment) read,
+    ContactEnrichment Function(EnrichmentCandidate?) write,
+    EnrichmentCandidate next,
+  ) {
+    setState(() => _draft = write(next));
+  }
+
+  Future<void> _confirm() async {
+    setState(() => _saving = true);
+    final contact = ContactStore.instance.find(widget.contactId);
+    if (contact == null) return;
+    try {
+      final body = {
+        'linkedin': _draft.linkedin?.toJson(),
+        'website': _draft.website?.toJson(),
+        'photo': _draft.photo?.toJson(),
+        'logo': _draft.logo?.toJson(),
+        'banner': _draft.banner?.toJson(),
+        if (_draft.suggestedCompany.isNotEmpty)
+          'suggestedCompany': {
+            'value': _draft.suggestedCompany,
+            'accepted': false,
+          },
+      };
+      final snap = await _api.confirm(id: contact.id, body: body);
+      final acceptedPhoto = _draft.photo?.accepted == true
+          ? _draft.photo!.value
+          : '';
+      final acceptedLogo = _draft.logo?.accepted == true
+          ? _draft.logo!.value
+          : '';
+      final acceptedBanner = _draft.banner?.accepted == true
+          ? _draft.banner!.value
+          : '';
+      await ContactStore.instance.update(
+        contact.copyWith(
+          enrichmentStatus: 'confirmed',
+          enrichment: _draft,
+          website: _draft.website?.accepted == true
+              ? _draft.website!.value
+              : contact.website,
+          linkedinUrl: _draft.linkedin?.accepted == true
+              ? _draft.linkedin!.value
+              : contact.linkedinUrl,
+          photoUrl: acceptedPhoto,
+          logoUrl: acceptedLogo,
+          bannerUrl: acceptedBanner,
+        ),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(snap);
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = err.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppConstants.textColor(context);
+    final contact = ContactStore.instance.find(widget.contactId);
+    return Scaffold(
+      backgroundColor: AppConstants.backgroundColor(context),
+      appBar: AppBar(
+        backgroundColor: AppConstants.backgroundColor(context),
+        foregroundColor: text,
+        title: const Text('Review profile'),
+      ),
+      body: contact == null
+          ? const Center(child: Text('Contact missing'))
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              children: [
+                Text(
+                  contact.displayName,
+                  style: TextStyle(
+                    color: text,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  contact.company,
+                  style: TextStyle(
+                    color: AppConstants.textSecondaryColor(context),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    if (_status == 'enriching' || _starting)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    if (_status == 'enriching' || _starting)
+                      const SizedBox(width: 8),
+                    Text(
+                      _status == 'enriching' || _starting
+                          ? 'Finding profile details…'
+                          : _status == 'failed'
+                          ? 'Enrichment had issues — review what we found.'
+                          : 'Suggestions ready — confirm what to keep.',
+                      style: TextStyle(
+                        color: AppConstants.textMutedColor(context),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_error!, style: const TextStyle(color: Color(0xFFFCA5A5))),
+                ],
+                const SizedBox(height: 16),
+                _section(
+                  title: 'Banner',
+                  child: _imageChoice(
+                    candidate: _draft.banner,
+                    height: 120,
+                    onChanged: (next) => _setField(
+                      (e) => e.banner,
+                      (c) => _draft.copyWith(banner: c),
+                      next,
+                    ),
+                  ),
+                ),
+                _section(
+                  title: 'Profile photo',
+                  child: _imageChoice(
+                    candidate: _draft.photo,
+                    height: 96,
+                    round: true,
+                    onChanged: (next) => _setField(
+                      (e) => e.photo,
+                      (c) => _draft.copyWith(photo: c),
+                      next,
+                    ),
+                  ),
+                ),
+                _section(
+                  title: 'Company logo',
+                  child: _imageChoice(
+                    candidate: _draft.logo,
+                    height: 72,
+                    onChanged: (next) => _setField(
+                      (e) => e.logo,
+                      (c) => _draft.copyWith(logo: c),
+                      next,
+                    ),
+                  ),
+                ),
+                _section(
+                  title: 'LinkedIn',
+                  child: _linkChoice(
+                    candidate: _draft.linkedin,
+                    onChanged: (next) => _setField(
+                      (e) => e.linkedin,
+                      (c) => _draft.copyWith(linkedin: c),
+                      next,
+                    ),
+                  ),
+                ),
+                _section(
+                  title: 'Website',
+                  child: _linkChoice(
+                    candidate: _draft.website,
+                    onChanged: (next) => _setField(
+                      (e) => e.website,
+                      (c) => _draft.copyWith(website: c),
+                      next,
+                    ),
+                  ),
+                ),
+                if (_draft.companyCandidates.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Possible companies',
+                    style: TextStyle(
+                      color: text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final company in _draft.companyCandidates)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        company.name.isEmpty ? company.value : company.name,
+                        style: TextStyle(color: text),
+                      ),
+                      subtitle: Text(
+                        company.value,
+                        style: TextStyle(
+                          color: AppConstants.textMutedColor(context),
+                        ),
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _saving || _starting ? null : _confirm,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: _saving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Confirm profile'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Review later'),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _section({required String title, required Widget child}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              color: AppConstants.textColor(context),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _imageChoice({
+    required EnrichmentCandidate? candidate,
+    required double height,
+    required ValueChanged<EnrichmentCandidate> onChanged,
+    bool round = false,
+  }) {
+    final value = candidate?.value ?? '';
+    final accepted = candidate?.accepted == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (value.isNotEmpty)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(round ? 999 : 12),
+            child: Image.network(
+              value,
+              height: height,
+              width: round ? height : double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                height: height,
+                color: AppConstants.cardColor(context),
+                alignment: Alignment.center,
+                child: const Text('Could not load image'),
+              ),
+            ),
+          )
+        else
+          Container(
+            height: height,
+            width: double.infinity,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppConstants.cardColor(context),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              'No suggestion yet',
+              style: TextStyle(color: AppConstants.textMutedColor(context)),
+            ),
+          ),
+        if (candidate != null && value.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            '${(candidate.confidence * 100).round()}% · ${candidate.source}',
+            style: TextStyle(
+              color: AppConstants.textMutedColor(context),
+              fontSize: 12,
+            ),
+          ),
+          Row(
+            children: [
+              FilterChip(
+                label: const Text('Accept'),
+                selected: accepted,
+                onSelected: (on) =>
+                    onChanged(candidate.copyWith(accepted: on)),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: const Text('Reject'),
+                selected: !accepted,
+                onSelected: (on) =>
+                    onChanged(candidate.copyWith(accepted: !on)),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _linkChoice({
+    required EnrichmentCandidate? candidate,
+    required ValueChanged<EnrichmentCandidate> onChanged,
+  }) {
+    final value = candidate?.value ?? '';
+    final accepted = candidate?.accepted == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (value.isNotEmpty)
+          InkWell(
+            onTap: () => launchUrl(
+              Uri.parse(value),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text(
+              value,
+              style: const TextStyle(
+                color: Color(0xFF93C5FD),
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          )
+        else
+          Text(
+            'No suggestion yet',
+            style: TextStyle(color: AppConstants.textMutedColor(context)),
+          ),
+        if (candidate != null && value.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            '${(candidate.confidence * 100).round()}% · ${candidate.source}',
+            style: TextStyle(
+              color: AppConstants.textMutedColor(context),
+              fontSize: 12,
+            ),
+          ),
+          Row(
+            children: [
+              FilterChip(
+                label: const Text('Accept'),
+                selected: accepted,
+                onSelected: (on) =>
+                    onChanged(candidate.copyWith(accepted: on)),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: const Text('Reject'),
+                selected: !accepted,
+                onSelected: (on) =>
+                    onChanged(candidate.copyWith(accepted: !on)),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
