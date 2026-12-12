@@ -8,6 +8,7 @@ import '../../core/tap_icon.dart';
 import 'add_contact_page.dart';
 import 'contact_detail_page.dart';
 import 'contact_store.dart';
+import 'contacts_api.dart';
 import 'enrichment_review_page.dart';
 import 'saved_contact.dart';
 
@@ -23,8 +24,48 @@ class _ContactsPageState extends State<ContactsPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ContactStore.instance.ensureLoaded();
+      _loadAndSync();
     });
+  }
+
+  Future<void> _loadAndSync() async {
+    await ContactStore.instance.ensureLoaded();
+    try {
+      final remote = await ContactsApi().list();
+      for (final snap in remote) {
+        if (snap.id.isEmpty || snap.name.isEmpty) continue;
+        final existing = ContactStore.instance.find(snap.id);
+        await ContactStore.instance.upsertRemote(
+          SavedContact(
+            id: snap.id,
+            name: snap.name,
+            phone: snap.phone,
+            email: snap.email,
+            company: snap.company,
+            title: snap.title,
+            about: snap.about,
+            location: snap.location,
+            note: existing?.note ?? '',
+            source: existing?.source ?? 'manual',
+            createdAt: existing?.createdAt ?? DateTime.now(),
+            website: snap.website,
+            linkedinUrl: snap.linkedinUrl,
+            country: snap.country.isEmpty ? 'NA' : snap.country,
+            logoUrl: snap.logoUrl,
+            bannerUrl: snap.bannerUrl,
+            photoUrl: snap.photoUrl,
+            photoPath: existing?.photoPath,
+            audioPath: existing?.audioPath,
+            logoPath: existing?.logoPath,
+            bannerPath: existing?.bannerPath,
+            enrichmentStatus: snap.status,
+            enrichment: snap.enrichment,
+          ),
+        );
+      }
+    } catch (_) {
+      /* offline / unauthenticated — keep local */
+    }
   }
 
   Future<void> _addContact() async {

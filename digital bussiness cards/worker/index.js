@@ -9769,6 +9769,19 @@ async function handleApi(request, env, url, ctx) {
     return json({ ok: true, theme: effectiveTheme(next), accentOverride: accent })
   }
 
+  if (pathname === '/api/app/contacts' && method === 'GET') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const rows = await sb(
+      env,
+      `app_contacts?profile_id=eq.${encodeURIComponent(profile.id)}&select=*&order=updated_at.desc`
+    )
+    return json({
+      ok: true,
+      contacts: (rows || []).map((row) => serializeContactRow(row))
+    })
+  }
+
   if (pathname === '/api/app/contacts/enrich' && method === 'POST') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)

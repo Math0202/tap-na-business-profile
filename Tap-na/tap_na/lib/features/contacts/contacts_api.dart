@@ -27,6 +27,20 @@ class ContactsApi {
     };
   }
 
+  Future<List<ContactEnrichmentSnapshot>> list() async {
+    final json = await _get('/api/app/contacts');
+    final rows = json['contacts'];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map(
+          (row) => ContactEnrichmentSnapshot.fromJson(
+            Map<String, dynamic>.from(row),
+          ),
+        )
+        .toList();
+  }
+
   Future<ContactEnrichmentSnapshot> enrich({
     required String id,
     required String name,
@@ -129,6 +143,13 @@ class ContactEnrichmentSnapshot {
     required this.bannerUrl,
     required this.company,
     required this.enrichment,
+    this.name = '',
+    this.phone = '',
+    this.email = '',
+    this.title = '',
+    this.about = '',
+    this.location = '',
+    this.country = 'NA',
     this.error = '',
   });
 
@@ -140,6 +161,13 @@ class ContactEnrichmentSnapshot {
   final String logoUrl;
   final String bannerUrl;
   final String company;
+  final String name;
+  final String phone;
+  final String email;
+  final String title;
+  final String about;
+  final String location;
+  final String country;
   final ContactEnrichment enrichment;
   final String error;
 
@@ -153,6 +181,13 @@ class ContactEnrichmentSnapshot {
       logoUrl: (json['logoUrl'] as String? ?? '').trim(),
       bannerUrl: (json['bannerUrl'] as String? ?? '').trim(),
       company: (json['company'] as String? ?? '').trim(),
+      name: (json['name'] as String? ?? '').trim(),
+      phone: (json['phone'] as String? ?? '').trim(),
+      email: (json['email'] as String? ?? '').trim(),
+      title: (json['title'] as String? ?? '').trim(),
+      about: (json['about'] as String? ?? '').trim(),
+      location: (json['location'] as String? ?? '').trim(),
+      country: (json['country'] as String? ?? 'NA').trim(),
       enrichment: ContactEnrichment.fromJson(
         json['enrichment'] is Map
             ? Map<String, dynamic>.from(json['enrichment'] as Map)

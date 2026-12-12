@@ -70,6 +70,26 @@ class ContactStore extends ChangeNotifier {
     _safeNotify();
   }
 
+  Future<void> upsertRemote(SavedContact contact) async {
+    await ensureLoaded();
+    final index = _contacts.indexWhere((item) => item.id == contact.id);
+    if (index < 0) {
+      _contacts.insert(0, contact);
+    } else {
+      final existing = _contacts[index];
+      _contacts[index] = contact.copyWith(
+        note: contact.note.isNotEmpty ? contact.note : existing.note,
+        photoPath: contact.photoPath ?? existing.photoPath,
+        audioPath: contact.audioPath ?? existing.audioPath,
+        logoPath: contact.logoPath ?? existing.logoPath,
+        bannerPath: contact.bannerPath ?? existing.bannerPath,
+      );
+    }
+    _contacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await _write();
+    _safeNotify();
+  }
+
   Future<SavedContact> create({
     required String source,
     String name = '',
