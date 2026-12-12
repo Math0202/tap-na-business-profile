@@ -375,8 +375,116 @@ function extractHeadshotNearName(html, name, pageUrl, domain) {
   return null
 }
 
+function braveSearchKey(env) {
+  return String(env.BRAVE_SEARCH_API_KEY || env.BRAVE_API_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+}
+
+/** Brave Images API — preferred source for person profile photos. */
+async function braveImageSearch(env, query, { count = 12, country = 'ALL' } = {}) {
+  const key = braveSearchKey(env)
+  const q = String(query || '').trim()
+  if (!key || !q) return []
+  try {
+    const url = new URL('https://api.search.brave.com/res/v1/images/search')
+    url.searchParams.set('q', q.slice(0, 400))
+    url.searchParams.set('count', String(Math.min(200, Math.max(1, count))))
+    url.searchParams.set('safesearch', 'strict')
+    url.searchParams.set('search_lang', 'en')
+    url.searchParams.set('country', country || 'ALL')
+    const res = await fetch(url.toString(), {
+      headers: {
+        Accept: 'application/json',
+        'Accept-Encoding': 'gzip',
+        'X-Subscription-Token': key
+      }
+    })
+    if (!res.ok) return []
+    const payload = await res.json()
+    const rows = Array.isArray(payload?.results) ? payload.results : []
+    return rows
+      .map((row) => {
+        const imageUrl = String(row?.properties?.url || '').trim()
+        const thumb = String(row?.thumbnail?.src || '').trim()
+        const pageUrl = String(row?.url || '').trim()
+        const source = String(row?.source || row?.meta_url?.hostname || '').trim().toLowerCase()
+        const title = String(row?.title || '').trim()
+        const confidence = String(row?.confidence || '').toLowerCase()
+        const width = Number(row?.properties?.width) || 0
+        const height = Number(row?.properties?.height) || 0
+        return {
+          imageUrl: imageUrl || thumb,
+          thumb,
+          pageUrl,
+          source,
+          title,
+          confidence,
+          width,
+          height
+        }
+      })
+      .filter((row) => row.imageUrl && /^https?:\/\//i.test(row.imageUrl))
+  } catch {
+    return []
+  }
+}
+
+function pickBraveStaffImage(images, { name, domain }) {
+  const nameParts = String(name || '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((p) => p.length > 2)
+  const host = String(domain || '')
+    .toLowerCase()
+    .replace(/^www\./, '')
+  let best = null
+  for (const row of images || []) {
+    const hay = `${row.title} ${row.pageUrl} ${row.source} ${row.imageUrl}`.toLowerCase()
+    if (/logo|icon|sprite|favicon|banner|svg|wordmark|brandmark/i.test(hay)) continue
+    if (/\.svg(\?|#|$)/i.test(row.imageUrl)) continue
+    let score = 0
+    if (row.confidence === 'high') score += 3
+    else if (row.confidence === 'medium') score += 2
+    else score += 1
+    if (host && (row.source.includes(host) || hay.includes(host))) score += 5
+    if (nameParts.length && nameParts.every((p) => hay.includes(p))) score += 4
+    else if (nameParts.some((p) => hay.includes(p))) score += 1
+    if (row.width >= 120 && row.height >= 120) score += 1
+    if (row.width > 0 && row.height > 0) {
+      const ratio = row.width / row.height
+      if (ratio >= 0.55 && ratio <= 1.35) score += 2
+    }
+    if (!best || score > best.score) {
+      best = {
+        score,
+        url: row.imageUrl,
+        pageUrl: row.pageUrl,
+        confidence: Math.min(0.95, 0.45 + score * 0.06)
+      }
+    }
+  }
+  return best && best.score >= 4 ? best : best && best.score >= 2 ? best : null
+}
+
 async function findStaffPhoto(env, domain, name, company) {
-  // Primary: "{domain} {name}" — e.g. "ol.na Theresa Weitz", "namassets.com.na Tarah Shaanika"
+  // Primary: Brave Images with "{domain} {name}" — e.g. "ol.na Theresa Weitz"
+  const braveQueries = [
+    personPhotoQuery(domain, name),
+    domain && name ? `${domain} ${name} photo` : '',
+    name && company ? `${name} ${company} photo` : ''
+  ].filter(Boolean)
+  for (const query of braveQueries) {
+    const images = await braveImageSearch(env, query, { count: 15, country: 'ALL' })
+    const pick = pickBraveStaffImage(images, { name, domain })
+    if (pick?.url) {
+      return candidate(pick.url, pick.confidence, 'brave.images', {
+        pageUrl: pick.pageUrl || ''
+      })
+    }
+  }
+
+  // Fallback: web search → open staff page → extract headshot near name
   const queries = [
     personPhotoQuery(domain, name),
     domain ? `site:${domain} ${name}` : '',
