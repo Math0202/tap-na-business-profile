@@ -83,6 +83,43 @@ export function aboutCompanyQuery(company, country) {
   return `${company} ${countryLabelOf(country)} about us`.replace(/\s+/g, ' ').trim()
 }
 
+export function companyAddressQuery(company, country, domain = '') {
+  const place = countryLabelOf(country)
+  const host = String(domain || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .split('/')[0]
+  if (host) {
+    return `${quote(company)} ${place} (address OR "physical address" OR "head office" OR "contact us") site:${host}`
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+  return `${quote(company)} ${place} company address head office`
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function brandAddress(brand) {
+  if (!brand || typeof brand !== 'object') return ''
+  const nested = brand.address && typeof brand.address === 'object' ? brand.address : null
+  const parts = [
+    brand.address && typeof brand.address === 'string' ? brand.address : '',
+    nested?.street || nested?.line1 || nested?.address_line1 || '',
+    nested?.city || '',
+    nested?.region || nested?.state || '',
+    nested?.postal_code || nested?.zip || '',
+    nested?.country || '',
+    brand.location,
+    brand.headquarters,
+    brand.hq,
+    brand.indexed_at_location
+  ]
+    .map((p) => String(p || '').trim())
+    .filter(Boolean)
+  return [...new Set(parts)].join(', ').replace(/\s+,/g, ',').trim()
+}
+
 export function staffQuery(domain, name) {
   return personPhotoQuery(domain, name)
 }
@@ -745,14 +782,42 @@ export async function runContactEnrichment(
       }
     }
 
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding location…')
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company address…')
     if (!enrichment.location?.value) {
+      const fromBrand = brandAddress(brand)
+      if (fromBrand) {
+        enrichment.location = candidate(fromBrand, 0.8, 'logo.dev.brand')
+      }
+    }
+    if (!enrichment.location?.value) {
+      const addressHits = await webSearch(
+        env,
+        companyAddressQuery(company, countryLabel, domain),
+        5
+      )
+      const contactHits = domain
+        ? await webSearch(
+            env,
+            `${quote(company)} contact address ${countryLabel}`.replace(/\s+/g, ' ').trim(),
+            3
+          )
+        : []
+      const addressEvidence = [
+        ...addressHits.slice(0, 5).map((h) => `${h.title}\n${h.url}\n${h.description}`),
+        ...contactHits.slice(0, 3).map((h) => `${h.title}\n${h.url}\n${h.description}`),
+        brand?.description || '',
+        aboutEvidence
+      ]
+        .filter(Boolean)
+        .join('\n\n')
       const loc = await extractWithAi(
         env,
-        `Extract a city/region location for "${name}" / "${company}" if clearly stated. Else empty.`,
-        aboutEvidence
+        `Extract the company office / physical address for "${company}" in ${countryLabel}. Prefer a full street address (street, suburb/city, country). If only city/region is stated, return that. Prefer the local Namibia entity when names collide. Never invent an address.`,
+        addressEvidence
       )
-      if (loc.value) enrichment.location = candidate(loc.value, loc.confidence, 'web_search')
+      if (loc.value && loc.confidence >= 0.35) {
+        enrichment.location = candidate(loc.value, loc.confidence, 'web_search')
+      }
     }
 
     if (!enrichment.logo) {

@@ -390,8 +390,8 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
                   ),
                 ),
                 _section(
-                  title: 'Location',
-                  child: _linkChoice(
+                  title: 'Company address',
+                  child: _textChoice(
                     candidate: _draft.location,
                     onChanged: (next) => _setField(
                       (e) => e.location,
@@ -582,6 +582,65 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
                 selected: !accepted,
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onSelected: (on) =>
+                    onChanged(candidate.copyWith(accepted: !on)),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _textChoice({
+    required EnrichmentCandidate? candidate,
+    required ValueChanged<EnrichmentCandidate> onChanged,
+  }) {
+    final value = candidate?.value ?? '';
+    final accepted = candidate?.accepted == true;
+    final text = AppConstants.textColor(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (value.isNotEmpty)
+          InkWell(
+            onTap: () => launchUrl(
+              Uri.parse(
+                'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(value)}',
+              ),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text(
+              value,
+              style: TextStyle(color: text, height: 1.35),
+            ),
+          )
+        else
+          Text(
+            'No suggestion yet',
+            style: TextStyle(color: AppConstants.textMutedColor(context)),
+          ),
+        if (candidate != null && value.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            '${(candidate.confidence * 100).round()}% · ${candidate.source}',
+            style: TextStyle(
+              color: AppConstants.textMutedColor(context),
+              fontSize: 12,
+            ),
+          ),
+          Row(
+            children: [
+              FilterChip(
+                label: const Text('Accept'),
+                selected: accepted,
+                onSelected: (on) =>
+                    onChanged(candidate.copyWith(accepted: on)),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: const Text('Reject'),
+                selected: !accepted,
                 onSelected: (on) =>
                     onChanged(candidate.copyWith(accepted: !on)),
               ),
