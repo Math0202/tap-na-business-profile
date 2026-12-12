@@ -9789,7 +9789,7 @@ async function handleApi(request, env, url, ctx) {
     )
     return json({
       ok: true,
-      contacts: (rows || []).map((row) => serializeContactRow(row))
+      contacts: (rows || []).map((row) => serializeContactRow(row, env))
     })
   }
 
@@ -9861,7 +9861,13 @@ async function handleApi(request, env, url, ctx) {
       env,
       `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)`
     )
-    return json({ ok: true, contact: serializeContactRow(rows?.[0] || { id: contactId, profile_id: profile.id, status: 'enriching' }) })
+    return json({
+      ok: true,
+      contact: serializeContactRow(
+        rows?.[0] || { id: contactId, profile_id: profile.id, status: 'enriching' },
+        env
+      )
+    })
   }
 
   const contactDeleteMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)$/)
@@ -9888,7 +9894,7 @@ async function handleApi(request, env, url, ctx) {
     )
     const row = rows?.[0]
     if (!row) return bad('Contact not found', 404)
-    return json({ ok: true, contact: serializeContactRow(row) })
+    return json({ ok: true, contact: serializeContactRow(row, env) })
   }
 
   const contactConfirmMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)\/confirm$/)
@@ -9951,9 +9957,9 @@ async function handleApi(request, env, url, ctx) {
     )
     const next = await sb(
       env,
-      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)`
     )
-    return json({ ok: true, contact: serializeContactRow(next?.[0] || row) })
+    return json({ ok: true, contact: serializeContactRow(next?.[0] || row, env) })
   }
 
   if (pathname === '/api/app/notes/process' && method === 'POST') {

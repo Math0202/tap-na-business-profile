@@ -36,12 +36,16 @@ export function faviconUrl(domain) {
   return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`
 }
 
-export function displayLogoUrl(company) {
+export function displayLogoUrl(company, env = null) {
   if (!company) return ''
   const cached = String(company.logo_cached_url || '').trim()
   if (cached && !cached.startsWith('r2://')) return cached
   const cdn = String(company.logo_cdn_url || '').trim()
   if (cdn) return cdn
+  if (env && company.domain) {
+    const built = logoCdnUrl(env, company.domain)
+    if (built) return built
+  }
   return faviconUrl(company.domain)
 }
 

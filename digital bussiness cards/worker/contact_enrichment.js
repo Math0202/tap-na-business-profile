@@ -682,10 +682,10 @@ export async function runContactEnrichment(
   }
 }
 
-export function serializeContactRow(row) {
+export function serializeContactRow(row, env = null) {
   const enrichment = row.enrichment || {}
   const company = row.companies || row.company_row || null
-  const logoFromCompany = displayLogoUrl(company)
+  const logoFromCompany = displayLogoUrl(company, env)
   return {
     id: row.id,
     profileId: row.profile_id,
