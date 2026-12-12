@@ -41,40 +41,46 @@ Color contactLogoPlateColor(BuildContext context) {
       : const Color(0xFFF4F4F5);
 }
 
-/// Circle plate with the logo fully fitted inside (square logos stay uncropped).
-/// Inset keeps the logo's bounding box inside the circle diameter (~1/√2).
+/// Circular plate that always contains the logo — including square marks.
+/// Logo is scaled into the circle's inscribed square, then hard-clipped oval.
 Widget contactLogoCircle({
   required BuildContext context,
   required ImageProvider image,
   required double size,
-  double insetFraction = 0.16,
   Color? borderColor,
   double borderWidth = 0,
 }) {
-  final inset = size * insetFraction;
-  final inner = size - inset * 2;
-  return Container(
+  final plate = contactLogoPlateColor(context);
+  // Side of the largest square that fits inside a circle of diameter [size].
+  final inscribed = size / 1.41421356237;
+  return SizedBox(
     width: size,
     height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: contactLogoPlateColor(context),
-      border: borderWidth > 0 && borderColor != null
-          ? Border.all(color: borderColor, width: borderWidth)
-          : null,
-    ),
-    clipBehavior: Clip.antiAlias,
-    alignment: Alignment.center,
-    child: Padding(
-      padding: EdgeInsets.all(inset),
-      child: SizedBox(
-        width: inner,
-        height: inner,
-        child: Image(
-          image: image,
-          fit: BoxFit.contain,
-          alignment: Alignment.center,
-          filterQuality: FilterQuality.medium,
+    child: Material(
+      color: plate,
+      shape: CircleBorder(
+        side: borderWidth > 0 && borderColor != null
+            ? BorderSide(color: borderColor, width: borderWidth)
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ClipOval(
+        child: ColoredBox(
+          color: plate,
+          child: Center(
+            child: SizedBox(
+              width: inscribed,
+              height: inscribed,
+              child: Image(
+                image: image,
+                fit: BoxFit.contain,
+                alignment: Alignment.center,
+                filterQuality: FilterQuality.medium,
+                width: inscribed,
+                height: inscribed,
+              ),
+            ),
+          ),
         ),
       ),
     ),
