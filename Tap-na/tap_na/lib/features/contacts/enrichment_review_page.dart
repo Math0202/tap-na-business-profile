@@ -178,6 +178,7 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
       await ContactStore.instance.update(
         contact.copyWith(
           enrichmentStatus: 'confirmed',
+          enrichmentStage: '',
           enrichment: _draft,
           website: _draft.website?.accepted == true
               ? _draft.website!.value
