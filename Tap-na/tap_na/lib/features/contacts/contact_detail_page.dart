@@ -1102,7 +1102,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
               final item = items[index];
               final hasAsset = item.image != null;
               final fit = switch (item.kind) {
-                'logo' => BoxFit.contain,
+                'logo' => BoxFit.fitHeight,
                 'banner' => BoxFit.fitHeight,
                 _ => BoxFit.cover,
               };
@@ -1114,9 +1114,6 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                   Container(
                     width: 88,
                     height: 88,
-                    padding: item.kind == 'logo' && item.image != null
-                        ? const EdgeInsets.all(10)
-                        : EdgeInsets.zero,
                     decoration: BoxDecoration(
                       color: bg,
                       borderRadius: BorderRadius.circular(14),
@@ -1135,7 +1132,9 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                               fontWeight: FontWeight.w600,
                             ),
                           )
-                        : Image(image: item.image!, fit: fit),
+                        : SizedBox.expand(
+                            child: Image(image: item.image!, fit: fit),
+                          ),
                   ),
                   if (hasAsset)
                     Positioned(

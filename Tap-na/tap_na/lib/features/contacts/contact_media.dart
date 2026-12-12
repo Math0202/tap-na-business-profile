@@ -41,7 +41,7 @@ Color contactLogoPlateColor(BuildContext context) {
       : const Color(0xFFF4F4F5);
 }
 
-/// Circular logo avatar: full mark fitted with [BoxFit.contain] + circular border.
+/// Circular logo avatar: [BoxFit.fitHeight] fills the container; circular border.
 Widget contactLogoCircle({
   required BuildContext context,
   required ImageProvider image,
@@ -52,7 +52,6 @@ Widget contactLogoCircle({
   final plate = contactLogoPlateColor(context);
   final ring = borderColor ?? AppConstants.avatarBorderColor(context);
   final ringWidth = borderWidth ?? (size >= 100 ? 3.0 : 1.5);
-  final pad = (size - ringWidth * 2) * 0.12;
   return Container(
     width: size,
     height: size,
@@ -65,11 +64,10 @@ Widget contactLogoCircle({
     child: ClipOval(
       child: ColoredBox(
         color: plate,
-        child: Padding(
-          padding: EdgeInsets.all(pad),
+        child: SizedBox.expand(
           child: Image(
             image: image,
-            fit: BoxFit.contain,
+            fit: BoxFit.fitHeight,
             alignment: Alignment.center,
             filterQuality: FilterQuality.medium,
           ),
