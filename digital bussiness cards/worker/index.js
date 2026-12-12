@@ -9814,9 +9814,38 @@ async function handleApi(request, env, url, ctx) {
     const about = String(body?.about || '').trim()
     const location = String(body?.location || '').trim()
     const website = String(body?.website || '').trim()
+    const force = body?.force === true
     if (!contactId) return bad('id is required')
     if (!name) return bad('name is required')
     if (!company) return bad('company is required')
+
+    // Skip restart when enrichment already finished or is in flight (prevents review loops).
+    try {
+      const existingRows = await sb(
+        env,
+        `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)`
+      )
+      const existing = existingRows?.[0]
+      const existingStatus = String(existing?.status || '').trim()
+      if (
+        !force &&
+        existing &&
+        (existingStatus === 'ready' ||
+          existingStatus === 'confirmed' ||
+          existingStatus === 'failed' ||
+          existingStatus === 'enriching')
+      ) {
+        return json({
+          ok: true,
+          ...serializeContactRow(existing, env),
+          status: existingStatus || 'enriching',
+          skipped: true
+        })
+      }
+    } catch {
+      /* fall through and start enrichment */
+    }
+
     try {
       await sb(env, 'app_contacts', {
         method: 'POST',

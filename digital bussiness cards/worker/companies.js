@@ -220,7 +220,7 @@ export async function resolveCompany(
 
   if (!domain && companyName) {
     const queries = preferNa
-      ? [companyName, `${companyName} Namibia`, `${companyName} Namibia company`]
+      ? [companyName, `${companyName} Namibia`]
       : [companyName]
     let pick = null
     for (const q of queries) {

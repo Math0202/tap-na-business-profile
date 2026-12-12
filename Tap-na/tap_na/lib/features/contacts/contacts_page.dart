@@ -63,38 +63,47 @@ class _ContactsPageState extends State<ContactsPage> {
     });
   }
 
+  bool _pollBusy = false;
+
   Future<void> _pollEnriching() async {
+    if (_pollBusy) return;
     final enriching = ContactStore.instance.contacts
         .where((c) => c.enrichmentStatus == 'enriching')
         .toList();
     if (enriching.isEmpty) return;
-    for (final contact in enriching) {
-      try {
-        final snap = await _api.fetchEnrichment(contact.id);
-        await ContactStore.instance.update(
-          contact.copyWith(
-            enrichmentStatus: snap.status,
-            enrichmentStage: snap.enrichmentStage,
-            enrichment: snap.enrichment,
-            website: snap.website.isNotEmpty ? snap.website : contact.website,
-            linkedinUrl: snap.linkedinUrl.isNotEmpty
-                ? snap.linkedinUrl
-                : contact.linkedinUrl,
-            logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
-            bannerUrl:
-                snap.bannerUrl.isNotEmpty ? snap.bannerUrl : contact.bannerUrl,
-            photoUrl:
-                snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
-            title: snap.title.isNotEmpty ? snap.title : contact.title,
-            about: snap.about.isNotEmpty ? snap.about : contact.about,
-            location:
-                snap.location.isNotEmpty ? snap.location : contact.location,
-            company: snap.company.isNotEmpty ? snap.company : contact.company,
-          ),
-        );
-      } catch (_) {
-        /* keep polling */
+    _pollBusy = true;
+    try {
+      for (final contact in enriching) {
+        try {
+          final snap = await _api.fetchEnrichment(contact.id);
+          await ContactStore.instance.update(
+            contact.copyWith(
+              enrichmentStatus: snap.status,
+              enrichmentStage: snap.enrichmentStage,
+              enrichment: snap.enrichment,
+              website: snap.website.isNotEmpty ? snap.website : contact.website,
+              linkedinUrl: snap.linkedinUrl.isNotEmpty
+                  ? snap.linkedinUrl
+                  : contact.linkedinUrl,
+              logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
+              bannerUrl: snap.bannerUrl.isNotEmpty
+                  ? snap.bannerUrl
+                  : contact.bannerUrl,
+              photoUrl:
+                  snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
+              title: snap.title.isNotEmpty ? snap.title : contact.title,
+              about: snap.about.isNotEmpty ? snap.about : contact.about,
+              location:
+                  snap.location.isNotEmpty ? snap.location : contact.location,
+              company: snap.company.isNotEmpty ? snap.company : contact.company,
+            ),
+          );
+        } catch (_) {
+          /* keep polling */
+        }
       }
+    } finally {
+      _pollBusy = false;
     }
   }
 

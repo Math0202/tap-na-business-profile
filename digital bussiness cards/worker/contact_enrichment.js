@@ -471,18 +471,20 @@ function pickBraveStaffImage(images, { name, domain, preferNa = true }) {
 async function findStaffPhoto(env, domain, name, company, country = 'NA') {
   const preferNa = !country || country === 'NA'
   const countryLabel = countryLabelOf(country)
-  // Primary: Brave Images with "{domain} {name}" — e.g. "ol.na Theresa Weitz"
+  // Cap Brave calls — stop on first usable hit to avoid enrichment search loops.
   const braveQueries = [
     personPhotoQuery(domain, name),
     domain && name && preferNa ? `${domain} ${name} Namibia` : '',
-    domain && name ? `${domain} ${name} photo` : '',
-    name && company && preferNa ? `${name} ${company} Namibia` : '',
-    name && company ? `${name} ${company} photo` : ''
+    name && company ? `${name} ${company}${preferNa ? ' Namibia' : ''} photo` : ''
   ].filter(Boolean)
   const braveCountries = preferNa ? ['NA', 'ALL'] : ['ALL']
+  let braveAttempts = 0
+  const maxBraveAttempts = 4
   for (const query of braveQueries) {
     for (const braveCountry of braveCountries) {
-      const images = await braveImageSearch(env, query, { count: 15, country: braveCountry })
+      if (braveAttempts >= maxBraveAttempts) break
+      braveAttempts += 1
+      const images = await braveImageSearch(env, query, { count: 10, country: braveCountry })
       const pick = pickBraveStaffImage(images, { name, domain, preferNa })
       if (pick?.url) {
         return candidate(pick.url, pick.confidence, 'brave.images', {
@@ -490,16 +492,15 @@ async function findStaffPhoto(env, domain, name, company, country = 'NA') {
         })
       }
     }
+    if (braveAttempts >= maxBraveAttempts) break
   }
 
-  // Fallback: web search → open staff page → extract headshot near name
+  // Fallback: web search → open staff page → extract headshot near name (max 3 queries)
   const queries = [
     personPhotoQuery(domain, name),
-    preferNa && name && company ? `${quote(name)} ${quote(company)} ${countryLabel}` : '',
     domain ? `site:${domain} ${name}` : '',
-    domain ? `site:${domain} (team OR people OR staff OR leadership OR "our people") ${name}` : '',
     photoQuery(name, company)
-  ].filter(Boolean)
+  ].filter(Boolean).slice(0, 3)
   let best = null
   for (const query of queries) {
     const hits = await webSearch(env, query, 5)
@@ -521,7 +522,7 @@ async function findStaffPhoto(env, domain, name, company, country = 'NA') {
       if (found && (!best || found.confidence > best.confidence)) {
         best = { ...found, confidence: Math.max(found.confidence, ranked.confidence) }
       }
-      if (best && best.confidence >= 0.75) break
+      if (best && best.confidence >= 0.7) break
     } catch {
       /* continue */
     }
@@ -690,14 +691,15 @@ export async function runContactEnrichment(
       linkedinHits
     )
     if ((!linkedinRank.pick || linkedinRank.confidence < 0.5) && nameVariants(name).length > 1) {
-      for (const variant of nameVariants(name).slice(1)) {
+      // One name-variant retry only — avoid search fan-out loops.
+      const variant = nameVariants(name).slice(1, 2)[0]
+      if (variant) {
         const more = (await webSearch(env, linkedinQuery(variant, company, countryLabel), 5)).filter((h) =>
           /linkedin\.com\/in\//i.test(h.url)
         )
         const ranked = await rankWithAi(env, `Pick LinkedIn for "${variant}" at "${company}".`, more)
         if (ranked.pick && ranked.confidence > (linkedinRank.confidence || 0)) {
           linkedinRank = ranked
-          break
         }
       }
     }
