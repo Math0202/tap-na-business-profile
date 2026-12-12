@@ -170,7 +170,7 @@ class _NotesListState extends State<_NotesList> {
                         ),
                       )
                     : ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 56, 20, 180),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 180),
                         children: [
                           for (final group in groups) ...[
                             Padding(

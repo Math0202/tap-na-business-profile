@@ -169,9 +169,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
           return Scaffold(
             backgroundColor: AppConstants.backgroundColor(context),
             body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.only(top: kToolbarHeight),
-                child: Column(
+              child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Align(
@@ -187,7 +185,6 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                     ),
                   ],
                 ),
-              ),
             ),
           );
         }
@@ -198,9 +195,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
         return Scaffold(
           backgroundColor: AppConstants.backgroundColor(context),
           body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.only(top: kToolbarHeight),
-              child: Column(
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Align(
@@ -291,7 +286,6 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                   _playerBar(note),
                 ],
               ),
-            ),
           ),
         );
       },

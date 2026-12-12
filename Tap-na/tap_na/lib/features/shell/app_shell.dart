@@ -85,51 +85,16 @@ class _AppShellState extends State<AppShell> {
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       extendBody: true,
-      extendBodyBehindAppBar: true,
       drawer: Drawer(
         backgroundColor: AppConstants.backgroundColor(context),
         width: MediaQuery.sizeOf(context).width * 0.88,
         child: SettingsPage(profile: widget.profile, onLogout: widget.onLogout),
       ),
       appBar: showHeader
-          ? AppBar(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              forceMaterialTransparency: true,
-              toolbarHeight: kToolbarHeight,
-              automaticallyImplyLeading: false,
-              titleSpacing: 0,
-              flexibleSpace: const _GlassHeaderBackdrop(),
-              leading: Builder(
-                builder: (barContext) => IconButton(
-                  tooltip: 'Menu',
-                  onPressed: () => Scaffold.of(barContext).openDrawer(),
-                  icon: lucide.LucideAnimatedIcon(
-                    icon: lucide.menu,
-                    size: 22,
-                    color: iconColor,
-                    trigger: lucide.AnimationTrigger.manual,
-                  ),
-                ),
-              ),
-              title: showHeader && _index == 2
-                  ? _NoteSearchField(controller: _noteSearch)
-                  : null,
-              actions: [
-                IconButton(
-                  tooltip: 'Notifications',
-                  onPressed: _showNotifications,
-                  icon: lucide.LucideAnimatedIcon(
-                    icon: lucide.bell,
-                    size: 22,
-                    color: iconColor,
-                    trigger: lucide.AnimationTrigger.manual,
-                  ),
-                ),
-              ],
+          ? _FixedGlassHeader(
+              iconColor: iconColor,
+              onNotifications: _showNotifications,
+              search: _index == 2 ? _noteSearch : null,
             )
           : null,
       body: switch (_index) {
@@ -318,15 +283,69 @@ class _GlassNavItemState extends State<_GlassNavItem> {
   }
 }
 
-class _GlassHeaderBackdrop extends StatelessWidget {
-  const _GlassHeaderBackdrop();
+class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
+  const _FixedGlassHeader({
+    required this.iconColor,
+    required this.onNotifications,
+    this.search,
+  });
+
+  final Color iconColor;
+  final VoidCallback onNotifications;
+  final TextEditingController? search;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
   @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: const ColoredBox(color: Color(0x2EFFFFFF)),
+    final top = MediaQuery.paddingOf(context).top;
+    return SizedBox(
+      height: top + kToolbarHeight,
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: ColoredBox(
+            color: const Color(0x33FFFFFF),
+            child: Padding(
+              padding: EdgeInsets.only(top: top),
+              child: SizedBox(
+                height: kToolbarHeight,
+                child: Row(
+                  children: [
+                    Builder(
+                      builder: (barContext) => IconButton(
+                        tooltip: 'Menu',
+                        onPressed: () => Scaffold.of(barContext).openDrawer(),
+                        icon: lucide.LucideAnimatedIcon(
+                          icon: lucide.menu,
+                          size: 22,
+                          color: iconColor,
+                          trigger: lucide.AnimationTrigger.manual,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: search == null
+                          ? const SizedBox.shrink()
+                          : _NoteSearchField(controller: search!),
+                    ),
+                    IconButton(
+                      tooltip: 'Notifications',
+                      onPressed: onNotifications,
+                      icon: lucide.LucideAnimatedIcon(
+                        icon: lucide.bell,
+                        size: 22,
+                        color: iconColor,
+                        trigger: lucide.AnimationTrigger.manual,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
