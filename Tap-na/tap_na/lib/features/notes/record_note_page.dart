@@ -132,7 +132,12 @@ class _RecordNotePageState extends State<RecordNotePage> {
                           ),
                         ),
                         Expanded(
-                          child: NoteWaveform(levels: _session.levels),
+                          child: ValueListenableBuilder<List<double>>(
+                            valueListenable: _session.levelsListenable,
+                            builder: (context, levels, _) {
+                              return NoteWaveform(levels: levels);
+                            },
+                          ),
                         ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 8),

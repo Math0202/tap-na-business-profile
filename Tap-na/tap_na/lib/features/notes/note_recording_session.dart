@@ -16,6 +16,7 @@ class NoteRecordingSession extends ChangeNotifier {
   final _recorder = AudioRecorder();
   final _levels = <double>[];
   final _linked = <SavedContact>[];
+  final levelsListenable = ValueNotifier<List<double>>(const []);
 
   Timer? _ticker;
   Timer? _amp;
@@ -26,6 +27,7 @@ class NoteRecordingSession extends ChangeNotifier {
   bool _paused = false;
   bool _busy = false;
   String? _error;
+  bool _ampBusy = false;
 
   bool get isActive => _note != null;
   SavedNote? get note => _note;
@@ -58,6 +60,7 @@ class NoteRecordingSession extends ChangeNotifier {
         ),
       );
     _levels.clear();
+    levelsListenable.value = const [];
     _elapsed = Duration.zero;
     _paused = false;
     _busy = false;
@@ -91,8 +94,9 @@ class NoteRecordingSession extends ChangeNotifier {
         _elapsed = DateTime.now().difference(_started!);
         notifyListeners();
       });
-      _amp = Timer.periodic(const Duration(milliseconds: 80), (_) async {
-        if (_paused || _note == null) return;
+      _amp = Timer.periodic(const Duration(milliseconds: 100), (_) async {
+        if (_paused || _note == null || _ampBusy) return;
+        _ampBusy = true;
         try {
           final amp = await _recorder.getAmplitude();
           final current = amp.current;
@@ -100,8 +104,12 @@ class NoteRecordingSession extends ChangeNotifier {
           final norm = ((current - max) / 40 + 1).clamp(0.0, 1.0);
           _levels.add(norm);
           if (_levels.length > 42) _levels.removeAt(0);
-          notifyListeners();
-        } catch (_) {}
+          // Waveform-only updates — do not rebuild the notes list.
+          levelsListenable.value = List<double>.from(_levels);
+        } catch (_) {
+        } finally {
+          _ampBusy = false;
+        }
       });
       notifyListeners();
     } catch (_) {
@@ -111,8 +119,8 @@ class NoteRecordingSession extends ChangeNotifier {
   }
 
   void setTitle(String value) {
+    if (_title == value) return;
     _title = value;
-    notifyListeners();
   }
 
   void setLinked(List<SavedContact> contacts) {
@@ -191,6 +199,7 @@ class NoteRecordingSession extends ChangeNotifier {
     _title = 'New note';
     _linked.clear();
     _levels.clear();
+    levelsListenable.value = const [];
     _elapsed = Duration.zero;
     _paused = false;
     _busy = false;

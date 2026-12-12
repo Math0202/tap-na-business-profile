@@ -44,8 +44,7 @@ class NoteWaveform extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 0.8),
                 child: Align(
                   alignment: Alignment.center,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 80),
+                  child: Container(
                     height: height * (0.18 + (bars[i].clamp(0, 1) * 0.82)),
                     decoration: BoxDecoration(
                       color: i / bars.length <= progress
