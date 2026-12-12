@@ -32,7 +32,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
-  bool _recording = false;
+  bool _immersive = false;
   final _noteSearch = TextEditingController();
 
   @override
@@ -80,8 +80,7 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final iconColor = AppConstants.textColor(context);
-    final showChrome = _index != 1;
-    final showHeader = showChrome && !_recording;
+    final showChrome = _index != 1 && !_immersive;
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       extendBody: true,
@@ -90,7 +89,7 @@ class _AppShellState extends State<AppShell> {
         width: MediaQuery.sizeOf(context).width * 0.88,
         child: SettingsPage(profile: widget.profile, onLogout: widget.onLogout),
       ),
-      appBar: showHeader
+      appBar: showChrome
           ? _FixedGlassHeader(
               iconColor: iconColor,
               onNotifications: _showNotifications,
@@ -106,9 +105,9 @@ class _AppShellState extends State<AppShell> {
         1 => ScanPage(onBack: () => setState(() => _index = 0)),
         2 => NotesPage(
           search: _noteSearch,
-          onRecordingChanged: (recording) {
-            if (!mounted || _recording == recording) return;
-            setState(() => _recording = recording);
+          onImmersiveChanged: (immersive) {
+            if (!mounted || _immersive == immersive) return;
+            setState(() => _immersive = immersive);
           },
         ),
         _ => const ContactsPage(),

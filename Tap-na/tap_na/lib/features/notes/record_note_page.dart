@@ -165,34 +165,31 @@ class _RecordNotePageState extends State<RecordNotePage> {
                 ),
               ),
               const SizedBox(height: 8),
-              contactIconButton(
-                onTap: () async {
-                  final picked = await showLinkContactsSheet(
-                    context,
-                    selectedIds: _linked.map((item) => item.id).toList(),
-                  );
-                  if (!mounted) return;
-                  setState(() {
-                    _linked
-                      ..clear()
-                      ..addAll(picked);
-                  });
-                },
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  contactIconButton(
+                    onTap: () async {
+                      final picked = await showLinkContactsSheet(
+                        context,
+                        selectedIds: _linked.map((item) => item.id).toList(),
+                      );
+                      if (!mounted) return;
+                      setState(() {
+                        _linked
+                          ..clear()
+                          ..addAll(picked);
+                      });
+                    },
+                  ),
+                  for (final contact in _linked)
+                    LinkedContactPill(
+                      contact: contact,
+                      onRemove: () => setState(() => _linked.remove(contact)),
+                    ),
+                ],
               ),
-              if (_linked.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final contact in _linked)
-                      LinkedContactPill(
-                        contact: contact,
-                        onRemove: () => setState(() => _linked.remove(contact)),
-                      ),
-                  ],
-                ),
-              ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!, style: const TextStyle(color: Color(0xFFFCA5A5))),

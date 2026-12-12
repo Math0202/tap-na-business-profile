@@ -42,11 +42,11 @@ class NotesPage extends StatefulWidget {
   const NotesPage({
     super.key,
     required this.search,
-    required this.onRecordingChanged,
+    required this.onImmersiveChanged,
   });
 
   final TextEditingController search;
-  final ValueChanged<bool> onRecordingChanged;
+  final ValueChanged<bool> onImmersiveChanged;
 
   @override
   State<NotesPage> createState() => _NotesPageState();
@@ -54,13 +54,13 @@ class NotesPage extends StatefulWidget {
 
 class _NotesPageState extends State<NotesPage> {
   final _navigatorKey = GlobalKey<NavigatorState>();
-  late final _RecordRouteObserver _routes = _RecordRouteObserver(
-    widget.onRecordingChanged,
+  late final _ImmersiveRouteObserver _routes = _ImmersiveRouteObserver(
+    widget.onImmersiveChanged,
   );
 
   @override
   void dispose() {
-    final notify = widget.onRecordingChanged;
+    final notify = widget.onImmersiveChanged;
     WidgetsBinding.instance.addPostFrameCallback((_) => notify(false));
     super.dispose();
   }
@@ -90,8 +90,8 @@ class _NotesPageState extends State<NotesPage> {
   }
 }
 
-class _RecordRouteObserver extends NavigatorObserver {
-  _RecordRouteObserver(this.onChanged);
+class _ImmersiveRouteObserver extends NavigatorObserver {
+  _ImmersiveRouteObserver(this.onChanged);
 
   final ValueChanged<bool> onChanged;
 
@@ -112,7 +112,8 @@ class _RecordRouteObserver extends NavigatorObserver {
       _emit(newRoute);
 
   void _emit(Route<dynamic>? route) {
-    onChanged(route?.settings.name == 'record');
+    final name = route?.settings.name;
+    onChanged(name == 'record' || name == 'detail');
   }
 }
 
@@ -377,6 +378,7 @@ class _NoteTile extends StatelessWidget {
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute<void>(
+                settings: const RouteSettings(name: 'detail'),
                 builder: (_) => NoteDetailPage(noteId: note.id),
               ),
             );

@@ -3,12 +3,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
+import 'package:path_drawing/path_drawing.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/saved_contact.dart';
 import '../scan/scan_page.dart';
+
+const double _linkedPillHeight = 40;
 
 Future<List<SavedContact>> showLinkContactsSheet(
   BuildContext context, {
@@ -333,17 +336,88 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
 }
 
 Widget contactIconButton({required VoidCallback onTap}) {
-  return OutlinedButton.icon(
-    onPressed: onTap,
-    icon: const TapIcon(lucide.users, size: 18),
-    label: const Text('Link Contacts to note'),
-    style: OutlinedButton.styleFrom(
-      foregroundColor: Colors.white,
-      side: const BorderSide(color: Color(0x73FFFFFF)),
-      minimumSize: const Size.fromHeight(48),
-      shape: const StadiumBorder(),
-    ),
-  );
+  return _LinkContactsChip(onTap: onTap);
+}
+
+class _LinkContactsChip extends StatelessWidget {
+  const _LinkContactsChip({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppConstants.textColor(context);
+    final border = text.withValues(alpha: 0.45);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: CustomPaint(
+          painter: _DashedStadiumPainter(color: border),
+          child: SizedBox(
+            height: _linkedPillHeight,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppConstants.cardColor(context),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(2, 2, 14, 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: AppConstants.btnSecondaryColor(context),
+                      child: TapIcon(lucide.users, size: 18, color: text),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Link Contacts to note',
+                      style: TextStyle(
+                        color: text,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedStadiumPainter extends CustomPainter {
+  const _DashedStadiumPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = Radius.circular(size.height / 2);
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0.5, 0.5, size.width - 1, size.height - 1),
+      radius,
+    );
+    final path = Path()..addRRect(rect);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawPath(
+      dashPath(path, dashArray: CircularIntervalList<double>(const [5, 4])),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedStadiumPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class LinkedContactPill extends StatelessWidget {
@@ -358,38 +432,50 @@ class LinkedContactPill extends StatelessWidget {
     final photo = contact.photoPath;
     final hasPhoto =
         photo != null && photo.isNotEmpty && File(photo).existsSync();
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppConstants.cardColor(context),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: text.withValues(alpha: 0.2)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(4, 4, onRemove == null ? 12 : 4, 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: AppConstants.btnSecondaryColor(context),
-              backgroundImage: hasPhoto ? FileImage(File(photo)) : null,
-              child: hasPhoto
-                  ? null
-                  : TapIcon(lucide.user, size: 16, color: text),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              contact.displayName,
-              style: TextStyle(color: text, fontWeight: FontWeight.w600),
-            ),
-            if (onRemove != null)
-              IconButton(
-                tooltip: 'Remove contact',
-                visualDensity: VisualDensity.compact,
-                onPressed: onRemove,
-                icon: Icon(Icons.close, size: 16, color: text),
+    return SizedBox(
+      height: _linkedPillHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppConstants.cardColor(context),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: text.withValues(alpha: 0.2)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(2, 2, onRemove == null ? 12 : 4, 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: AppConstants.btnSecondaryColor(context),
+                backgroundImage: hasPhoto ? FileImage(File(photo)) : null,
+                child: hasPhoto
+                    ? null
+                    : TapIcon(lucide.user, size: 18, color: text),
               ),
-          ],
+              const SizedBox(width: 8),
+              Text(
+                contact.displayName,
+                style: TextStyle(color: text, fontWeight: FontWeight.w600),
+              ),
+              if (onRemove != null) ...[
+                const SizedBox(width: 2),
+                Tooltip(
+                  message: 'Remove contact',
+                  child: InkWell(
+                    onTap: onRemove,
+                    customBorder: const CircleBorder(),
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Icon(Icons.close, size: 16, color: text),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
