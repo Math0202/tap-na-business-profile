@@ -54,7 +54,7 @@ class _OwnerHomeState extends State<OwnerHome> {
       backgroundColor: AppConstants.backgroundColor(context),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(0, 48, 0, 24),
+          padding: const EdgeInsets.fromLTRB(0, kToolbarHeight, 0, 24),
           children: [
             if (widget.offline || (message != null && message.isNotEmpty))
               Padding(

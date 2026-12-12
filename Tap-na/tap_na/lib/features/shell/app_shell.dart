@@ -99,7 +99,7 @@ class _AppShellState extends State<AppShell> {
               elevation: 0,
               scrolledUnderElevation: 0,
               forceMaterialTransparency: true,
-              toolbarHeight: 48,
+              toolbarHeight: kToolbarHeight,
               automaticallyImplyLeading: false,
               titleSpacing: 0,
               flexibleSpace: const _GlassHeaderBackdrop(),
@@ -325,8 +325,8 @@ class _GlassHeaderBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: const ColoredBox(color: Color(0x14FFFFFF)),
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: const ColoredBox(color: Color(0x2EFFFFFF)),
       ),
     );
   }
@@ -339,32 +339,30 @@ class _NoteSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final icon = AppConstants.textColor(context);
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: SizedBox(
-        height: 32,
+        height: 36,
         child: TextField(
           controller: controller,
-          style: const TextStyle(color: Color(0xFF0A0A0A), fontSize: 14),
-          cursorColor: const Color(0xFF0A0A0A),
+          style: TextStyle(color: icon, fontSize: 14),
+          cursorColor: icon,
           textAlignVertical: TextAlignVertical.center,
           decoration: InputDecoration(
             hintText: 'Find my ai note',
-            hintStyle: const TextStyle(color: Color(0x990A0A0A), fontSize: 14),
-            prefixIcon: const Icon(
-              Icons.search,
-              color: Color(0xFF0A0A0A),
-              size: 18,
-            ),
+            hintStyle: TextStyle(color: icon.withValues(alpha: 0.55), fontSize: 14),
+            prefixIcon: Icon(Icons.search, color: icon, size: 18),
             prefixIconConstraints: const BoxConstraints(
               minWidth: 32,
               minHeight: 32,
             ),
             filled: true,
-            fillColor: const Color(0x24FFFFFF),
+            fillColor: const Color(0x22FFFFFF),
             isDense: true,
             isCollapsed: true,
-            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+            contentPadding: EdgeInsets.zero,
+            constraints: const BoxConstraints(maxHeight: 36),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(999),
               borderSide: BorderSide.none,

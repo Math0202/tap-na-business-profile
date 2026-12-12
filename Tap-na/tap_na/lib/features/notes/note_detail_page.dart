@@ -170,7 +170,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
             backgroundColor: AppConstants.backgroundColor(context),
             body: SafeArea(
               child: Padding(
-                padding: const EdgeInsets.only(top: 48),
+                padding: const EdgeInsets.only(top: kToolbarHeight),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -199,7 +199,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
           backgroundColor: AppConstants.backgroundColor(context),
           body: SafeArea(
             child: Padding(
-              padding: const EdgeInsets.only(top: 48),
+              padding: const EdgeInsets.only(top: kToolbarHeight),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
