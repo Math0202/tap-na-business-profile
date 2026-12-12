@@ -438,6 +438,8 @@ class _ContactListAvatar extends StatelessWidget {
         context: context,
         image: image!,
         size: 48,
+        borderColor: AppConstants.avatarBorderColor(context),
+        borderWidth: 1.5,
       );
     }
     return CircleAvatar(

@@ -41,45 +41,37 @@ Color contactLogoPlateColor(BuildContext context) {
       : const Color(0xFFF4F4F5);
 }
 
-/// Circular plate that always contains the logo — including square marks.
-/// Logo is scaled into the circle's inscribed square, then hard-clipped oval.
+/// Circular logo avatar: full mark fitted with [BoxFit.contain] + circular border.
 Widget contactLogoCircle({
   required BuildContext context,
   required ImageProvider image,
   required double size,
   Color? borderColor,
-  double borderWidth = 0,
+  double? borderWidth,
 }) {
   final plate = contactLogoPlateColor(context);
-  // Side of the largest square that fits inside a circle of diameter [size].
-  final inscribed = size / 1.41421356237;
-  return SizedBox(
+  final ring = borderColor ?? AppConstants.avatarBorderColor(context);
+  final ringWidth = borderWidth ?? (size >= 100 ? 3.0 : 1.5);
+  final pad = (size - ringWidth * 2) * 0.12;
+  return Container(
     width: size,
     height: size,
-    child: Material(
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
       color: plate,
-      shape: CircleBorder(
-        side: borderWidth > 0 && borderColor != null
-            ? BorderSide(color: borderColor, width: borderWidth)
-            : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ClipOval(
-        child: ColoredBox(
-          color: plate,
-          child: Center(
-            child: SizedBox(
-              width: inscribed,
-              height: inscribed,
-              child: Image(
-                image: image,
-                fit: BoxFit.contain,
-                alignment: Alignment.center,
-                filterQuality: FilterQuality.medium,
-                width: inscribed,
-                height: inscribed,
-              ),
-            ),
+      border: Border.all(color: ring, width: ringWidth),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: ClipOval(
+      child: ColoredBox(
+        color: plate,
+        child: Padding(
+          padding: EdgeInsets.all(pad),
+          child: Image(
+            image: image,
+            fit: BoxFit.contain,
+            alignment: Alignment.center,
+            filterQuality: FilterQuality.medium,
           ),
         ),
       ),
