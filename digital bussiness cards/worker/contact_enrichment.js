@@ -51,6 +51,18 @@ export function photoQuery(name, company) {
   return `${quote(name)} ${quote(company)} photo`.replace(/\s+/g, ' ').trim()
 }
 
+/** Profile photo search: "{domain} {person name}" e.g. "ol.na Theresa Weitz". */
+export function personPhotoQuery(domain, name) {
+  const host = String(domain || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .split('/')[0]
+  const person = String(name || '').trim()
+  if (!host || !person) return ''
+  return `${host} ${person}`.replace(/\s+/g, ' ').trim()
+}
+
 export function aboutPersonQuery(name, company) {
   return `${quote(name)} ${quote(company)} about`.replace(/\s+/g, ' ').trim()
 }
@@ -72,7 +84,7 @@ export function aboutCompanyQuery(company, country) {
 }
 
 export function staffQuery(domain, name) {
-  return `site:${domain} ${name}`.replace(/\s+/g, ' ').trim()
+  return personPhotoQuery(domain, name)
 }
 
 export function bannerQuery(company, country) {
@@ -364,10 +376,11 @@ function extractHeadshotNearName(html, name, pageUrl, domain) {
 }
 
 async function findStaffPhoto(env, domain, name, company) {
+  // Primary: "{domain} {name}" — e.g. "ol.na Theresa Weitz", "namassets.com.na Tarah Shaanika"
   const queries = [
-    domain ? `site:${domain} (team OR people OR staff OR leadership OR "our people")` : '',
-    domain ? staffQuery(domain, name) : '',
-    domain ? `site:${domain} "${name}"` : '',
+    personPhotoQuery(domain, name),
+    domain ? `site:${domain} ${name}` : '',
+    domain ? `site:${domain} (team OR people OR staff OR leadership OR "our people") ${name}` : '',
     photoQuery(name, company)
   ].filter(Boolean)
   let best = null
@@ -375,9 +388,9 @@ async function findStaffPhoto(env, domain, name, company) {
     const hits = await webSearch(env, query, 5)
     const ranked = await rankWithAi(
       env,
-      `Pick the best official company staff/team/our-people page for "${name}" at "${company}"${
-        domain ? ` on ${domain}` : ''
-      }. Prefer same-domain about/team/people pages. Reject linkedin.com and news aggregators.`,
+      `Pick the best page that shows a profile/headshot photo of "${name}" at "${company}"${
+        domain ? ` (prefer pages on ${domain})` : ''
+      }. Prefer official staff/team/people/directory pages on the company domain. Reject linkedin.com and news aggregators.`,
       hits.filter((h) => !/linkedin\.com/i.test(h.url))
     )
     if (!ranked.pick || ranked.confidence < 0.4) continue
@@ -391,6 +404,7 @@ async function findStaffPhoto(env, domain, name, company) {
       if (found && (!best || found.confidence > best.confidence)) {
         best = { ...found, confidence: Math.max(found.confidence, ranked.confidence) }
       }
+      if (best && best.confidence >= 0.75) break
     } catch {
       /* continue */
     }
