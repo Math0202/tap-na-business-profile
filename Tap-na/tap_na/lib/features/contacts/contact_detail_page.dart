@@ -1103,7 +1103,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
               final hasAsset = item.image != null;
               final fit = switch (item.kind) {
                 'logo' => BoxFit.fitHeight,
-                'banner' => BoxFit.fitHeight,
+                'banner' => BoxFit.fitWidth,
                 _ => BoxFit.cover,
               };
               final bg = item.kind == 'logo'
@@ -1366,7 +1366,7 @@ class _ContactBanner extends StatelessWidget {
       child: SizedBox.expand(
         child: Image(
           image: provider,
-          fit: BoxFit.fitHeight,
+          fit: BoxFit.fitWidth,
           alignment: Alignment.center,
           errorBuilder: (_, _, _) => ColoredBox(color: fallback),
         ),
