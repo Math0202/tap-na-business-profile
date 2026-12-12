@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../core/app_constants.dart';
 import 'saved_contact.dart';
 
 bool isRasterImageUrl(String? url) {
@@ -23,18 +24,29 @@ String? contactAvatarUrl(SavedContact contact) {
   return rasterUrl(contact.photoUrl) ?? rasterUrl(contact.logoUrl);
 }
 
+bool contactHasPhoto(SavedContact contact) {
+  final path = contact.photoPath;
+  if (path != null && File(path).existsSync()) return true;
+  return rasterUrl(contact.photoUrl) != null;
+}
+
+bool contactUsesLogoAsAvatar(SavedContact contact) {
+  if (contactHasPhoto(contact)) return false;
+  return contactLogoProvider(contact) != null;
+}
+
+Color contactLogoPlateColor(BuildContext context) {
+  return AppConstants.isDark(context)
+      ? AppConstants.btnSecondaryColor(context)
+      : const Color(0xFFF4F4F5);
+}
+
 ImageProvider? contactAvatarProvider(SavedContact contact) {
   final path = contact.photoPath;
   if (path != null && File(path).existsSync()) return FileImage(File(path));
   final photo = rasterUrl(contact.photoUrl);
   if (photo != null) return NetworkImage(photo);
-  final logoPath = contact.logoPath;
-  if (logoPath != null && File(logoPath).existsSync()) {
-    return FileImage(File(logoPath));
-  }
-  final logo = rasterUrl(contact.logoUrl);
-  if (logo != null) return NetworkImage(logo);
-  return null;
+  return contactLogoProvider(contact);
 }
 
 ImageProvider? contactBannerProvider(SavedContact contact) {

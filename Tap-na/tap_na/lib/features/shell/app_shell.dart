@@ -34,10 +34,12 @@ class _AppShellState extends State<AppShell> {
   int _index = 0;
   bool _immersive = false;
   final _noteSearch = TextEditingController();
+  final _contactSearch = TextEditingController();
 
   @override
   void dispose() {
     _noteSearch.dispose();
+    _contactSearch.dispose();
     super.dispose();
   }
 
@@ -93,7 +95,10 @@ class _AppShellState extends State<AppShell> {
           ? _FixedGlassHeader(
               iconColor: iconColor,
               onNotifications: _showNotifications,
-              search: _index == 2 ? _noteSearch : null,
+              search: _index == 2
+                  ? _noteSearch
+                  : (_index == 3 ? _contactSearch : null),
+              searchHint: _index == 3 ? 'Search contact' : 'Find my ai note',
             )
           : null,
       body: switch (_index) {
@@ -110,7 +115,7 @@ class _AppShellState extends State<AppShell> {
             setState(() => _immersive = immersive);
           },
         ),
-        _ => const ContactsPage(),
+        _ => ContactsPage(search: _contactSearch),
       },
       bottomNavigationBar: showChrome
           ? _GlassNavBar(
@@ -287,11 +292,13 @@ class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
     required this.iconColor,
     required this.onNotifications,
     this.search,
+    this.searchHint = 'Find my ai note',
   });
 
   final Color iconColor;
   final VoidCallback onNotifications;
   final TextEditingController? search;
+  final String searchHint;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -327,7 +334,10 @@ class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
                     Expanded(
                       child: search == null
                           ? const SizedBox.shrink()
-                          : _NoteSearchField(controller: search!),
+                          : _HeaderSearchField(
+                              controller: search!,
+                              hintText: searchHint,
+                            ),
                     ),
                     IconButton(
                       tooltip: 'Notifications',
@@ -350,10 +360,14 @@ class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-class _NoteSearchField extends StatelessWidget {
-  const _NoteSearchField({required this.controller});
+class _HeaderSearchField extends StatelessWidget {
+  const _HeaderSearchField({
+    required this.controller,
+    required this.hintText,
+  });
 
   final TextEditingController controller;
+  final String hintText;
 
   @override
   Widget build(BuildContext context) {
@@ -368,8 +382,11 @@ class _NoteSearchField extends StatelessWidget {
           cursorColor: icon,
           textAlignVertical: TextAlignVertical.center,
           decoration: InputDecoration(
-            hintText: 'Find my ai note',
-            hintStyle: TextStyle(color: icon.withValues(alpha: 0.55), fontSize: 14),
+            hintText: hintText,
+            hintStyle: TextStyle(
+              color: icon.withValues(alpha: 0.55),
+              fontSize: 14,
+            ),
             prefixIcon: Icon(Icons.search, color: icon, size: 18),
             prefixIconConstraints: const BoxConstraints(
               minWidth: 32,

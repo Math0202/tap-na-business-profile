@@ -14,7 +14,9 @@ import 'enrichment_review_page.dart';
 import 'saved_contact.dart';
 
 class ContactsPage extends StatefulWidget {
-  const ContactsPage({super.key});
+  const ContactsPage({super.key, required this.search});
+
+  final TextEditingController search;
 
   @override
   State<ContactsPage> createState() => _ContactsPageState();
@@ -23,12 +25,11 @@ class ContactsPage extends StatefulWidget {
 class _ContactsPageState extends State<ContactsPage> {
   Timer? _enrichPoll;
   final _api = ContactsApi();
-  final _search = TextEditingController();
-  String _query = '';
 
   @override
   void initState() {
     super.initState();
+    widget.search.addListener(_onSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAndSync();
       _startEnrichmentPolling();
@@ -36,10 +37,23 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   @override
+  void didUpdateWidget(covariant ContactsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.search != widget.search) {
+      oldWidget.search.removeListener(_onSearchChanged);
+      widget.search.addListener(_onSearchChanged);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.search.removeListener(_onSearchChanged);
     _enrichPoll?.cancel();
-    _search.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged() {
+    if (mounted) setState(() {});
   }
 
   void _startEnrichmentPolling() {
@@ -135,7 +149,7 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   List<SavedContact> _filtered(List<SavedContact> contacts) {
-    final q = _query.trim().toLowerCase();
+    final q = widget.search.text.trim().toLowerCase();
     if (q.isEmpty) return contacts;
     return contacts.where((contact) {
       final haystack = [
@@ -184,7 +198,6 @@ class _ContactsPageState extends State<ContactsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final textColor = AppConstants.textColor(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final fabBottom = 72 + bottomInset;
     return Scaffold(
@@ -204,98 +217,55 @@ class _ContactsPageState extends State<ContactsPage> {
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
-          listenable: ContactStore.instance,
+          listenable: Listenable.merge([
+            ContactStore.instance,
+            widget.search,
+          ]),
           builder: (context, _) {
+            final query = widget.search.text.trim();
             final contacts = _filtered(ContactStore.instance.contacts);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                  child: Text(
-                    'Contacts',
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: TextField(
-                    controller: _search,
-                    style: TextStyle(color: textColor),
-                    onChanged: (value) => setState(() => _query = value),
-                    decoration: InputDecoration(
-                      hintText: 'Search contact',
-                      hintStyle: TextStyle(
-                        color: AppConstants.textMutedColor(context),
-                      ),
-                      prefixIcon: Icon(
-                        Icons.search,
-                        color: AppConstants.textMutedColor(context),
-                      ),
-                      filled: true,
-                      fillColor: AppConstants.elevatedColor(context),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: contacts.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Text(
-                              _query.trim().isEmpty
-                                  ? 'Add a contact to build a rich profile with photo, banner, and company details.'
-                                  : 'No contacts match your search.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppConstants.textSecondaryColor(context),
-                              ),
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          padding: EdgeInsets.fromLTRB(
-                            20,
-                            8,
-                            20,
-                            120 + fabBottom,
-                          ),
-                          itemCount: contacts.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final contact = contacts[index];
-                            return Dismissible(
-                              key: ValueKey('contact-${contact.id}'),
-                              direction: DismissDirection.endToStart,
-                              confirmDismiss: (_) => _confirmDelete(contact),
-                              onDismissed: (_) => _deleteContact(contact),
-                              background: Container(
-                                alignment: Alignment.centerRight,
-                                padding: const EdgeInsets.only(right: 20),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF7F1D1D),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: const Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              child: _ContactTile(contact: contact),
-                            );
-                          },
+            return contacts.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                        query.isEmpty
+                            ? 'Add a contact to build a rich profile with photo, banner, and company details.'
+                            : 'No contacts match your search.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppConstants.textSecondaryColor(context),
                         ),
-                ),
-              ],
-            );
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: EdgeInsets.fromLTRB(20, 12, 20, 120 + fabBottom),
+                    itemCount: contacts.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final contact = contacts[index];
+                      return Dismissible(
+                        key: ValueKey('contact-${contact.id}'),
+                        direction: DismissDirection.endToStart,
+                        confirmDismiss: (_) => _confirmDelete(contact),
+                        onDismissed: (_) => _deleteContact(contact),
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 20),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF7F1D1D),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.white,
+                          ),
+                        ),
+                        child: _ContactTile(contact: contact),
+                      );
+                    },
+                  );
           },
         ),
       ),
@@ -331,6 +301,7 @@ class _ContactTile extends StatelessWidget {
     ].where((part) => part.isNotEmpty).take(2).join(' · ');
     final textColor = AppConstants.textColor(context);
     final avatar = contactAvatarProvider(contact);
+    final logoAsAvatar = contactUsesLogoAsAvatar(contact);
     final statusLine = _statusLine;
 
     return Material(
@@ -349,19 +320,11 @@ class _ContactTile extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: AppConstants.btnSecondaryColor(context),
-                backgroundImage: avatar,
-                child: avatar == null
-                    ? Text(
-                        contact.initials,
-                        style: TextStyle(
-                          color: textColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      )
-                    : null,
+              _ContactListAvatar(
+                contact: contact,
+                image: avatar,
+                logoAsAvatar: logoAsAvatar,
+                textColor: textColor,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -441,6 +404,53 @@ class _ContactTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ContactListAvatar extends StatelessWidget {
+  const _ContactListAvatar({
+    required this.contact,
+    required this.image,
+    required this.logoAsAvatar,
+    required this.textColor,
+  });
+
+  final SavedContact contact;
+  final ImageProvider? image;
+  final bool logoAsAvatar;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    if (image == null) {
+      return CircleAvatar(
+        radius: 24,
+        backgroundColor: AppConstants.btnSecondaryColor(context),
+        child: Text(
+          contact.initials,
+          style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
+        ),
+      );
+    }
+    if (logoAsAvatar) {
+      return Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: contactLogoPlateColor(context),
+        ),
+        padding: const EdgeInsets.all(8),
+        child: ClipOval(
+          child: Image(image: image!, fit: BoxFit.contain),
+        ),
+      );
+    }
+    return CircleAvatar(
+      radius: 24,
+      backgroundColor: AppConstants.btnSecondaryColor(context),
+      backgroundImage: image,
     );
   }
 }

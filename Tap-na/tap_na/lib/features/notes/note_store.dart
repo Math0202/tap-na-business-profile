@@ -116,6 +116,7 @@ class NoteStore extends ChangeNotifier {
   Future<SavedNote> create({
     String title = 'New note',
     List<String> contactIds = const [],
+    String status = 'recording',
   }) async {
     await ensureLoaded();
     final note = SavedNote(
@@ -125,7 +126,7 @@ class NoteStore extends ChangeNotifier {
           .map((item) => item.trim())
           .where((item) => item.isNotEmpty)
           .toList(),
-      status: 'recording',
+      status: status,
       createdAt: DateTime.now(),
     );
     _notes.insert(0, note);

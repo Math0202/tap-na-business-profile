@@ -286,6 +286,21 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _addLinkedNote(SavedContact contact) async {
+    final note = await NoteStore.instance.create(
+      title: 'Note · ${contact.displayName}',
+      contactIds: [contact.id],
+      status: 'ready',
+    );
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NoteDetailPage(noteId: note.id),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _pickCountry() async {
     final selected = await showModalBottomSheet<CountryDialCode>(
       context: context,
@@ -408,18 +423,6 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
         label: 'Email',
         detail: contact.email.trim(),
         onTap: () => _open(Uri.parse('mailto:${contact.email}')),
-      );
-    }
-    if (contact.whatsappNumber.isNotEmpty) {
-      addLink(
-        iconKey: 'whatsapp',
-        label: 'WhatsApp',
-        detail: contact.whatsappNumber,
-        onTap: () => _open(
-          Uri.parse(
-            'https://wa.me/${contact.whatsappNumber.replaceAll(RegExp(r'[^\d]'), '')}',
-          ),
-        ),
       );
     }
     if (contact.linkedinUrl.trim().isNotEmpty) {
@@ -573,6 +576,28 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                 onPressed: _addTag,
                 avatar: const Icon(Icons.add, size: 16),
                 label: const Text('Add tag'),
+                backgroundColor: AppConstants.elevatedColor(context),
+                side: BorderSide(color: AppConstants.borderColor(context)),
+                labelStyle: TextStyle(
+                  color: text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              ActionChip(
+                onPressed: () => _addLinkedNote(contact),
+                avatar: const Icon(Icons.note_add_outlined, size: 16),
+                label: const Text('Add note'),
+                backgroundColor: AppConstants.elevatedColor(context),
+                side: BorderSide(color: AppConstants.borderColor(context)),
+                labelStyle: TextStyle(
+                  color: text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              ActionChip(
+                onPressed: () => _recordNote(contact),
+                avatar: const Icon(Icons.mic_none, size: 16),
+                label: const Text('AI Notetaker'),
                 backgroundColor: AppConstants.elevatedColor(context),
                 side: BorderSide(color: AppConstants.borderColor(context)),
                 labelStyle: TextStyle(
@@ -794,15 +819,6 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                     label: Text(_playing ? 'Pause note' : 'Play voice note'),
                   ),
                 ),
-              OutlinedButton.icon(
-                onPressed: () => _recordNote(contact),
-                icon: const Icon(Icons.mic_none),
-                label: const Text('Record note'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                  foregroundColor: text,
-                ),
-              ),
             ],
           ),
         ),
@@ -1052,7 +1068,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
       (
         kind: 'photo',
         label: 'Photo',
-        image: contactAvatarProvider(contact),
+        image: contactHasPhoto(contact) ? contactAvatarProvider(contact) : null,
       ),
       (
         kind: 'logo',
@@ -1084,35 +1100,31 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
             separatorBuilder: (_, _) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
               final item = items[index];
-              final hasAsset =
-                  item.image != null ||
-                  (item.kind == 'photo' &&
-                      (contact.photoUrl.isNotEmpty ||
-                          contact.photoPath != null)) ||
-                  (item.kind == 'logo' &&
-                      (contact.logoUrl.isNotEmpty ||
-                          contact.logoPath != null)) ||
-                  (item.kind == 'banner' &&
-                      (contact.bannerUrl.isNotEmpty ||
-                          contact.bannerPath != null));
+              final hasAsset = item.image != null;
+              final fit = switch (item.kind) {
+                'logo' => BoxFit.contain,
+                'banner' => BoxFit.fitHeight,
+                _ => BoxFit.cover,
+              };
+              final bg = item.kind == 'logo'
+                  ? contactLogoPlateColor(context)
+                  : AppConstants.elevatedColor(context);
               return Stack(
                 children: [
                   Container(
                     width: 88,
                     height: 88,
+                    padding: item.kind == 'logo' && item.image != null
+                        ? const EdgeInsets.all(10)
+                        : EdgeInsets.zero,
                     decoration: BoxDecoration(
-                      color: AppConstants.elevatedColor(context),
+                      color: bg,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: AppConstants.borderColor(context),
                       ),
-                      image: item.image == null
-                          ? null
-                          : DecorationImage(
-                              image: item.image!,
-                              fit: BoxFit.cover,
-                            ),
                     ),
+                    clipBehavior: Clip.antiAlias,
                     alignment: Alignment.center,
                     child: item.image == null
                         ? Text(
@@ -1123,7 +1135,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                               fontWeight: FontWeight.w600,
                             ),
                           )
-                        : null,
+                        : Image(image: item.image!, fit: fit),
                   ),
                   if (hasAsset)
                     Positioned(
@@ -1399,21 +1411,25 @@ class _ContactAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final image = contactAvatarProvider(contact);
+    final logoAsAvatar = contactUsesLogoAsAvatar(contact);
     final dark = AppConstants.isDark(context);
     return Container(
       width: 136,
       height: 136,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppConstants.btnSecondaryColor(context),
+        color: logoAsAvatar
+            ? contactLogoPlateColor(context)
+            : AppConstants.btnSecondaryColor(context),
         border: Border.all(
           color: AppConstants.avatarBorderColor(context),
           width: 3,
         ),
-        image: image == null
+        image: image == null || logoAsAvatar
             ? null
             : DecorationImage(image: image, fit: BoxFit.cover),
       ),
+      clipBehavior: Clip.antiAlias,
       child: image == null
           ? Center(
               child: Text(
@@ -1424,6 +1440,11 @@ class _ContactAvatar extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ),
               ),
+            )
+          : logoAsAvatar
+          ? Padding(
+              padding: const EdgeInsets.all(22),
+              child: Image(image: image, fit: BoxFit.contain),
             )
           : null,
     );
