@@ -9814,7 +9814,8 @@ async function handleApi(request, env, url, ctx) {
           location,
           country,
           status: 'enriching',
-          enrichment: {},
+          enrichment_stage: 'Starting…',
+          enrichment: { stage: 'Starting…' },
           error: '',
           updated_at: new Date().toISOString()
         },
@@ -9892,8 +9893,10 @@ async function handleApi(request, env, url, ctx) {
     applyField('title', 'title')
     applyField('about', 'about')
     applyField('location', 'location')
+    enrichment.stage = ''
     const patch = {
       enrichment,
+      enrichment_stage: '',
       status: 'confirmed',
       website: body?.website?.accepted ? String(body.website.value || '').trim() : row.website || '',
       linkedin_url: body?.linkedin?.accepted ? String(body.linkedin.value || '').trim() : row.linkedin_url || '',

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
+import 'contact_media.dart';
 import 'contact_store.dart';
 import 'enrichment_review_page.dart';
 import 'saved_contact.dart';
@@ -121,31 +122,14 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     ).showSnackBar(const SnackBar(content: Text('Contact saved')));
   }
 
-  ImageProvider? _avatarProvider(SavedContact contact) {
-    final path = contact.photoPath;
-    if (path != null && File(path).existsSync()) return FileImage(File(path));
-    if (contact.photoUrl.isNotEmpty) return NetworkImage(contact.photoUrl);
-    final logoPath = contact.logoPath;
-    if (logoPath != null && File(logoPath).existsSync()) {
-      return FileImage(File(logoPath));
-    }
-    if (contact.logoUrl.isNotEmpty) return NetworkImage(contact.logoUrl);
-    return null;
-  }
+  ImageProvider? _avatarProvider(SavedContact contact) =>
+      contactAvatarProvider(contact);
 
-  ImageProvider? _bannerProvider(SavedContact contact) {
-    final path = contact.bannerPath;
-    if (path != null && File(path).existsSync()) return FileImage(File(path));
-    if (contact.bannerUrl.isNotEmpty) return NetworkImage(contact.bannerUrl);
-    return null;
-  }
+  ImageProvider? _bannerProvider(SavedContact contact) =>
+      contactBannerProvider(contact);
 
-  ImageProvider? _logoProvider(SavedContact contact) {
-    final path = contact.logoPath;
-    if (path != null && File(path).existsSync()) return FileImage(File(path));
-    if (contact.logoUrl.isNotEmpty) return NetworkImage(contact.logoUrl);
-    return null;
-  }
+  ImageProvider? _logoProvider(SavedContact contact) =>
+      contactLogoProvider(contact);
 
   Future<void> _open(Uri uri) async {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -300,7 +284,9 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                             },
                             child: Text(
                               contact.enrichmentStatus == 'enriching'
-                                  ? 'Enrichment in progress — review'
+                                  ? (contact.enrichmentStage.trim().isNotEmpty
+                                        ? contact.enrichmentStage
+                                        : 'Enrichment in progress')
                                   : 'Review suggestions',
                             ),
                           ),

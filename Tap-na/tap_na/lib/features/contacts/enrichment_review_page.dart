@@ -94,6 +94,7 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     await ContactStore.instance.update(
       contact.copyWith(
         enrichmentStatus: snap.status,
+        enrichmentStage: snap.enrichmentStage,
         enrichment: enrichment,
         website: snap.website.isNotEmpty ? snap.website : contact.website,
         linkedinUrl: snap.linkedinUrl.isNotEmpty

@@ -26,16 +26,19 @@ class _RecordNotePageState extends State<RecordNotePage> {
     _title = TextEditingController(text: _session.title);
     _title.addListener(() => _session.setTitle(_title.text));
     ContactStore.instance.ensureLoaded();
-    if (!_session.isActive || _session.note?.id != widget.note.id) {
-      _session.start(widget.note).then((_) {
-        if (!mounted) return;
-        if (_title.text != _session.title) {
-          _title.text = _session.title;
-        }
-      });
-    } else if (_title.text != _session.title) {
-      _title.text = _session.title;
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!_session.isActive || _session.note?.id != widget.note.id) {
+        _session.start(widget.note).then((_) {
+          if (!mounted) return;
+          if (_title.text != _session.title) {
+            _title.text = _session.title;
+          }
+        });
+      } else if (_title.text != _session.title) {
+        _title.text = _session.title;
+      }
+    });
   }
 
   @override

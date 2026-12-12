@@ -263,29 +263,45 @@ async function putMedia(env, key, bytes, contentType) {
   }
 }
 
+function isSvgSource(sourceUrl, contentType = '') {
+  const url = String(sourceUrl || '').toLowerCase()
+  const type = String(contentType || '').toLowerCase()
+  return (
+    type.includes('svg') ||
+    url.includes('image/svg') ||
+    /\.svg(\?|#|$)/i.test(url)
+  )
+}
+
 async function downloadToMedia(env, profileId, contactId, kind, sourceUrl) {
   if (!sourceUrl) return ''
+  if (isSvgSource(sourceUrl)) return ''
   try {
     const url = new URL(sourceUrl)
-    if (!url.searchParams.has('format')) url.searchParams.set('format', 'png')
-    if (!url.searchParams.has('size')) url.searchParams.set('size', '512')
+    if (url.hostname.includes('logo.dev') || url.hostname.includes('img.logo.dev')) {
+      if (!url.searchParams.has('format')) url.searchParams.set('format', 'png')
+      if (!url.searchParams.has('size')) url.searchParams.set('size', '512')
+    }
     const res = await fetch(url.toString(), {
       headers: { 'User-Agent': 'TapNaContactEnrichment/1.0' },
       redirect: 'follow'
     })
-    if (!res.ok) return sourceUrl
+    if (!res.ok) return ''
     const type = res.headers.get('content-type') || 'image/png'
-    if (!type.startsWith('image/')) return sourceUrl
+    if (!type.startsWith('image/') || isSvgSource(sourceUrl, type)) return ''
     const bytes = new Uint8Array(await res.arrayBuffer())
-    if (bytes.byteLength < 200 || bytes.byteLength > 8 * 1024 * 1024) return sourceUrl
+    if (bytes.byteLength < 200 || bytes.byteLength > 8 * 1024 * 1024) return ''
+    // Reject SVG payloads that misreport content-type
+    const head = String.fromCharCode(...bytes.slice(0, 256)).toLowerCase()
+    if (head.includes('<svg') || head.includes('image/svg')) return ''
     const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : 'jpg'
     const key = `${profileId}/${contactId}/${kind}.${ext}`
-    const stored = await putMedia(env, key, bytes, type)
-    if (!stored) return sourceUrl
+    const stored = await putMedia(env, key, bytes, type.startsWith('image/') ? type : `image/${ext}`)
+    if (!stored) return ''
     if (stored.url) return stored.url
     return `r2://${stored.key}`
   } catch {
-    return sourceUrl
+    return ''
   }
 }
 
@@ -378,6 +394,16 @@ async function patchContact(sb, env, id, profileId, body) {
   )
 }
 
+async function patchStage(sb, env, contactId, profileId, enrichment, stage) {
+  enrichment.stage = stage
+  await patchContact(sb, env, contactId, profileId, {
+    status: 'enriching',
+    enrichment,
+    enrichment_stage: stage,
+    error: ''
+  })
+}
+
 export async function runContactEnrichment(
   env,
   sb,
@@ -393,19 +419,17 @@ export async function runContactEnrichment(
     title: knownTitle ? candidate(knownTitle, 1, 'user') : null,
     about: knownAbout ? candidate(clipAbout(knownAbout), 1, 'user') : null,
     location: knownLocation ? candidate(knownLocation, 1, 'user') : null,
-    suggestedCompany: ''
+    suggestedCompany: '',
+    stage: 'Starting…'
   }
 
   const countryLabel = countryLabelOf(country)
   const fromEmail = emailDomain(email)
 
   try {
-    await patchContact(sb, env, contactId, profileId, {
-      status: 'enriching',
-      enrichment,
-      error: ''
-    })
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Starting…')
 
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company…')
     const brands = await logoDevSearch(env, company)
     enrichment.companyCandidates = brands.slice(0, 3).map((b) =>
       candidate(b.domain, 0.7, 'logo.dev', { name: b.name, logoUrl: b.logoUrl })
@@ -434,26 +458,24 @@ export async function runContactEnrichment(
       if (!enrichment.about?.value && brand.description) {
         enrichment.about = candidate(clipAbout(brand.description), 0.9, 'logo.dev.brand')
       }
-      if (brand.socials?.linkedin && !enrichment.linkedin) {
-        // company linkedin kept for reference; person linkedin still preferred later
-      }
       const logoSrc = brand.logo?.url
       if (logoSrc) {
+        await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
         const stored = await downloadToMedia(env, profileId, contactId, 'logo', logoSrc)
-        enrichment.logo = candidate(stored || logoSrc, 0.9, 'logo.dev.brand')
+        if (stored) enrichment.logo = candidate(stored, 0.9, 'logo.dev.brand')
       }
       const bannerSrc = brand.social_banners?.[0]?.url
       if (bannerSrc) {
+        await patchStage(sb, env, contactId, profileId, enrichment, 'Finding banner…')
         const stored = await downloadToMedia(env, profileId, contactId, 'banner', bannerSrc)
-        enrichment.banner = candidate(stored || bannerSrc, 0.85, 'logo.dev.brand')
+        if (stored) enrichment.banner = candidate(stored, 0.85, 'logo.dev.brand')
       }
       if (!enrichment.website?.value && brand.domain) {
         enrichment.website = candidate(`https://${brand.domain}`, 0.75, 'logo.dev.brand')
       }
     }
 
-    await patchContact(sb, env, contactId, profileId, { enrichment })
-
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding LinkedIn…')
     let linkedinHits = await webSearch(env, linkedinQuery(name, company, countryLabel), 5)
     linkedinHits = linkedinHits.filter((h) => /linkedin\.com\/in\//i.test(h.url))
     let linkedinRank = await rankWithAi(
@@ -477,6 +499,7 @@ export async function runContactEnrichment(
       enrichment.linkedin = candidate(linkedinRank.pick.url, linkedinRank.confidence, 'web_search')
     }
 
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding job title…')
     const titleHits = await webSearch(env, titleQuery(name, company, knownTitle), 5)
     const titleEvidence = titleHits
       .slice(0, 5)
@@ -493,6 +516,7 @@ export async function runContactEnrichment(
       enrichment.title = candidate(titleExtract.value, titleExtract.confidence, 'web_search')
     }
 
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding about…')
     const aboutHits = await webSearch(env, aboutPersonQuery(name, company), 5)
     const aboutEvidence = [
       ...aboutHits.slice(0, 4).map((h) => `${h.title}\n${h.description}`),
@@ -513,6 +537,7 @@ export async function runContactEnrichment(
       }
     }
 
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding location…')
     if (!enrichment.location?.value) {
       const loc = await extractWithAi(
         env,
@@ -522,9 +547,8 @@ export async function runContactEnrichment(
       if (loc.value) enrichment.location = candidate(loc.value, loc.confidence, 'web_search')
     }
 
-    await patchContact(sb, env, contactId, profileId, { enrichment })
-
     if (!enrichment.logo) {
+      await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
       let logoUrl = brands.find((b) => b.domain === domain)?.logoUrl || brands[0]?.logoUrl || ''
       if (!logoUrl && domain) {
         const pub = String(env.LOGO_DEV_PUBLISHABLE_KEY || '').trim()
@@ -537,11 +561,12 @@ export async function runContactEnrichment(
       }
       if (logoUrl) {
         const stored = await downloadToMedia(env, profileId, contactId, 'logo', logoUrl)
-        enrichment.logo = candidate(stored || logoUrl, 0.7, 'logo.dev')
+        if (stored) enrichment.logo = candidate(stored, 0.7, 'logo.dev')
       }
     }
 
     if (!enrichment.banner) {
+      await patchStage(sb, env, contactId, profileId, enrichment, 'Finding banner…')
       let bannerUrl = ''
       if (enrichment.website?.value) bannerUrl = await extractOgImage(enrichment.website.value)
       if (!bannerUrl) {
@@ -555,21 +580,27 @@ export async function runContactEnrichment(
       }
       if (bannerUrl) {
         const stored = await downloadToMedia(env, profileId, contactId, 'banner', bannerUrl)
-        enrichment.banner = candidate(stored || bannerUrl, 0.65, 'web_search')
+        if (stored) enrichment.banner = candidate(stored, 0.65, 'web_search')
       }
     }
 
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
     const staff = await findStaffPhoto(env, domain, name, company)
     if (staff?.value) {
       const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
-      enrichment.photo = candidate(stored || staff.value, staff.confidence, staff.source, {
-        pageUrl: staff.pageUrl
-      })
+      if (stored) {
+        enrichment.photo = candidate(stored, staff.confidence, staff.source, {
+          pageUrl: staff.pageUrl
+        })
+      }
     }
 
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finishing…')
+    enrichment.stage = ''
     await patchContact(sb, env, contactId, profileId, {
       status: 'ready',
       enrichment,
+      enrichment_stage: '',
       website: enrichment.website?.value || '',
       linkedin_url: enrichment.linkedin?.value || '',
       logo_url: enrichment.logo?.value || '',
@@ -580,15 +611,18 @@ export async function runContactEnrichment(
       error: ''
     })
   } catch (err) {
+    enrichment.stage = ''
     await patchContact(sb, env, contactId, profileId, {
       status: 'failed',
       enrichment,
+      enrichment_stage: '',
       error: err?.message || 'Enrichment failed'
     })
   }
 }
 
 export function serializeContactRow(row) {
+  const enrichment = row.enrichment || {}
   return {
     id: row.id,
     profileId: row.profile_id,
@@ -606,7 +640,8 @@ export function serializeContactRow(row) {
     logoUrl: row.logo_url || '',
     bannerUrl: row.banner_url || '',
     status: row.status || 'enriching',
-    enrichment: row.enrichment || {},
+    enrichmentStage: row.enrichment_stage || enrichment.stage || '',
+    enrichment,
     error: row.error || '',
     updatedAt: row.updated_at || ''
   }

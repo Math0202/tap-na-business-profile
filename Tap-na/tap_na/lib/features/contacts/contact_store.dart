@@ -102,6 +102,7 @@ class ContactStore extends ChangeNotifier {
     String location = '',
     String country = 'NA',
     String enrichmentStatus = 'idle',
+    String enrichmentStage = '',
     String? photoPath,
     String? audioPath,
   }) async {
@@ -121,6 +122,7 @@ class ContactStore extends ChangeNotifier {
       createdAt: DateTime.now(),
       country: country.trim().isEmpty ? 'NA' : country.trim(),
       enrichmentStatus: enrichmentStatus,
+      enrichmentStage: enrichmentStage,
       photoPath: await _copyMedia(photoPath, 'photo_$id'),
       audioPath: await _copyMedia(audioPath, 'audio_$id'),
     );

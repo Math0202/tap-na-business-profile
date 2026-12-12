@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
@@ -7,6 +7,7 @@ import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import 'add_contact_page.dart';
 import 'contact_detail_page.dart';
+import 'contact_media.dart';
 import 'contact_store.dart';
 import 'contacts_api.dart';
 import 'enrichment_review_page.dart';
@@ -20,12 +21,64 @@ class ContactsPage extends StatefulWidget {
 }
 
 class _ContactsPageState extends State<ContactsPage> {
+  Timer? _enrichPoll;
+  final _api = ContactsApi();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAndSync();
+      _startEnrichmentPolling();
     });
+  }
+
+  @override
+  void dispose() {
+    _enrichPoll?.cancel();
+    super.dispose();
+  }
+
+  void _startEnrichmentPolling() {
+    _enrichPoll?.cancel();
+    _enrichPoll = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_pollEnriching());
+    });
+  }
+
+  Future<void> _pollEnriching() async {
+    final enriching = ContactStore.instance.contacts
+        .where((c) => c.enrichmentStatus == 'enriching')
+        .toList();
+    if (enriching.isEmpty) return;
+    for (final contact in enriching) {
+      try {
+        final snap = await _api.fetchEnrichment(contact.id);
+        await ContactStore.instance.update(
+          contact.copyWith(
+            enrichmentStatus: snap.status,
+            enrichmentStage: snap.enrichmentStage,
+            enrichment: snap.enrichment,
+            website: snap.website.isNotEmpty ? snap.website : contact.website,
+            linkedinUrl: snap.linkedinUrl.isNotEmpty
+                ? snap.linkedinUrl
+                : contact.linkedinUrl,
+            logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
+            bannerUrl:
+                snap.bannerUrl.isNotEmpty ? snap.bannerUrl : contact.bannerUrl,
+            photoUrl:
+                snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
+            title: snap.title.isNotEmpty ? snap.title : contact.title,
+            about: snap.about.isNotEmpty ? snap.about : contact.about,
+            location:
+                snap.location.isNotEmpty ? snap.location : contact.location,
+            company: snap.company.isNotEmpty ? snap.company : contact.company,
+          ),
+        );
+      } catch (_) {
+        /* keep polling */
+      }
+    }
   }
 
   Future<void> _loadAndSync() async {
@@ -59,6 +112,7 @@ class _ContactsPageState extends State<ContactsPage> {
             logoPath: existing?.logoPath,
             bannerPath: existing?.bannerPath,
             enrichmentStatus: snap.status,
+            enrichmentStage: snap.enrichmentStage,
             enrichment: snap.enrichment,
           ),
         );
@@ -69,17 +123,11 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   Future<void> _addContact() async {
-    final result = await Navigator.of(context).push<Object?>(
+    await Navigator.of(context).push<Object?>(
       MaterialPageRoute<Object?>(builder: (_) => const AddContactPage()),
     );
     if (!mounted) return;
-    if (result is SavedContact) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ContactDetailPage(contactId: result.id),
-        ),
-      );
-    }
+    unawaited(_pollEnriching());
   }
 
   @override
@@ -151,6 +199,20 @@ class _ContactTile extends StatelessWidget {
 
   final SavedContact contact;
 
+  String? get _statusLine {
+    switch (contact.enrichmentStatus) {
+      case 'enriching':
+        final stage = contact.enrichmentStage.trim();
+        return stage.isNotEmpty ? stage : 'Enriching…';
+      case 'ready':
+        return 'Review suggestions';
+      case 'failed':
+        return 'Enrichment failed';
+      default:
+        return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final detail = [
@@ -158,9 +220,9 @@ class _ContactTile extends StatelessWidget {
       contact.phone.trim(),
       contact.sourceLabel,
     ].where((part) => part.isNotEmpty).take(2).join(' · ');
-    final photo = contact.photoPath;
     final textColor = AppConstants.textColor(context);
-    final hasNetworkPhoto = contact.photoUrl.isNotEmpty;
+    final avatar = contactAvatarProvider(contact);
+    final statusLine = _statusLine;
 
     return Material(
       color: AppConstants.cardColor(context),
@@ -181,22 +243,16 @@ class _ContactTile extends StatelessWidget {
               CircleAvatar(
                 radius: 24,
                 backgroundColor: AppConstants.btnSecondaryColor(context),
-                backgroundImage: photo != null && File(photo).existsSync()
-                    ? FileImage(File(photo))
-                    : hasNetworkPhoto
-                    ? NetworkImage(contact.photoUrl)
-                    : null,
-                child:
-                    (photo != null && File(photo).existsSync()) ||
-                        hasNetworkPhoto
-                    ? null
-                    : Text(
+                backgroundImage: avatar,
+                child: avatar == null
+                    ? Text(
                         contact.initials,
                         style: TextStyle(
                           color: textColor,
                           fontWeight: FontWeight.w700,
                         ),
-                      ),
+                      )
+                    : null,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -223,13 +279,11 @@ class _ContactTile extends StatelessWidget {
                           fontSize: 13,
                         ),
                       ),
-                    if (contact.needsEnrichmentReview)
+                    if (statusLine != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          contact.enrichmentStatus == 'enriching'
-                              ? 'Enriching…'
-                              : 'Review suggestions',
+                          statusLine,
                           style: TextStyle(
                             color: AppConstants.textMutedColor(context),
                             fontSize: 12,
@@ -242,15 +296,20 @@ class _ContactTile extends StatelessWidget {
               ),
               if (contact.needsEnrichmentReview)
                 IconButton(
-                  tooltip: 'Review',
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            EnrichmentReviewPage(contactId: contact.id),
-                      ),
-                    );
-                  },
+                  tooltip: contact.enrichmentStatus == 'enriching'
+                      ? 'Enriching'
+                      : 'Review',
+                  onPressed: contact.enrichmentStatus == 'enriching'
+                      ? null
+                      : () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => EnrichmentReviewPage(
+                                contactId: contact.id,
+                              ),
+                            ),
+                          );
+                        },
                   icon: contact.enrichmentStatus == 'enriching'
                       ? const SizedBox(
                           width: 18,

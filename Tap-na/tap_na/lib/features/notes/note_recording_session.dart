@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:record/record.dart';
 
 import '../contacts/contact_store.dart';
@@ -28,6 +29,27 @@ class NoteRecordingSession extends ChangeNotifier {
   bool _busy = false;
   String? _error;
   bool _ampBusy = false;
+  bool _notifyScheduled = false;
+
+  void _safeNotify() {
+    if (_notifyScheduled) return;
+    _notifyScheduled = true;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    final defer =
+        phase == SchedulerPhase.transientCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks ||
+        phase == SchedulerPhase.persistentCallbacks;
+    void fire() {
+      _notifyScheduled = false;
+      notifyListeners();
+    }
+
+    if (defer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => fire());
+    } else {
+      scheduleMicrotask(fire);
+    }
+  }
 
   bool get isActive => _note != null;
   SavedNote? get note => _note;
@@ -65,7 +87,7 @@ class NoteRecordingSession extends ChangeNotifier {
     _paused = false;
     _busy = false;
     _error = null;
-    notifyListeners();
+    _safeNotify();
     await ContactStore.instance.ensureLoaded();
     await _beginCapture();
   }
@@ -76,7 +98,7 @@ class NoteRecordingSession extends ChangeNotifier {
     final allowed = await _recorder.hasPermission();
     if (!allowed) {
       _error = 'Microphone permission is needed to record.';
-      notifyListeners();
+      _safeNotify();
       return;
     }
     try {
@@ -92,7 +114,7 @@ class NoteRecordingSession extends ChangeNotifier {
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
         if (_paused || _started == null || _note == null) return;
         _elapsed = DateTime.now().difference(_started!);
-        notifyListeners();
+        _safeNotify();
       });
       _amp = Timer.periodic(const Duration(milliseconds: 100), (_) async {
         if (_paused || _note == null || _ampBusy) return;
@@ -111,10 +133,10 @@ class NoteRecordingSession extends ChangeNotifier {
           _ampBusy = false;
         }
       });
-      notifyListeners();
+      _safeNotify();
     } catch (_) {
       _error = 'Could not start recording.';
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -127,19 +149,19 @@ class NoteRecordingSession extends ChangeNotifier {
     _linked
       ..clear()
       ..addAll(contacts);
-    notifyListeners();
+    _safeNotify();
   }
 
   void removeLinked(SavedContact contact) {
     _linked.remove(contact);
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> togglePause() async {
     if (_note == null || _busy) return;
     final next = !_paused;
     _paused = next;
-    notifyListeners();
+    _safeNotify();
     try {
       if (next) {
         await _recorder.pause();
@@ -149,14 +171,14 @@ class NoteRecordingSession extends ChangeNotifier {
       }
     } catch (_) {
       _paused = !next;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<bool> stop() async {
     if (_note == null || _busy) return false;
     _busy = true;
-    notifyListeners();
+    _safeNotify();
     final note = _note!;
     try {
       final path = await _recorder.stop();
@@ -184,7 +206,7 @@ class NoteRecordingSession extends ChangeNotifier {
     } catch (_) {
       _error = 'Could not save the recording.';
       _busy = false;
-      notifyListeners();
+      _safeNotify();
       return false;
     }
   }
@@ -204,6 +226,6 @@ class NoteRecordingSession extends ChangeNotifier {
     _paused = false;
     _busy = false;
     _error = null;
-    notifyListeners();
+    _safeNotify();
   }
 }

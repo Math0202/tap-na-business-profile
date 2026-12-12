@@ -150,6 +150,7 @@ class ContactEnrichmentSnapshot {
     this.about = '',
     this.location = '',
     this.country = 'NA',
+    this.enrichmentStage = '',
     this.error = '',
   });
 
@@ -168,10 +169,19 @@ class ContactEnrichmentSnapshot {
   final String about;
   final String location;
   final String country;
+  final String enrichmentStage;
   final ContactEnrichment enrichment;
   final String error;
 
   factory ContactEnrichmentSnapshot.fromJson(Map<String, dynamic> json) {
+    final enrichmentMap = json['enrichment'] is Map
+        ? Map<String, dynamic>.from(json['enrichment'] as Map)
+        : <String, dynamic>{};
+    final stageFromRow = (json['enrichmentStage'] as String? ??
+            json['enrichment_stage'] as String? ??
+            '')
+        .trim();
+    final stageFromEnrichment = (enrichmentMap['stage'] as String? ?? '').trim();
     return ContactEnrichmentSnapshot(
       id: (json['id'] as String? ?? '').trim(),
       status: (json['status'] as String? ?? 'enriching').trim(),
@@ -188,11 +198,10 @@ class ContactEnrichmentSnapshot {
       about: (json['about'] as String? ?? '').trim(),
       location: (json['location'] as String? ?? '').trim(),
       country: (json['country'] as String? ?? 'NA').trim(),
-      enrichment: ContactEnrichment.fromJson(
-        json['enrichment'] is Map
-            ? Map<String, dynamic>.from(json['enrichment'] as Map)
-            : null,
-      ),
+      enrichmentStage: stageFromRow.isNotEmpty
+          ? stageFromRow
+          : stageFromEnrichment,
+      enrichment: ContactEnrichment.fromJson(enrichmentMap),
       error: (json['error'] as String? ?? '').trim(),
     );
   }

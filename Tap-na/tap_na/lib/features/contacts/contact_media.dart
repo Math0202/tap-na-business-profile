@@ -1,0 +1,74 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import 'saved_contact.dart';
+
+bool isRasterImageUrl(String? url) {
+  final value = (url ?? '').trim();
+  if (value.isEmpty) return false;
+  final lower = value.toLowerCase();
+  if (lower.startsWith('r2://')) return false;
+  if (lower.contains('.svg') || lower.contains('image/svg')) return false;
+  final uri = Uri.tryParse(value);
+  if (uri == null || !uri.hasScheme) return false;
+  return uri.scheme == 'http' || uri.scheme == 'https';
+}
+
+String? rasterUrl(String? url) {
+  return isRasterImageUrl(url) ? url!.trim() : null;
+}
+
+String? contactAvatarUrl(SavedContact contact) {
+  return rasterUrl(contact.photoUrl) ?? rasterUrl(contact.logoUrl);
+}
+
+ImageProvider? contactAvatarProvider(SavedContact contact) {
+  final path = contact.photoPath;
+  if (path != null && File(path).existsSync()) return FileImage(File(path));
+  final photo = rasterUrl(contact.photoUrl);
+  if (photo != null) return NetworkImage(photo);
+  final logoPath = contact.logoPath;
+  if (logoPath != null && File(logoPath).existsSync()) {
+    return FileImage(File(logoPath));
+  }
+  final logo = rasterUrl(contact.logoUrl);
+  if (logo != null) return NetworkImage(logo);
+  return null;
+}
+
+ImageProvider? contactBannerProvider(SavedContact contact) {
+  final path = contact.bannerPath;
+  if (path != null && File(path).existsSync()) return FileImage(File(path));
+  final banner = rasterUrl(contact.bannerUrl);
+  if (banner != null) return NetworkImage(banner);
+  return null;
+}
+
+ImageProvider? contactLogoProvider(SavedContact contact) {
+  final path = contact.logoPath;
+  if (path != null && File(path).existsSync()) return FileImage(File(path));
+  final logo = rasterUrl(contact.logoUrl);
+  if (logo != null) return NetworkImage(logo);
+  return null;
+}
+
+Widget networkImageSafe({
+  required String? url,
+  required BoxFit fit,
+  double? width,
+  double? height,
+  Widget? fallback,
+}) {
+  final safe = rasterUrl(url);
+  if (safe == null) {
+    return fallback ?? const SizedBox.shrink();
+  }
+  return Image.network(
+    safe,
+    width: width,
+    height: height,
+    fit: fit,
+    errorBuilder: (_, _, _) => fallback ?? const SizedBox.shrink(),
+  );
+}

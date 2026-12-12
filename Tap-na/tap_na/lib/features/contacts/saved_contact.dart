@@ -194,6 +194,7 @@ class SavedContact {
     this.bannerUrl = '',
     this.photoUrl = '',
     this.enrichmentStatus = 'idle',
+    this.enrichmentStage = '',
     this.enrichment = const ContactEnrichment(),
   });
 
@@ -219,6 +220,7 @@ class SavedContact {
   final String bannerUrl;
   final String photoUrl;
   final String enrichmentStatus;
+  final String enrichmentStage;
   final ContactEnrichment enrichment;
 
   String get displayName {
@@ -293,6 +295,7 @@ class SavedContact {
     String? bannerUrl,
     String? photoUrl,
     String? enrichmentStatus,
+    String? enrichmentStage,
     ContactEnrichment? enrichment,
     bool clearPhoto = false,
     bool clearAudio = false,
@@ -322,6 +325,7 @@ class SavedContact {
       bannerUrl: bannerUrl ?? this.bannerUrl,
       photoUrl: photoUrl ?? this.photoUrl,
       enrichmentStatus: enrichmentStatus ?? this.enrichmentStatus,
+      enrichmentStage: enrichmentStage ?? this.enrichmentStage,
       enrichment: enrichment ?? this.enrichment,
     );
   }
@@ -350,6 +354,7 @@ class SavedContact {
       'bannerUrl': bannerUrl,
       'photoUrl': photoUrl,
       'enrichmentStatus': enrichmentStatus,
+      'enrichmentStage': enrichmentStage,
       'enrichment': enrichment.toJson(),
     };
   }
@@ -383,6 +388,7 @@ class SavedContact {
       bannerUrl: (json['bannerUrl'] as String? ?? '').trim(),
       photoUrl: (json['photoUrl'] as String? ?? '').trim(),
       enrichmentStatus: (json['enrichmentStatus'] as String? ?? 'idle').trim(),
+      enrichmentStage: (json['enrichmentStage'] as String? ?? '').trim(),
       enrichment: ContactEnrichment.fromJson(
         json['enrichment'] is Map
             ? Map<String, dynamic>.from(json['enrichment'] as Map)
