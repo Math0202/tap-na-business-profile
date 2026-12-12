@@ -894,3 +894,31 @@ export function apiSendEmail({ from, to, subject, html, text, attachments }) {
     timeoutMs: 60000
   })
 }
+
+export function apiGetBrandKit() {
+  return request('/api/brand-kit', { timeoutMs: 20000 })
+}
+
+export function apiImportBrandKit(domain) {
+  return request('/api/brand-kit/import', {
+    method: 'POST',
+    body: { domain },
+    timeoutMs: 60000
+  })
+}
+
+export function apiApplyBrandKit({ overwriteBio = false } = {}) {
+  return request('/api/brand-kit/apply', {
+    method: 'POST',
+    body: { overwriteBio },
+    timeoutMs: 30000
+  })
+}
+
+export function apiPatchBrandTheme(accent) {
+  return request('/api/brand-kit/theme', {
+    method: 'PATCH',
+    body: { accent },
+    timeoutMs: 20000
+  })
+}

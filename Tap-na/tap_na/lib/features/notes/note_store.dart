@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../contacts/contact_store.dart';
@@ -15,6 +17,27 @@ class NoteStore extends ChangeNotifier {
   final Directory? _directory;
   final List<SavedNote> _notes = [];
   bool _loaded = false;
+  bool _notifyScheduled = false;
+
+  void _safeNotify() {
+    if (_notifyScheduled) return;
+    _notifyScheduled = true;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    final defer =
+        phase == SchedulerPhase.transientCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks ||
+        phase == SchedulerPhase.persistentCallbacks;
+    void fire() {
+      _notifyScheduled = false;
+      notifyListeners();
+    }
+
+    if (defer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => fire());
+    } else {
+      scheduleMicrotask(fire);
+    }
+  }
 
   List<SavedNote> get notes => List.unmodifiable(_notes);
 
@@ -60,7 +83,7 @@ class NoteStore extends ChangeNotifier {
       _loaded = true;
     }
     await _releaseStuckNotes();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> _releaseStuckNotes() async {
@@ -95,7 +118,7 @@ class NoteStore extends ChangeNotifier {
     );
     _notes.insert(0, note);
     await _write();
-    notifyListeners();
+    _safeNotify();
     return note;
   }
 
@@ -108,7 +131,7 @@ class NoteStore extends ChangeNotifier {
       _notes[index] = note;
     }
     await _write();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<SavedNote?> attachAudioAndContacts({
@@ -151,7 +174,7 @@ class NoteStore extends ChangeNotifier {
     final index = _notes.indexWhere((item) => item.id == id);
     if (index < 0) return null;
     final note = _notes.removeAt(index);
-    notifyListeners();
+    _safeNotify();
     _write();
     return note;
   }
@@ -160,7 +183,7 @@ class NoteStore extends ChangeNotifier {
     _notes.removeWhere((item) => item.id == note.id);
     _notes.add(note);
     _notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    notifyListeners();
+    _safeNotify();
     _write();
   }
 

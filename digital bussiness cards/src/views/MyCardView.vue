@@ -232,6 +232,14 @@ function refresh() {
   document.title = deleted.value
     ? 'Digital Business Card'
     : (profile.value.name + ' - Digital Business Card')
+  const brand = profile.value.brandTheme
+  if (brand?.accent) {
+    document.documentElement.style.setProperty('--brand-accent', brand.accent)
+    document.documentElement.style.setProperty(
+      '--brand-on-accent',
+      brand.onAccent || '#111111'
+    )
+  }
   loadSharedCatalogPreview()
   syncVisitorAppInstall()
 }
@@ -806,8 +814,12 @@ watch(() => route.path, () => {
           <button
             v-if="showBooking"
             type="button"
-            class="w-full py-4 rounded-full bg-zinc-800 text-white font-bold text-lg hover:bg-zinc-700 transition-all flex items-center justify-center gap-2 border border-zinc-700"
+            class="w-full py-4 rounded-full font-bold text-lg transition-all flex items-center justify-center gap-2 border border-zinc-700"
             :class="{ 'opacity-40 pointer-events-none': actionsBlocked }"
+            :style="{
+              backgroundColor: 'var(--brand-accent, #27272a)',
+              color: 'var(--brand-on-accent, #fff)'
+            }"
             :disabled="actionsBlocked"
             @click="openBooking"
           >

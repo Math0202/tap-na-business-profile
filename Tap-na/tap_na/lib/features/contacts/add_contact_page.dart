@@ -14,9 +14,13 @@ class AddContactPage extends StatefulWidget {
 
 class _AddContactPageState extends State<AddContactPage> {
   final _name = TextEditingController();
+  final _title = TextEditingController();
   final _company = TextEditingController();
   final _phoneLocal = TextEditingController();
   final _email = TextEditingController();
+  final _about = TextEditingController();
+  final _location = TextEditingController();
+  final _note = TextEditingController();
   String _dialCode = '+264';
   bool _busy = false;
   String? _error;
@@ -26,9 +30,13 @@ class _AddContactPageState extends State<AddContactPage> {
   @override
   void dispose() {
     _name.dispose();
+    _title.dispose();
     _company.dispose();
     _phoneLocal.dispose();
     _email.dispose();
+    _about.dispose();
+    _location.dispose();
+    _note.dispose();
     super.dispose();
   }
 
@@ -42,6 +50,10 @@ class _AddContactPageState extends State<AddContactPage> {
     final company = _company.text.trim();
     final phone = _fullPhone;
     final email = _email.text.trim();
+    final title = _title.text.trim();
+    final about = _about.text.trim();
+    final location = _location.text.trim();
+    final note = _note.text.trim();
     if (name.isEmpty || company.isEmpty || _phoneLocal.text.trim().isEmpty) {
       setState(() => _error = 'Full name, company, and phone are required.');
       return;
@@ -96,6 +108,10 @@ class _AddContactPageState extends State<AddContactPage> {
         company: company,
         phone: phone,
         email: email,
+        title: title,
+        about: about.length > 160 ? '${about.substring(0, 157)}…' : about,
+        location: location,
+        note: note,
         country: _dialCode == '+264' ? 'NA' : 'XX',
         enrichmentStatus: 'enriching',
       );
@@ -139,6 +155,15 @@ class _AddContactPageState extends State<AddContactPage> {
               textCapitalization: TextCapitalization.words,
               style: TextStyle(color: text),
               decoration: _decoration(context, 'Jane Doe'),
+            ),
+          ),
+          _labeled(
+            'Position',
+            TextField(
+              controller: _title,
+              textCapitalization: TextCapitalization.words,
+              style: TextStyle(color: text),
+              decoration: _decoration(context, 'Audit Partner'),
             ),
           ),
           _labeled(
@@ -191,6 +216,35 @@ class _AddContactPageState extends State<AddContactPage> {
               keyboardType: TextInputType.emailAddress,
               style: TextStyle(color: text),
               decoration: _decoration(context, 'name@company.com'),
+            ),
+          ),
+          _labeled(
+            'About (optional, max 160)',
+            TextField(
+              controller: _about,
+              maxLength: 160,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              style: TextStyle(color: text),
+              decoration: _decoration(context, 'Short bio'),
+            ),
+          ),
+          _labeled(
+            'Location (optional)',
+            TextField(
+              controller: _location,
+              textCapitalization: TextCapitalization.words,
+              style: TextStyle(color: text),
+              decoration: _decoration(context, 'Windhoek, Namibia'),
+            ),
+          ),
+          _labeled(
+            'Private note (optional)',
+            TextField(
+              controller: _note,
+              maxLines: 3,
+              style: TextStyle(color: text),
+              decoration: _decoration(context, 'Notes only you see'),
             ),
           ),
           if (_error != null) ...[

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'saved_contact.dart';
@@ -14,6 +16,7 @@ class ContactStore extends ChangeNotifier {
   final Directory? _directory;
   final List<SavedContact> _contacts = [];
   bool _loaded = false;
+  bool _notifyScheduled = false;
 
   List<SavedContact> get contacts => List.unmodifiable(_contacts);
 
@@ -22,6 +25,26 @@ class ContactStore extends ChangeNotifier {
       if (contact.id == id) return contact;
     }
     return null;
+  }
+
+  void _safeNotify() {
+    if (_notifyScheduled) return;
+    _notifyScheduled = true;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    final defer =
+        phase == SchedulerPhase.transientCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks ||
+        phase == SchedulerPhase.persistentCallbacks;
+    void fire() {
+      _notifyScheduled = false;
+      notifyListeners();
+    }
+
+    if (defer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => fire());
+    } else {
+      scheduleMicrotask(fire);
+    }
   }
 
   Future<void> ensureLoaded() async {
@@ -44,7 +67,7 @@ class ContactStore extends ChangeNotifier {
     }
     _contacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     _loaded = true;
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<SavedContact> create({
@@ -55,6 +78,8 @@ class ContactStore extends ChangeNotifier {
     String company = '',
     String title = '',
     String note = '',
+    String about = '',
+    String location = '',
     String country = 'NA',
     String enrichmentStatus = 'idle',
     String? photoPath,
@@ -70,6 +95,8 @@ class ContactStore extends ChangeNotifier {
       company: company.trim(),
       title: title.trim(),
       note: note.trim(),
+      about: about.trim(),
+      location: location.trim(),
       source: source,
       createdAt: DateTime.now(),
       country: country.trim().isEmpty ? 'NA' : country.trim(),
@@ -79,7 +106,7 @@ class ContactStore extends ChangeNotifier {
     );
     _contacts.insert(0, contact);
     await _write();
-    notifyListeners();
+    _safeNotify();
     return contact;
   }
 
@@ -109,7 +136,7 @@ class ContactStore extends ChangeNotifier {
     if (index < 0) return;
     _contacts[index] = contact;
     await _write();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<SavedContact?> attachAudio(String id, String audioPath) async {
@@ -127,7 +154,7 @@ class ContactStore extends ChangeNotifier {
     await ensureLoaded();
     _contacts.removeWhere((item) => item.id == id);
     await _write();
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<Directory> mediaDirectory() async {

@@ -22,7 +22,9 @@ class _ContactsPageState extends State<ContactsPage> {
   @override
   void initState() {
     super.initState();
-    ContactStore.instance.ensureLoaded();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ContactStore.instance.ensureLoaded();
+    });
   }
 
   Future<void> _addContact() async {

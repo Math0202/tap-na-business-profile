@@ -8,6 +8,11 @@ import {
   runContactEnrichment,
   serializeContactRow
 } from './contact_enrichment.js'
+import {
+  importBrandKit,
+  serializeBrandKit,
+  effectiveTheme
+} from './brand_kit.js'
 
 const SLUG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const TABLE_ORIGIN = 'https://tapnam.com'
@@ -2879,6 +2884,10 @@ async function publicProfile(env, row, { includeCards = false } = {}) {
     standinCover,
     bookingProfileId,
     isClaimed: isProfileClaimed(row),
+    brandDomain: row.brand_domain || '',
+    brandTheme: effectiveTheme(row),
+    brandKit: row.brand_kit && typeof row.brand_kit === 'object' ? row.brand_kit : null,
+    brandAccentOverride: row.brand_accent_override || null,
     ...(includeCards ? { cards: mapped } : {})
   }
 }
@@ -9668,6 +9677,98 @@ async function handleApi(request, env, url, ctx) {
     })
   }
 
+  if (pathname === '/api/brand-kit' && method === 'GET') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    return json({ ok: true, ...serializeBrandKit(profile) })
+  }
+
+  if (pathname === '/api/brand-kit/import' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const domain = String(body?.domain || '').trim()
+    const result = await importBrandKit(env, profile, domain)
+    if (result.status === 'pending') {
+      return json({ status: 'pending', retryAfter: result.retryAfter, expiresIn: result.expiresIn, domain: result.domain }, 202)
+    }
+    if (result.status === 'not_found') {
+      return json({ status: 'not_found', domain: result.domain, cdnLogo: result.cdnLogo || '' })
+    }
+    if (result.status !== 'ready') {
+      return json({
+        status: 'error',
+        error: result.error || 'Import failed',
+        domain: result.domain,
+        cdnLogo: result.cdnLogo || ''
+      }, 502)
+    }
+    const patch = {
+      brand_domain: result.domain,
+      brand_kit: result.kit,
+      updated_at: new Date().toISOString()
+    }
+    await sb(env, `profiles?id=eq.${encodeURIComponent(profile.id)}`, {
+      method: 'PATCH',
+      body: patch,
+      prefer: 'return=minimal'
+    })
+    const next = { ...profile, ...patch }
+    return json({ status: 'ready', kit: result.kit, theme: effectiveTheme(next), domain: result.domain })
+  }
+
+  if (pathname === '/api/brand-kit/apply' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const kit = profile.brand_kit && typeof profile.brand_kit === 'object' ? profile.brand_kit : null
+    if (!kit) return bad('No brand kit to apply')
+    const body = await readJson(request)
+    const overwriteBio = body?.overwriteBio === true
+    const patch = {
+      updated_at: new Date().toISOString()
+    }
+    if (kit.logo?.url) patch.logo = kit.logo.url
+    if (kit.banners?.[0]?.url) patch.banner = kit.banners[0].url
+    if (kit.about && (overwriteBio || !String(profile.bio || '').trim())) {
+      patch.bio = kit.about
+    }
+    if (kit.socials?.linkedin && !String(profile.linkedin || '').trim()) {
+      patch.linkedin = kit.socials.linkedin
+    }
+    if (kit.socials?.instagram && !String(profile.instagram || '').trim()) {
+      patch.instagram = kit.socials.instagram
+    }
+    if (kit.domain && !String(profile.website || '').trim()) {
+      patch.website = `https://${kit.domain}`
+    }
+    await sb(env, `profiles?id=eq.${encodeURIComponent(profile.id)}`, {
+      method: 'PATCH',
+      body: patch,
+      prefer: 'return=minimal'
+    })
+    return json({ ok: true, applied: patch, theme: effectiveTheme({ ...profile, ...patch }) })
+  }
+
+  if (pathname === '/api/brand-kit/theme' && method === 'PATCH') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const accent = body?.accent === null || body?.accent === ''
+      ? null
+      : String(body?.accent || '').trim()
+    if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) return bad('accent must be #RRGGBB')
+    await sb(env, `profiles?id=eq.${encodeURIComponent(profile.id)}`, {
+      method: 'PATCH',
+      body: {
+        brand_accent_override: accent,
+        updated_at: new Date().toISOString()
+      },
+      prefer: 'return=minimal'
+    })
+    const next = { ...profile, brand_accent_override: accent }
+    return json({ ok: true, theme: effectiveTheme(next), accentOverride: accent })
+  }
+
   if (pathname === '/api/app/contacts/enrich' && method === 'POST') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
@@ -9678,6 +9779,9 @@ async function handleApi(request, env, url, ctx) {
     const phone = String(body?.phone || '').trim()
     const email = String(body?.email || '').trim()
     const country = String(body?.country || 'NA').trim() || 'NA'
+    const title = String(body?.title || '').trim()
+    const about = String(body?.about || '').trim()
+    const location = String(body?.location || '').trim()
     if (!contactId) return bad('id is required')
     if (!name) return bad('name is required')
     if (!company) return bad('company is required')
@@ -9692,7 +9796,9 @@ async function handleApi(request, env, url, ctx) {
           phone,
           email,
           company,
-          title: String(body?.title || '').trim(),
+          title,
+          about,
+          location,
           country,
           status: 'enriching',
           enrichment: {},
@@ -9710,7 +9816,10 @@ async function handleApi(request, env, url, ctx) {
       name,
       company,
       email,
-      country
+      country,
+      title,
+      about,
+      location
     })
     if (ctx?.waitUntil) ctx.waitUntil(job)
     else await job
@@ -9767,6 +9876,9 @@ async function handleApi(request, env, url, ctx) {
     applyField('photo', 'photo_url')
     applyField('logo', 'logo_url')
     applyField('banner', 'banner_url')
+    applyField('title', 'title')
+    applyField('about', 'about')
+    applyField('location', 'location')
     const patch = {
       enrichment,
       status: 'confirmed',
@@ -9775,6 +9887,9 @@ async function handleApi(request, env, url, ctx) {
       photo_url: body?.photo?.accepted ? String(body.photo.value || '').trim() : row.photo_url || '',
       logo_url: body?.logo?.accepted ? String(body.logo.value || '').trim() : row.logo_url || '',
       banner_url: body?.banner?.accepted ? String(body.banner.value || '').trim() : row.banner_url || '',
+      title: body?.title?.accepted ? String(body.title.value || '').trim() : row.title || '',
+      about: body?.about?.accepted ? String(body.about.value || '').trim() : row.about || '',
+      location: body?.location?.accepted ? String(body.location.value || '').trim() : row.location || '',
       company: body?.suggestedCompany?.accepted
         ? String(body.suggestedCompany.value || row.company || '').trim()
         : row.company || '',
@@ -12437,7 +12552,7 @@ export default {
           scope: startUrl,
           display: 'standalone',
           background_color: '#121212',
-          theme_color: '#121212',
+          theme_color: effectiveTheme(profile).accent || '#121212',
           icons: [
             { src: iconUrl, sizes: '192x192', type: iconType, purpose: 'any' },
             { src: iconUrl, sizes: '512x512', type: iconType, purpose: 'any' }

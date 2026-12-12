@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
 import BrandMark from '../components/BrandMark.vue'
+import BrandKitPanel from '../components/BrandKitPanel.vue'
 import AvatarCropModal from '../components/AvatarCropModal.vue'
 import BannerCropModal from '../components/BannerCropModal.vue'
 import {
@@ -978,6 +979,25 @@ watch(isDataVideo, (val) => {
   }
 })
 
+function onBrandTheme(next) {
+  const accent = next?.accent || '#ffffff'
+  const onAccent = next?.onAccent || '#111111'
+  document.documentElement.style.setProperty('--brand-accent', accent)
+  document.documentElement.style.setProperty('--brand-on-accent', onAccent)
+}
+
+function onBrandKitApplied(payload) {
+  const applied = payload?.applied || {}
+  if (applied.logo) logoData.value = applied.logo
+  if (applied.banner) bannerData.value = applied.banner
+  if (applied.bio) bio.value = applied.bio
+  if (applied.linkedin) linkedin.value = applied.linkedin
+  if (applied.instagram) instagram.value = applied.instagram
+  if (applied.website) website.value = applied.website
+  if (payload?.theme) onBrandTheme(payload.theme)
+  onSave({ preventDefault() {} })
+}
+
 onMounted(async () => {
   document.title = 'Edit Profile'
   fillForm(loadProfile())
@@ -997,6 +1017,7 @@ onMounted(async () => {
       }
       fillForm(loadProfile())
       cardsTick.value += 1
+      if (p.brandTheme) onBrandTheme(p.brandTheme)
     }
   } catch {
     /* keep local preview */
@@ -1219,6 +1240,7 @@ onMounted(async () => {
           </div>
           <p class="field-hint">Included as the note when people import your digital contact.</p>
         </div>
+        <BrandKitPanel @applied="onBrandKitApplied" @theme="onBrandTheme" />
       </section>
 
       <!-- Business / table card fields -->
@@ -1254,6 +1276,7 @@ onMounted(async () => {
             />
           </div>
         </div>
+        <BrandKitPanel @applied="onBrandKitApplied" @theme="onBrandTheme" />
         <div class="field-group">
           <label class="field-label" for="field-phone">Phone</label>
           <div class="field-shell">

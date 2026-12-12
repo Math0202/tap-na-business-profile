@@ -54,6 +54,8 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
         email: contact.email,
         country: contact.country,
         title: contact.title,
+        about: contact.about,
+        location: contact.location,
       );
       await _applySnapshot(snap);
     } catch (err) {
@@ -85,6 +87,9 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
       photo: _mergeChoice(_draft.photo, snap.enrichment.photo),
       logo: _mergeChoice(_draft.logo, snap.enrichment.logo),
       banner: _mergeChoice(_draft.banner, snap.enrichment.banner),
+      title: _mergeChoice(_draft.title, snap.enrichment.title),
+      about: _mergeChoice(_draft.about, snap.enrichment.about),
+      location: _mergeChoice(_draft.location, snap.enrichment.location),
     );
     await ContactStore.instance.update(
       contact.copyWith(
@@ -99,6 +104,15 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
         bannerUrl: snap.bannerUrl.isNotEmpty
             ? snap.bannerUrl
             : contact.bannerUrl,
+        about: enrichment.about?.value.isNotEmpty == true
+            ? enrichment.about!.value
+            : contact.about,
+        location: enrichment.location?.value.isNotEmpty == true
+            ? enrichment.location!.value
+            : contact.location,
+        title: enrichment.title?.value.isNotEmpty == true
+            ? enrichment.title!.value
+            : contact.title,
       ),
     );
     if (!mounted) return;
@@ -141,6 +155,9 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
         'photo': _draft.photo?.toJson(),
         'logo': _draft.logo?.toJson(),
         'banner': _draft.banner?.toJson(),
+        'title': _draft.title?.toJson(),
+        'about': _draft.about?.toJson(),
+        'location': _draft.location?.toJson(),
         if (_draft.suggestedCompany.isNotEmpty)
           'suggestedCompany': {
             'value': _draft.suggestedCompany,
@@ -170,6 +187,15 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
           photoUrl: acceptedPhoto,
           logoUrl: acceptedLogo,
           bannerUrl: acceptedBanner,
+          title: _draft.title?.accepted == true
+              ? _draft.title!.value
+              : contact.title,
+          about: _draft.about?.accepted == true
+              ? _draft.about!.value
+              : contact.about,
+          location: _draft.location?.accepted == true
+              ? _draft.location!.value
+              : contact.location,
         ),
       );
       if (!mounted) return;
@@ -274,6 +300,39 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
                     onChanged: (next) => _setField(
                       (e) => e.logo,
                       (c) => _draft.copyWith(logo: c),
+                      next,
+                    ),
+                  ),
+                ),
+                _section(
+                  title: 'Position',
+                  child: _linkChoice(
+                    candidate: _draft.title,
+                    onChanged: (next) => _setField(
+                      (e) => e.title,
+                      (c) => _draft.copyWith(title: c),
+                      next,
+                    ),
+                  ),
+                ),
+                _section(
+                  title: 'About',
+                  child: _linkChoice(
+                    candidate: _draft.about,
+                    onChanged: (next) => _setField(
+                      (e) => e.about,
+                      (c) => _draft.copyWith(about: c),
+                      next,
+                    ),
+                  ),
+                ),
+                _section(
+                  title: 'Location',
+                  child: _linkChoice(
+                    candidate: _draft.location,
+                    onChanged: (next) => _setField(
+                      (e) => e.location,
+                      (c) => _draft.copyWith(location: c),
                       next,
                     ),
                   ),

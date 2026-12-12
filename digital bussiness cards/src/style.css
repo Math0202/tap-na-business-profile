@@ -28,6 +28,8 @@
   --amber-border: rgba(245, 158, 11, 0.3);
   --amber-text: #fcd34d;
   --amber-muted: rgba(253, 230, 138, 0.7);
+  --brand-accent: #ffffff;
+  --brand-on-accent: #111111;
 }
 
 @media (prefers-color-scheme: light) {

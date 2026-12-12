@@ -62,6 +62,13 @@ class EnrichmentCandidate {
   }
 }
 
+EnrichmentCandidate? _candidateFrom(dynamic value) {
+  if (value is Map) {
+    return EnrichmentCandidate.fromJson(Map<String, dynamic>.from(value));
+  }
+  return null;
+}
+
 class ContactEnrichment {
   const ContactEnrichment({
     this.linkedin,
@@ -69,6 +76,9 @@ class ContactEnrichment {
     this.photo,
     this.logo,
     this.banner,
+    this.title,
+    this.about,
+    this.location,
     this.suggestedCompany = '',
     this.companyCandidates = const [],
   });
@@ -78,6 +88,9 @@ class ContactEnrichment {
   final EnrichmentCandidate? photo;
   final EnrichmentCandidate? logo;
   final EnrichmentCandidate? banner;
+  final EnrichmentCandidate? title;
+  final EnrichmentCandidate? about;
+  final EnrichmentCandidate? location;
   final String suggestedCompany;
   final List<EnrichmentCandidate> companyCandidates;
 
@@ -86,7 +99,10 @@ class ContactEnrichment {
       (website?.value.isNotEmpty ?? false) ||
       (photo?.value.isNotEmpty ?? false) ||
       (logo?.value.isNotEmpty ?? false) ||
-      (banner?.value.isNotEmpty ?? false);
+      (banner?.value.isNotEmpty ?? false) ||
+      (title?.value.isNotEmpty ?? false) ||
+      (about?.value.isNotEmpty ?? false) ||
+      (location?.value.isNotEmpty ?? false);
 
   ContactEnrichment copyWith({
     EnrichmentCandidate? linkedin,
@@ -94,6 +110,9 @@ class ContactEnrichment {
     EnrichmentCandidate? photo,
     EnrichmentCandidate? logo,
     EnrichmentCandidate? banner,
+    EnrichmentCandidate? title,
+    EnrichmentCandidate? about,
+    EnrichmentCandidate? location,
     String? suggestedCompany,
     List<EnrichmentCandidate>? companyCandidates,
   }) {
@@ -103,6 +122,9 @@ class ContactEnrichment {
       photo: photo ?? this.photo,
       logo: logo ?? this.logo,
       banner: banner ?? this.banner,
+      title: title ?? this.title,
+      about: about ?? this.about,
+      location: location ?? this.location,
       suggestedCompany: suggestedCompany ?? this.suggestedCompany,
       companyCandidates: companyCandidates ?? this.companyCandidates,
     );
@@ -114,6 +136,9 @@ class ContactEnrichment {
     'photo': photo?.toJson(),
     'logo': logo?.toJson(),
     'banner': banner?.toJson(),
+    'title': title?.toJson(),
+    'about': about?.toJson(),
+    'location': location?.toJson(),
     'suggestedCompany': suggestedCompany,
     'companyCandidates': companyCandidates.map((c) => c.toJson()).toList(),
   };
@@ -122,31 +147,14 @@ class ContactEnrichment {
     if (json == null) return const ContactEnrichment();
     final companies = json['companyCandidates'];
     return ContactEnrichment(
-      linkedin: json['linkedin'] is Map
-          ? EnrichmentCandidate.fromJson(
-              Map<String, dynamic>.from(json['linkedin'] as Map),
-            )
-          : null,
-      website: json['website'] is Map
-          ? EnrichmentCandidate.fromJson(
-              Map<String, dynamic>.from(json['website'] as Map),
-            )
-          : null,
-      photo: json['photo'] is Map
-          ? EnrichmentCandidate.fromJson(
-              Map<String, dynamic>.from(json['photo'] as Map),
-            )
-          : null,
-      logo: json['logo'] is Map
-          ? EnrichmentCandidate.fromJson(
-              Map<String, dynamic>.from(json['logo'] as Map),
-            )
-          : null,
-      banner: json['banner'] is Map
-          ? EnrichmentCandidate.fromJson(
-              Map<String, dynamic>.from(json['banner'] as Map),
-            )
-          : null,
+      linkedin: _candidateFrom(json['linkedin']),
+      website: _candidateFrom(json['website']),
+      photo: _candidateFrom(json['photo']),
+      logo: _candidateFrom(json['logo']),
+      banner: _candidateFrom(json['banner']),
+      title: _candidateFrom(json['title']),
+      about: _candidateFrom(json['about']),
+      location: _candidateFrom(json['location']),
       suggestedCompany: (json['suggestedCompany'] as String? ?? '').trim(),
       companyCandidates: companies is List
           ? companies
@@ -173,6 +181,8 @@ class SavedContact {
     required this.note,
     required this.source,
     required this.createdAt,
+    this.about = '',
+    this.location = '',
     this.photoPath,
     this.audioPath,
     this.website = '',
@@ -194,6 +204,8 @@ class SavedContact {
   final String company;
   final String title;
   final String note;
+  final String about;
+  final String location;
   final String source;
   final DateTime createdAt;
   final String? photoPath;
@@ -223,6 +235,17 @@ class SavedContact {
         .toList();
     if (parts.isEmpty) return '?';
     return parts.map((p) => p[0].toUpperCase()).join();
+  }
+
+  String get whatsappNumber {
+    final digits = phone.replaceAll(RegExp(r'[^\d+]'), '');
+    return digits;
+  }
+
+  String get shortAbout {
+    final text = about.trim();
+    if (text.length <= 160) return text;
+    return '${text.substring(0, 157).trimRight()}…';
   }
 
   bool get needsEnrichmentReview =>
@@ -256,6 +279,8 @@ class SavedContact {
     String? company,
     String? title,
     String? note,
+    String? about,
+    String? location,
     String? source,
     String? photoPath,
     String? audioPath,
@@ -282,6 +307,8 @@ class SavedContact {
       company: company ?? this.company,
       title: title ?? this.title,
       note: note ?? this.note,
+      about: about ?? this.about,
+      location: location ?? this.location,
       source: source ?? this.source,
       createdAt: createdAt,
       photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
@@ -308,6 +335,8 @@ class SavedContact {
       'company': company,
       'title': title,
       'note': note,
+      'about': about,
+      'location': location,
       'source': source,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'photoPath': photoPath,
@@ -334,6 +363,9 @@ class SavedContact {
       company: (json['company'] as String? ?? '').trim(),
       title: (json['title'] as String? ?? '').trim(),
       note: (json['note'] as String? ?? '').trim(),
+      about: (json['about'] as String? ?? '').trim(),
+      location: (json['location'] as String? ?? json['address'] as String? ?? '')
+          .trim(),
       source: (json['source'] as String? ?? 'manual').trim(),
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??

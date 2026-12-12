@@ -131,9 +131,11 @@ class _NotesListState extends State<_NotesList> {
   @override
   void initState() {
     super.initState();
-    NoteStore.instance.ensureLoaded();
-    ContactStore.instance.ensureLoaded();
-    NoteSync.instance.watch();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NoteStore.instance.ensureLoaded();
+      ContactStore.instance.ensureLoaded();
+      NoteSync.instance.watch();
+    });
   }
 
   @override
