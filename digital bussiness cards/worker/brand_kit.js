@@ -1,6 +1,7 @@
 /**
  * Logo.dev Brand Kit import for owner profiles.
  * Stores files in Supabase assets bucket (not CDN URLs).
+ * Brand API used only during import; display uses stored assets / CDN.
  */
 
 const DEFAULT_THEME = { accent: '#18181b', onAccent: '#ffffff' }
@@ -163,7 +164,7 @@ export async function importBrandKit(env, profile, domain) {
     importedAt: new Date().toISOString()
   }
 
-  return { status: 'ready', kit, domain: clean }
+  return { status: 'ready', kit, domain: clean, cdnLogo }
 }
 
 export function serializeBrandKit(profile) {

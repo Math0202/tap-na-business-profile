@@ -13,6 +13,7 @@ import {
   serializeBrandKit,
   effectiveTheme
 } from './brand_kit.js'
+import { migrateCompaniesFromContacts, upsertCompany } from './companies.js'
 
 const SLUG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const TABLE_ORIGIN = 'https://tapnam.com'
@@ -9713,6 +9714,16 @@ async function handleApi(request, env, url, ctx) {
       body: patch,
       prefer: 'return=minimal'
     })
+    try {
+      await upsertCompany(sb, env, {
+        name: result.kit?.name || result.domain,
+        domain: result.domain,
+        source: 'logo.dev.brand',
+        cachedUrl: result.kit?.logo?.url || ''
+      })
+    } catch {
+      /* company cache is best-effort */
+    }
     const next = { ...profile, ...patch }
     return json({ status: 'ready', kit: result.kit, theme: effectiveTheme(next), domain: result.domain })
   }
@@ -9774,12 +9785,19 @@ async function handleApi(request, env, url, ctx) {
     if (!profile) return bad('Unauthorized', 401)
     const rows = await sb(
       env,
-      `app_contacts?profile_id=eq.${encodeURIComponent(profile.id)}&select=*&order=updated_at.desc`
+      `app_contacts?profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)&order=updated_at.desc`
     )
     return json({
       ok: true,
       contacts: (rows || []).map((row) => serializeContactRow(row))
     })
+  }
+
+  if (pathname === '/api/app/contacts/migrate-companies' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const migrated = await migrateCompaniesFromContacts(env, sb)
+    return json({ ok: true, migrated })
   }
 
   if (pathname === '/api/app/contacts/enrich' && method === 'POST') {
@@ -9795,10 +9813,10 @@ async function handleApi(request, env, url, ctx) {
     const title = String(body?.title || '').trim()
     const about = String(body?.about || '').trim()
     const location = String(body?.location || '').trim()
+    const website = String(body?.website || '').trim()
     if (!contactId) return bad('id is required')
     if (!name) return bad('name is required')
     if (!company) return bad('company is required')
-    if (!phone) return bad('phone is required')
     try {
       await sb(env, 'app_contacts', {
         method: 'POST',
@@ -9812,6 +9830,7 @@ async function handleApi(request, env, url, ctx) {
           title,
           about,
           location,
+          website,
           country,
           status: 'enriching',
           enrichment_stage: 'Starting…',
@@ -9833,15 +9852,29 @@ async function handleApi(request, env, url, ctx) {
       country,
       title,
       about,
-      location
+      location,
+      website
     })
     if (ctx?.waitUntil) ctx.waitUntil(job)
     else await job
     const rows = await sb(
       env,
-      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)`
     )
     return json({ ok: true, contact: serializeContactRow(rows?.[0] || { id: contactId, profile_id: profile.id, status: 'enriching' }) })
+  }
+
+  const contactDeleteMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)$/)
+  if (contactDeleteMatch && method === 'DELETE') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const contactId = decodeURIComponent(contactDeleteMatch[1])
+    await sb(
+      env,
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}`,
+      { method: 'DELETE', prefer: 'return=minimal' }
+    )
+    return json({ ok: true })
   }
 
   const contactEnrichMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)\/enrichment$/)
@@ -9851,7 +9884,7 @@ async function handleApi(request, env, url, ctx) {
     const contactId = decodeURIComponent(contactEnrichMatch[1])
     const rows = await sb(
       env,
-      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)`
     )
     const row = rows?.[0]
     if (!row) return bad('Contact not found', 404)

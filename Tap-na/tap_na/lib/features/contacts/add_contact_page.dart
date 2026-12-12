@@ -27,6 +27,7 @@ class _AddContactPageState extends State<AddContactPage> {
   final _about = TextEditingController();
   final _location = TextEditingController();
   final _note = TextEditingController();
+  final _website = TextEditingController();
 
   CountryDialCode _country = countryByIso2('NA');
   bool _busy = false;
@@ -35,7 +36,8 @@ class _AddContactPageState extends State<AddContactPage> {
   bool _showEmail = false;
   bool _showTitle = false;
   bool _showAddress = false;
-  bool _showPhone = true;
+  bool _showPhone = false;
+  bool _showWebsite = false;
   bool _showAbout = false;
   bool _showNote = false;
 
@@ -50,6 +52,7 @@ class _AddContactPageState extends State<AddContactPage> {
     _about.dispose();
     _location.dispose();
     _note.dispose();
+    _website.dispose();
     super.dispose();
   }
 
@@ -62,6 +65,7 @@ class _AddContactPageState extends State<AddContactPage> {
 
   String get _fullPhone {
     final local = _phoneLocal.text.trim().replaceAll(RegExp(r'^0+'), '');
+    if (local.isEmpty) return '';
     return '${_country.dialCode}$local';
   }
 
@@ -153,10 +157,9 @@ class _AddContactPageState extends State<AddContactPage> {
     final about = _about.text.trim();
     final location = _location.text.trim();
     final note = _note.text.trim();
-    if (name.isEmpty || company.isEmpty || _phoneLocal.text.trim().isEmpty) {
-      setState(
-        () => _error = 'First/last name, company, and phone are required.',
-      );
+    final website = _website.text.trim();
+    if (name.isEmpty || company.isEmpty) {
+      setState(() => _error = 'First/last name and company are required.');
       return;
     }
 
@@ -212,6 +215,7 @@ class _AddContactPageState extends State<AddContactPage> {
         title: title,
         about: about.length > 160 ? '${about.substring(0, 157)}…' : about,
         location: location,
+        website: website,
         note: note,
         country: _country.iso2,
         enrichmentStatus: 'enriching',
@@ -229,6 +233,7 @@ class _AddContactPageState extends State<AddContactPage> {
             title: contact.title,
             about: contact.about,
             location: contact.location,
+            website: contact.website,
           );
           final latest = ContactStore.instance.find(contact.id) ?? contact;
           await ContactStore.instance.update(
@@ -343,6 +348,11 @@ class _AddContactPageState extends State<AddContactPage> {
                 ),
               if (!_showPhone)
                 _fieldChip('+ Phone', () => setState(() => _showPhone = true)),
+              if (!_showWebsite)
+                _fieldChip(
+                  '+ Website',
+                  () => setState(() => _showWebsite = true),
+                ),
               if (!_showAbout)
                 _fieldChip('+ About', () => setState(() => _showAbout = true)),
               if (!_showNote)
@@ -443,6 +453,20 @@ class _AddContactPageState extends State<AddContactPage> {
                 textCapitalization: TextCapitalization.words,
                 style: TextStyle(color: text),
                 decoration: _decoration(context, 'Windhoek, Namibia'),
+              ),
+            ),
+          if (_showWebsite)
+            _expandableField(
+              label: 'Website',
+              onRemove: () => setState(() {
+                _showWebsite = false;
+                _website.clear();
+              }),
+              child: TextField(
+                controller: _website,
+                keyboardType: TextInputType.url,
+                style: TextStyle(color: text),
+                decoration: _decoration(context, 'company.com'),
               ),
             ),
           if (_showAbout)

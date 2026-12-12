@@ -196,6 +196,7 @@ class SavedContact {
     this.enrichmentStatus = 'idle',
     this.enrichmentStage = '',
     this.enrichment = const ContactEnrichment(),
+    this.tags = const [],
   });
 
   final String id;
@@ -222,6 +223,7 @@ class SavedContact {
   final String enrichmentStatus;
   final String enrichmentStage;
   final ContactEnrichment enrichment;
+  final List<String> tags;
 
   String get displayName {
     final trimmed = name.trim();
@@ -297,10 +299,14 @@ class SavedContact {
     String? enrichmentStatus,
     String? enrichmentStage,
     ContactEnrichment? enrichment,
+    List<String>? tags,
     bool clearPhoto = false,
     bool clearAudio = false,
     bool clearLogo = false,
     bool clearBanner = false,
+    bool clearPhotoUrl = false,
+    bool clearLogoUrl = false,
+    bool clearBannerUrl = false,
   }) {
     return SavedContact(
       id: id,
@@ -320,13 +326,14 @@ class SavedContact {
       linkedinUrl: linkedinUrl ?? this.linkedinUrl,
       country: country ?? this.country,
       logoPath: clearLogo ? null : (logoPath ?? this.logoPath),
-      logoUrl: logoUrl ?? this.logoUrl,
+      logoUrl: clearLogoUrl ? '' : (logoUrl ?? this.logoUrl),
       bannerPath: clearBanner ? null : (bannerPath ?? this.bannerPath),
-      bannerUrl: bannerUrl ?? this.bannerUrl,
-      photoUrl: photoUrl ?? this.photoUrl,
+      bannerUrl: clearBannerUrl ? '' : (bannerUrl ?? this.bannerUrl),
+      photoUrl: clearPhotoUrl ? '' : (photoUrl ?? this.photoUrl),
       enrichmentStatus: enrichmentStatus ?? this.enrichmentStatus,
       enrichmentStage: enrichmentStage ?? this.enrichmentStage,
       enrichment: enrichment ?? this.enrichment,
+      tags: tags ?? this.tags,
     );
   }
 
@@ -356,6 +363,7 @@ class SavedContact {
       'enrichmentStatus': enrichmentStatus,
       'enrichmentStage': enrichmentStage,
       'enrichment': enrichment.toJson(),
+      'tags': tags,
     };
   }
 
@@ -394,6 +402,10 @@ class SavedContact {
             ? Map<String, dynamic>.from(json['enrichment'] as Map)
             : null,
       ),
+      tags: (json['tags'] as List? ?? [])
+          .map((item) => item.toString().trim())
+          .where((item) => item.isNotEmpty)
+          .toList(),
     );
   }
 }

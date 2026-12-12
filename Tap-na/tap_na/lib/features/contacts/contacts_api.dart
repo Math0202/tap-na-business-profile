@@ -45,12 +45,13 @@ class ContactsApi {
     required String id,
     required String name,
     required String company,
-    required String phone,
+    String phone = '',
     String email = '',
     String country = 'NA',
     String title = '',
     String about = '',
     String location = '',
+    String website = '',
   }) async {
     final json = await _post('/api/app/contacts/enrich', {
       'id': id,
@@ -62,10 +63,21 @@ class ContactsApi {
       'title': title,
       'about': about,
       'location': location,
+      'website': website,
     });
     return ContactEnrichmentSnapshot.fromJson(
       Map<String, dynamic>.from(json['contact'] as Map? ?? {}),
     );
+  }
+
+  Future<void> delete(String id) async {
+    final response = await http.delete(
+      Uri.parse(
+        '${AppConstants.baseUrl}/api/app/contacts/${Uri.encodeComponent(id)}',
+      ),
+      headers: await _headers(),
+    );
+    _decode(response);
   }
 
   Future<ContactEnrichmentSnapshot> fetchEnrichment(String id) async {

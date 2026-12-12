@@ -2,14 +2,20 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../home/brand_icons.dart';
+import '../notes/note_detail_page.dart';
+import '../notes/note_store.dart';
+import '../notes/record_note_page.dart';
+import '../notes/saved_note.dart';
 import 'contact_media.dart';
 import 'contact_store.dart';
+import 'country_dial_codes.dart';
 import 'enrichment_review_page.dart';
 import 'saved_contact.dart';
 
@@ -23,8 +29,9 @@ class ContactDetailPage extends StatefulWidget {
 }
 
 class _ContactDetailPageState extends State<ContactDetailPage> {
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
+  final _firstName = TextEditingController();
+  final _lastName = TextEditingController();
+  final _phoneLocal = TextEditingController();
   final _email = TextEditingController();
   final _company = TextEditingController();
   final _title = TextEditingController();
@@ -39,6 +46,16 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   bool _playing = false;
   bool _editing = false;
 
+  CountryDialCode _country = countryByIso2('NA');
+  bool _showEmail = false;
+  bool _showTitle = false;
+  bool _showAddress = false;
+  bool _showPhone = false;
+  bool _showWebsite = false;
+  bool _showAbout = false;
+  bool _showNote = false;
+  bool _showLinkedIn = false;
+
   @override
   void initState() {
     super.initState();
@@ -46,7 +63,12 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
       if (mounted) setState(() => _playing = false);
     });
     ContactStore.instance.addListener(_syncFromStore);
+    NoteStore.instance.addListener(_onNotesChanged);
     _load();
+  }
+
+  void _onNotesChanged() {
+    if (mounted) setState(() {});
   }
 
   void _syncFromStore() {
@@ -59,9 +81,49 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     });
   }
 
+  void _splitName(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty) {
+      _firstName.clear();
+      _lastName.clear();
+      return;
+    }
+    _firstName.text = parts.first;
+    _lastName.text = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+  }
+
+  void _applyPhone(String phone) {
+    final digits = phone.replaceAll(RegExp(r'[^\d+]'), '');
+    if (digits.isEmpty) {
+      _phoneLocal.clear();
+      return;
+    }
+    CountryDialCode? matched;
+    for (final c in kCountryDialCodes) {
+      if (digits.startsWith(c.dialCode) ||
+          digits.startsWith(c.dialCode.replaceAll('+', ''))) {
+        if (matched == null || c.dialCode.length > matched.dialCode.length) {
+          matched = c;
+        }
+      }
+    }
+    if (matched != null) {
+      _country = matched;
+      var local = digits;
+      if (local.startsWith(matched.dialCode)) {
+        local = local.substring(matched.dialCode.length);
+      } else if (local.startsWith(matched.dialCode.replaceAll('+', ''))) {
+        local = local.substring(matched.dialCode.length - 1);
+      }
+      _phoneLocal.text = local.replaceAll(RegExp(r'^0+'), '');
+    } else {
+      _phoneLocal.text = digits.replaceAll(RegExp(r'^\+?0*'), '');
+    }
+  }
+
   void _fillControllers(SavedContact contact) {
-    _name.text = contact.name;
-    _phone.text = contact.phone;
+    _splitName(contact.name);
+    _applyPhone(contact.phone);
     _email.text = contact.email;
     _company.text = contact.company;
     _title.text = contact.title;
@@ -70,10 +132,20 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     _note.text = contact.note;
     _website.text = contact.website;
     _linkedin.text = contact.linkedinUrl;
+    _showEmail = contact.email.trim().isNotEmpty;
+    _showTitle = contact.title.trim().isNotEmpty;
+    _showAddress = contact.location.trim().isNotEmpty;
+    _showPhone = contact.phone.trim().isNotEmpty;
+    _showWebsite = contact.website.trim().isNotEmpty;
+    _showAbout = contact.about.trim().isNotEmpty;
+    _showNote = contact.note.trim().isNotEmpty;
+    _showLinkedIn = contact.linkedinUrl.trim().isNotEmpty;
+    _country = countryByIso2(contact.country);
   }
 
   Future<void> _load() async {
     await ContactStore.instance.ensureLoaded();
+    await NoteStore.instance.ensureLoaded();
     final contact = ContactStore.instance.find(widget.contactId);
     if (!mounted) return;
     _contact = contact;
@@ -84,8 +156,10 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   @override
   void dispose() {
     ContactStore.instance.removeListener(_syncFromStore);
-    _name.dispose();
-    _phone.dispose();
+    NoteStore.instance.removeListener(_onNotesChanged);
+    _firstName.dispose();
+    _lastName.dispose();
+    _phoneLocal.dispose();
     _email.dispose();
     _company.dispose();
     _title.dispose();
@@ -98,13 +172,25 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     super.dispose();
   }
 
+  String get _fullName {
+    return [_firstName.text.trim(), _lastName.text.trim()]
+        .where((p) => p.isNotEmpty)
+        .join(' ');
+  }
+
+  String get _fullPhone {
+    final local = _phoneLocal.text.trim().replaceAll(RegExp(r'^0+'), '');
+    if (local.isEmpty) return '';
+    return '${_country.dialCode}$local';
+  }
+
   Future<void> _save() async {
     final contact = _contact;
     if (contact == null) return;
     final about = _about.text.trim();
     final next = contact.copyWith(
-      name: _name.text.trim(),
-      phone: _phone.text.trim(),
+      name: _fullName,
+      phone: _fullPhone,
       email: _email.text.trim(),
       company: _company.text.trim(),
       title: _title.text.trim(),
@@ -113,6 +199,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
       note: _note.text.trim(),
       website: _website.text.trim(),
       linkedinUrl: _linkedin.text.trim(),
+      country: _country.iso2,
     );
     await ContactStore.instance.update(next);
     if (!mounted) return;
@@ -129,28 +216,110 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  Future<void> _meetingInvite(SavedContact contact) async {
-    final email = contact.email.trim();
-    if (email.isEmpty) return;
-    final subject = Uri.encodeComponent('Meeting with ${contact.displayName}');
-    final body = Uri.encodeComponent(
-      'Hi ${contact.displayName},\n\n'
-      'Would you be available for a meeting?\n\n'
-      'Thanks',
-    );
-    await _open(Uri.parse('mailto:$email?subject=$subject&body=$body'));
-  }
-
   String _websiteDetail(String url) {
     return url
         .replaceFirst(RegExp(r'^https?://', caseSensitive: false), '')
         .replaceFirst(RegExp(r'/+$'), '');
   }
 
+  Future<void> _addTag() async {
+    final contact = _contact;
+    if (contact == null) return;
+    final controller = TextEditingController();
+    final tag = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add tag'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(hintText: 'Tag name'),
+          onSubmitted: (value) => Navigator.pop(context, value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (tag == null || tag.isEmpty || !mounted) return;
+    if (contact.tags.map((t) => t.toLowerCase()).contains(tag.toLowerCase())) {
+      return;
+    }
+    final next = contact.copyWith(tags: [...contact.tags, tag]);
+    await ContactStore.instance.update(next);
+    if (!mounted) return;
+    setState(() => _contact = next);
+  }
+
+  Future<void> _removeTag(String tag) async {
+    final contact = _contact;
+    if (contact == null) return;
+    final next = contact.copyWith(
+      tags: contact.tags.where((item) => item != tag).toList(),
+    );
+    await ContactStore.instance.update(next);
+    if (!mounted) return;
+    setState(() => _contact = next);
+  }
+
+  Future<void> _recordNote(SavedContact contact) async {
+    final note = await NoteStore.instance.create(
+      title: 'Note · ${contact.displayName}',
+      contactIds: [contact.id],
+    );
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'record'),
+        builder: (_) => RecordNotePage(note: note),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickCountry() async {
+    final selected = await showModalBottomSheet<CountryDialCode>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppConstants.cardColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => _CountryDialSheet(current: _country),
+    );
+    if (selected == null || !mounted) return;
+    setState(() => _country = selected);
+  }
+
+  Future<void> _clearAsset(String kind) async {
+    final contact = _contact;
+    if (contact == null) return;
+    final SavedContact next = switch (kind) {
+      'photo' => contact.copyWith(clearPhoto: true, clearPhotoUrl: true),
+      'logo' => contact.copyWith(clearLogo: true, clearLogoUrl: true),
+      'banner' => contact.copyWith(clearBanner: true, clearBannerUrl: true),
+      _ => contact,
+    };
+    if (identical(next, contact)) return;
+    await ContactStore.instance.update(next);
+    if (!mounted) return;
+    setState(() => _contact = next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final contact = _contact;
     final text = AppConstants.textColor(context);
+    final linkedNotes = NoteStore.instance.forContact(widget.contactId);
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       body: !_ready
@@ -175,7 +344,10 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                             if (_editing) {
                               _save();
                             } else {
-                              setState(() => _editing = true);
+                              setState(() {
+                                _editing = true;
+                                _fillControllers(contact);
+                              });
                             }
                           },
                           child: Text(_editing ? 'Save' : 'Edit'),
@@ -183,368 +355,985 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                       ],
                     ),
                   ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Stack(
-                      alignment: Alignment.topLeft,
-                      children: [
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 200,
-                          child: _ContactBanner(contact: contact),
-                        ),
-                        const Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 200,
-                          child: IgnorePointer(child: _ContactBannerFade()),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 128, 24, 0),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              _ContactAvatar(contact: contact),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        contact.displayName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: text,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      if (contact.title.trim().isNotEmpty)
-                                        Text(
-                                          contact.title.trim(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color:
-                                                AppConstants.textSecondaryColor(
-                                                  context,
-                                                ),
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      if (contact.company.trim().isNotEmpty)
-                                        Text(
-                                          contact.company.trim(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: AppConstants
-                                                .textMutedColor(context),
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (contact.needsEnrichmentReview)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => EnrichmentReviewPage(
-                                contactId: contact.id,
-                              ),
-                            ),
-                          );
-                        },
-                        child: Text(
-                          contact.enrichmentStatus == 'enriching'
-                              ? (contact.enrichmentStage.trim().isNotEmpty
-                                    ? contact.enrichmentStage
-                                    : 'Enrichment in progress')
-                              : 'Review suggestions',
-                        ),
-                      ),
-                    ),
-                  if (contact.about.trim().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppConstants.cardColor(context),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: AppConstants.borderColor(context),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                TapIcon(
-                                  lucide.book_text,
-                                  color: AppConstants.isDark(context)
-                                      ? AppConstants.textSecondary
-                                      : AppConstants.textMutedColor(context),
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'ABOUT',
-                                  style: TextStyle(
-                                    color: AppConstants.isDark(context)
-                                        ? AppConstants.textSecondary
-                                        : AppConstants.textMutedColor(context),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.8,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              contact.about.trim(),
-                              style: TextStyle(
-                                color: AppConstants.isDark(context)
-                                    ? const Color(0xFFE4E4E7)
-                                    : AppConstants.textColor(context),
-                                fontSize: 14,
-                                height: 1.45,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (contact.whatsappNumber.isNotEmpty ||
-                      contact.linkedinUrl.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: _ContactSocialIcons(
-                        whatsapp: contact.whatsappNumber.isNotEmpty
-                            ? contact.whatsappNumber
-                            : null,
-                        linkedin: contact.linkedinUrl.trim().isNotEmpty
-                            ? contact.linkedinUrl.trim()
-                            : null,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Row(
-                      children: [
-                        _ContactActionButton(
-                          iconKey: 'phone',
-                          label: 'Call',
-                          enabled: contact.phone.trim().isNotEmpty,
-                          onTap: () => _open(
-                            Uri.parse(
-                              'tel:${contact.phone.replaceAll(' ', '')}',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _ContactActionButton(
-                          iconKey: 'email',
-                          label: 'Email',
-                          enabled: contact.email.trim().isNotEmpty,
-                          onTap: () =>
-                              _open(Uri.parse('mailto:${contact.email}')),
-                        ),
-                        const SizedBox(width: 8),
-                        _ContactActionButton(
-                          icon: lucide.calendar_days,
-                          label: 'Meeting',
-                          enabled: contact.email.trim().isNotEmpty,
-                          onTap: () => _meetingInvite(contact),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (contact.website.trim().isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: _ContactLinkRow(
-                        iconKey: 'website',
-                        label: 'Website',
-                        detail: _websiteDetail(contact.website),
-                        onTap: () {
-                          final raw = contact.website.trim();
-                          final href = raw.startsWith('http')
-                              ? raw
-                              : 'https://$raw';
-                          _open(Uri.parse(href));
-                        },
-                      ),
-                    ),
-                  ],
-                  if (contact.location.trim().isNotEmpty) ...[
-                    SizedBox(
-                      height: contact.website.trim().isEmpty ? 16 : 12,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: _ContactLinkRow(
-                        iconKey: 'location',
-                        label: 'Location',
-                        detail: contact.location.trim(),
-                        onTap: () => _open(
-                          Uri.parse(
-                            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(contact.location.trim())}',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (contact.note.trim().isNotEmpty && !_editing)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppConstants.cardColor(context),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: AppConstants.borderColor(context),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'PRIVATE NOTE',
-                              style: TextStyle(
-                                color: AppConstants.textMutedColor(context),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              contact.note.trim(),
-                              style: TextStyle(color: text, height: 1.45),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (contact.audioPath != null &&
-                      File(contact.audioPath!).existsSync())
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppConstants.btnSecondaryColor(
-                            context,
-                          ),
-                          foregroundColor: text,
-                          minimumSize: const Size.fromHeight(48),
-                          shape: const StadiumBorder(),
-                        ),
-                        onPressed: () async {
-                          if (_playing) {
-                            await _player.pause();
-                            setState(() => _playing = false);
-                            return;
-                          }
-                          await _player.play(
-                            DeviceFileSource(contact.audioPath!),
-                          );
-                          setState(() => _playing = true);
-                        },
-                        icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-                        label: Text(
-                          _playing ? 'Pause note' : 'Play voice note',
-                        ),
-                      ),
-                    ),
-                  if (_editing) ...[
-                    const SizedBox(height: 20),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Edit fields',
-                            style: TextStyle(
-                              color: text,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          _field('Name', _name, text),
-                          _field('Position', _title, text),
-                          _field('Company', _company, text),
-                          _field('Phone', _phone, text),
-                          _field('Email', _email, text),
-                          _field('About', _about, text, lines: 3),
-                          _field('Location', _location, text),
-                          _field('Website', _website, text),
-                          _field('LinkedIn', _linkedin, text),
-                          _field('Private note', _note, text, lines: 3),
-                        ],
-                      ),
-                    ),
-                  ],
+                  if (_editing)
+                    _buildEditForm(context, contact, text)
+                  else
+                    _buildView(context, contact, text, linkedNotes),
                 ],
               ),
             ),
     );
   }
 
-  Widget _field(
-    String label,
-    TextEditingController controller,
-    Color text, {
-    int lines = 1,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-        controller: controller,
-        maxLines: lines,
-        style: TextStyle(color: text),
-        decoration: InputDecoration(
-          labelText: label,
-          labelStyle: TextStyle(
-            color: AppConstants.textSecondaryColor(context),
-          ),
-          filled: true,
-          fillColor: AppConstants.elevatedColor(context),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
+  Widget _buildView(
+    BuildContext context,
+    SavedContact contact,
+    Color text,
+    List<SavedNote> linkedNotes,
+  ) {
+    final linkRows = <Widget>[];
+    void addLink({
+      required String iconKey,
+      required String label,
+      required String detail,
+      required VoidCallback onTap,
+    }) {
+      if (linkRows.isNotEmpty) {
+        linkRows.add(const SizedBox(height: 12));
+      }
+      linkRows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: _ContactLinkRow(
+            iconKey: iconKey,
+            label: label,
+            detail: detail,
+            onTap: onTap,
           ),
         ),
+      );
+    }
+
+    if (contact.phone.trim().isNotEmpty) {
+      addLink(
+        iconKey: 'phone',
+        label: 'Phone',
+        detail: contact.phone.trim(),
+        onTap: () => _open(Uri.parse('tel:${contact.phone.replaceAll(' ', '')}')),
+      );
+    }
+    if (contact.email.trim().isNotEmpty) {
+      addLink(
+        iconKey: 'email',
+        label: 'Email',
+        detail: contact.email.trim(),
+        onTap: () => _open(Uri.parse('mailto:${contact.email}')),
+      );
+    }
+    if (contact.whatsappNumber.isNotEmpty) {
+      addLink(
+        iconKey: 'whatsapp',
+        label: 'WhatsApp',
+        detail: contact.whatsappNumber,
+        onTap: () => _open(
+          Uri.parse(
+            'https://wa.me/${contact.whatsappNumber.replaceAll(RegExp(r'[^\d]'), '')}',
+          ),
+        ),
+      );
+    }
+    if (contact.linkedinUrl.trim().isNotEmpty) {
+      addLink(
+        iconKey: 'linkedin',
+        label: 'LinkedIn',
+        detail: _websiteDetail(contact.linkedinUrl),
+        onTap: () {
+          final raw = contact.linkedinUrl.trim();
+          final href = raw.startsWith('http') ? raw : 'https://$raw';
+          _open(Uri.parse(href));
+        },
+      );
+    }
+    if (contact.website.trim().isNotEmpty) {
+      addLink(
+        iconKey: 'website',
+        label: 'Website',
+        detail: _websiteDetail(contact.website),
+        onTap: () {
+          final raw = contact.website.trim();
+          final href = raw.startsWith('http') ? raw : 'https://$raw';
+          _open(Uri.parse(href));
+        },
+      );
+    }
+    if (contact.location.trim().isNotEmpty) {
+      addLink(
+        iconKey: 'location',
+        label: 'Location',
+        detail: contact.location.trim(),
+        onTap: () => _open(
+          Uri.parse(
+            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(contact.location.trim())}',
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: Stack(
+            alignment: Alignment.topLeft,
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 200,
+                child: _ContactBanner(contact: contact),
+              ),
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 200,
+                child: IgnorePointer(child: _ContactBannerFade()),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 128, 24, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _ContactAvatar(contact: contact),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              contact.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: text,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (contact.title.trim().isNotEmpty)
+                              Text(
+                                contact.title.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppConstants.textSecondaryColor(
+                                    context,
+                                  ),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            if (contact.company.trim().isNotEmpty)
+                              Text(
+                                contact.company.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppConstants.textMutedColor(context),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            if (contact.whatsappNumber.isNotEmpty ||
+                                contact.linkedinUrl.trim().isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              _ContactSocialIcons(
+                                whatsapp: contact.whatsappNumber.isNotEmpty
+                                    ? contact.whatsappNumber
+                                    : null,
+                                linkedin: contact.linkedinUrl.trim().isNotEmpty
+                                    ? contact.linkedinUrl.trim()
+                                    : null,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final tag in contact.tags)
+                InputChip(
+                  label: Text(tag),
+                  onDeleted: () => _removeTag(tag),
+                  deleteIconColor: AppConstants.textMutedColor(context),
+                  backgroundColor: AppConstants.elevatedColor(context),
+                  side: BorderSide(color: AppConstants.borderColor(context)),
+                  labelStyle: TextStyle(
+                    color: text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ActionChip(
+                onPressed: _addTag,
+                avatar: const Icon(Icons.add, size: 16),
+                label: const Text('Add tag'),
+                backgroundColor: AppConstants.elevatedColor(context),
+                side: BorderSide(color: AppConstants.borderColor(context)),
+                labelStyle: TextStyle(
+                  color: text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (contact.needsEnrichmentReview)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+            child: OutlinedButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        EnrichmentReviewPage(contactId: contact.id),
+                  ),
+                );
+              },
+              child: Text(
+                contact.enrichmentStatus == 'enriching'
+                    ? (contact.enrichmentStage.trim().isNotEmpty
+                          ? contact.enrichmentStage
+                          : 'Enrichment in progress')
+                    : 'Review suggestions',
+              ),
+            ),
+          ),
+        if (contact.about.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppConstants.cardColor(context),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppConstants.borderColor(context)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      TapIcon(
+                        lucide.book_text,
+                        color: AppConstants.isDark(context)
+                            ? AppConstants.textSecondary
+                            : AppConstants.textMutedColor(context),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'ABOUT',
+                        style: TextStyle(
+                          color: AppConstants.isDark(context)
+                              ? AppConstants.textSecondary
+                              : AppConstants.textMutedColor(context),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    contact.about.trim(),
+                    style: TextStyle(
+                      color: AppConstants.isDark(context)
+                          ? const Color(0xFFE4E4E7)
+                          : AppConstants.textColor(context),
+                      fontSize: 14,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (linkRows.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          ...linkRows,
+        ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'NOTES',
+                style: TextStyle(
+                  color: AppConstants.textMutedColor(context),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (contact.note.trim().isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppConstants.cardColor(context),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: AppConstants.borderColor(context),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Private note',
+                        style: TextStyle(
+                          color: AppConstants.textSecondaryColor(context),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        contact.note.trim(),
+                        style: TextStyle(color: text, height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+              for (final note in linkedNotes)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: AppConstants.cardColor(context),
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => NoteDetailPage(noteId: note.id),
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.auto_awesome,
+                              size: 18,
+                              color: AppConstants.textMutedColor(context),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    note.title.trim().isEmpty
+                                        ? 'AI note'
+                                        : note.title.trim(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: text,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  if (note.summary.trim().isNotEmpty)
+                                    Text(
+                                      note.summary.trim(),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: AppConstants.textSecondaryColor(
+                                          context,
+                                        ),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            TapIcon(
+                              lucide.chevron_right,
+                              color: AppConstants.textMutedColor(context),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (contact.audioPath != null &&
+                  File(contact.audioPath!).existsSync())
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppConstants.btnSecondaryColor(context),
+                      foregroundColor: text,
+                      minimumSize: const Size.fromHeight(48),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () async {
+                      if (_playing) {
+                        await _player.pause();
+                        setState(() => _playing = false);
+                        return;
+                      }
+                      await _player.play(DeviceFileSource(contact.audioPath!));
+                      setState(() => _playing = true);
+                    },
+                    icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
+                    label: Text(_playing ? 'Pause note' : 'Play voice note'),
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: () => _recordNote(contact),
+                icon: const Icon(Icons.mic_none),
+                label: const Text('Record note'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                  foregroundColor: text,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEditForm(BuildContext context, SavedContact contact, Color text) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _assetsRow(contact),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _labeled(
+                  'First name',
+                  TextField(
+                    controller: _firstName,
+                    textCapitalization: TextCapitalization.words,
+                    style: TextStyle(color: text),
+                    decoration: _decoration(context, 'Jane'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _labeled(
+                  'Last name',
+                  TextField(
+                    controller: _lastName,
+                    textCapitalization: TextCapitalization.words,
+                    style: TextStyle(color: text),
+                    decoration: _decoration(context, 'Doe'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          _labeled(
+            'Company',
+            TextField(
+              controller: _company,
+              textCapitalization: TextCapitalization.words,
+              style: TextStyle(color: text),
+              decoration: _decoration(context, 'Company name'),
+            ),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!_showEmail)
+                _fieldChip('+ Email', () => setState(() => _showEmail = true)),
+              if (!_showTitle)
+                _fieldChip(
+                  '+ Job Title',
+                  () => setState(() => _showTitle = true),
+                ),
+              if (!_showAddress)
+                _fieldChip(
+                  '+ Address',
+                  () => setState(() => _showAddress = true),
+                ),
+              if (!_showPhone)
+                _fieldChip('+ Phone', () => setState(() => _showPhone = true)),
+              if (!_showWebsite)
+                _fieldChip(
+                  '+ Website',
+                  () => setState(() => _showWebsite = true),
+                ),
+              if (!_showLinkedIn)
+                _fieldChip(
+                  '+ LinkedIn',
+                  () => setState(() => _showLinkedIn = true),
+                ),
+              if (!_showAbout)
+                _fieldChip('+ About', () => setState(() => _showAbout = true)),
+              if (!_showNote)
+                _fieldChip('+ Note', () => setState(() => _showNote = true)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_showPhone)
+            _expandableField(
+              label: 'Phone',
+              onRemove: () => setState(() {
+                _showPhone = false;
+                _phoneLocal.clear();
+              }),
+              child: Row(
+                children: [
+                  InkWell(
+                    onTap: _pickCountry,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppConstants.elevatedColor(context),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_country.flag, style: const TextStyle(fontSize: 18)),
+                          const SizedBox(width: 6),
+                          Text(
+                            _country.dialCode,
+                            style: TextStyle(
+                              color: text,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Icon(Icons.expand_more, color: text, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _phoneLocal,
+                      keyboardType: TextInputType.phone,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      style: TextStyle(color: text),
+                      decoration: _decoration(context, '81 234 5678'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_showEmail)
+            _expandableField(
+              label: 'Email',
+              onRemove: () => setState(() {
+                _showEmail = false;
+                _email.clear();
+              }),
+              child: TextField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                style: TextStyle(color: text),
+                decoration: _decoration(context, 'name@company.com'),
+              ),
+            ),
+          if (_showTitle)
+            _expandableField(
+              label: 'Job Title',
+              onRemove: () => setState(() {
+                _showTitle = false;
+                _title.clear();
+              }),
+              child: TextField(
+                controller: _title,
+                textCapitalization: TextCapitalization.words,
+                style: TextStyle(color: text),
+                decoration: _decoration(context, 'Audit Partner'),
+              ),
+            ),
+          if (_showAddress)
+            _expandableField(
+              label: 'Address',
+              onRemove: () => setState(() {
+                _showAddress = false;
+                _location.clear();
+              }),
+              child: TextField(
+                controller: _location,
+                textCapitalization: TextCapitalization.words,
+                style: TextStyle(color: text),
+                decoration: _decoration(context, 'Windhoek, Namibia'),
+              ),
+            ),
+          if (_showWebsite)
+            _expandableField(
+              label: 'Website',
+              onRemove: () => setState(() {
+                _showWebsite = false;
+                _website.clear();
+              }),
+              child: TextField(
+                controller: _website,
+                keyboardType: TextInputType.url,
+                style: TextStyle(color: text),
+                decoration: _decoration(context, 'company.com'),
+              ),
+            ),
+          if (_showLinkedIn)
+            _expandableField(
+              label: 'LinkedIn',
+              onRemove: () => setState(() {
+                _showLinkedIn = false;
+                _linkedin.clear();
+              }),
+              child: TextField(
+                controller: _linkedin,
+                keyboardType: TextInputType.url,
+                style: TextStyle(color: text),
+                decoration: _decoration(context, 'linkedin.com/in/…'),
+              ),
+            ),
+          if (_showAbout)
+            _expandableField(
+              label: 'About',
+              onRemove: () => setState(() {
+                _showAbout = false;
+                _about.clear();
+              }),
+              child: TextField(
+                controller: _about,
+                maxLength: 160,
+                maxLines: 3,
+                textCapitalization: TextCapitalization.sentences,
+                style: TextStyle(color: text),
+                decoration: _decoration(context, 'Short bio'),
+              ),
+            ),
+          if (_showNote)
+            _expandableField(
+              label: 'Private note',
+              onRemove: () => setState(() {
+                _showNote = false;
+                _note.clear();
+              }),
+              child: TextField(
+                controller: _note,
+                maxLines: 3,
+                style: TextStyle(color: text),
+                decoration: _decoration(context, 'Notes only you see'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _assetsRow(SavedContact contact) {
+    final items = <({String kind, String label, ImageProvider? image})>[
+      (
+        kind: 'photo',
+        label: 'Photo',
+        image: contactAvatarProvider(contact),
+      ),
+      (
+        kind: 'logo',
+        label: 'Logo',
+        image: contactLogoProvider(contact),
+      ),
+      (
+        kind: 'banner',
+        label: 'Banner',
+        image: contactBannerProvider(contact),
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Media',
+          style: TextStyle(
+            color: AppConstants.textSecondaryColor(context),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 88,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final hasAsset =
+                  item.image != null ||
+                  (item.kind == 'photo' &&
+                      (contact.photoUrl.isNotEmpty ||
+                          contact.photoPath != null)) ||
+                  (item.kind == 'logo' &&
+                      (contact.logoUrl.isNotEmpty ||
+                          contact.logoPath != null)) ||
+                  (item.kind == 'banner' &&
+                      (contact.bannerUrl.isNotEmpty ||
+                          contact.bannerPath != null));
+              return Stack(
+                children: [
+                  Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: AppConstants.elevatedColor(context),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppConstants.borderColor(context),
+                      ),
+                      image: item.image == null
+                          ? null
+                          : DecorationImage(
+                              image: item.image!,
+                              fit: BoxFit.cover,
+                            ),
+                    ),
+                    alignment: Alignment.center,
+                    child: item.image == null
+                        ? Text(
+                            item.label,
+                            style: TextStyle(
+                              color: AppConstants.textMutedColor(context),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        : null,
+                  ),
+                  if (hasAsset)
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Material(
+                        color: Colors.black54,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _clearAsset(item.kind),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.close,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _fieldChip(String label, VoidCallback onTap) {
+    return ActionChip(
+      onPressed: onTap,
+      avatar: const Icon(Icons.add, size: 16),
+      label: Text(label.replaceFirst('+ ', '')),
+      side: BorderSide(color: AppConstants.borderColor(context)),
+      backgroundColor: AppConstants.elevatedColor(context),
+      labelStyle: TextStyle(
+        color: AppConstants.textColor(context),
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+
+  Widget _expandableField({
+    required String label,
+    required Widget child,
+    required VoidCallback onRemove,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: AppConstants.textSecondaryColor(context),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove',
+                onPressed: onRemove,
+                icon: Icon(
+                  Icons.close,
+                  size: 18,
+                  color: AppConstants.textMutedColor(context),
+                ),
+              ),
+            ],
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _labeled(String label, Widget child) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: AppConstants.textSecondaryColor(context),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          child,
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _decoration(BuildContext context, String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: AppConstants.textMutedColor(context)),
+      filled: true,
+      fillColor: AppConstants.elevatedColor(context),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+    );
+  }
+}
+
+class _CountryDialSheet extends StatefulWidget {
+  const _CountryDialSheet({required this.current});
+
+  final CountryDialCode current;
+
+  @override
+  State<_CountryDialSheet> createState() => _CountryDialSheetState();
+}
+
+class _CountryDialSheetState extends State<_CountryDialSheet> {
+  final _search = TextEditingController();
+  late List<CountryDialCode> _results;
+
+  @override
+  void initState() {
+    super.initState();
+    _results = kCountryDialCodes;
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppConstants.textColor(context);
+    final height = MediaQuery.sizeOf(context).height * 0.75;
+    return SizedBox(
+      height: height,
+      child: Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppConstants.borderColor(context),
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              controller: _search,
+              autofocus: true,
+              style: TextStyle(color: text),
+              decoration: InputDecoration(
+                hintText: 'Search country or code',
+                hintStyle: TextStyle(
+                  color: AppConstants.textMutedColor(context),
+                ),
+                prefixIcon: Icon(
+                  Icons.search,
+                  color: AppConstants.textMutedColor(context),
+                ),
+                filled: true,
+                fillColor: AppConstants.elevatedColor(context),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              onChanged: (value) {
+                setState(() => _results = searchCountryDialCodes(value));
+              },
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: _results.length,
+              itemBuilder: (context, index) {
+                final country = _results[index];
+                final selected = country.iso2 == widget.current.iso2 &&
+                    country.dialCode == widget.current.dialCode;
+                return ListTile(
+                  leading: Text(country.flag, style: const TextStyle(fontSize: 22)),
+                  title: Text(country.name, style: TextStyle(color: text)),
+                  trailing: Text(
+                    country.dialCode,
+                    style: TextStyle(
+                      color: AppConstants.textSecondaryColor(context),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  selected: selected,
+                  onTap: () => Navigator.pop(context, country),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -658,104 +1447,30 @@ class _ContactSocialIcons extends StatelessWidget {
       if (linkedin != null) (key: 'linkedin', href: linkedin!),
     ];
     if (items.isEmpty) return const SizedBox.shrink();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final diameter = constraints.maxWidth / 5;
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            for (final item in items)
-              Material(
-                color: Colors.white,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => launchUrl(
-                    Uri.parse(item.href),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                  child: SizedBox(
-                    width: diameter,
-                    height: diameter,
-                    child: Center(
-                      child: BrandMark(
-                        iconKey: item.key,
-                        size: diameter * 0.45,
-                      ),
-                    ),
-                  ),
+    return Row(
+      children: [
+        for (final item in items) ...[
+          Material(
+            color: Colors.white,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => launchUrl(
+                Uri.parse(item.href),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: Center(
+                  child: BrandMark(iconKey: item.key, size: 18),
                 ),
               ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _ContactActionButton extends StatelessWidget {
-  const _ContactActionButton({
-    required this.label,
-    required this.enabled,
-    required this.onTap,
-    this.iconKey,
-    this.icon,
-  });
-
-  final String label;
-  final bool enabled;
-  final VoidCallback onTap;
-  final String? iconKey;
-  final lucide.LucideAnimatedIconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = AppConstants.isDark(context);
-    final color = enabled
-        ? (dark ? Colors.white : AppConstants.textColor(context))
-        : (dark
-              ? AppConstants.textMuted
-              : AppConstants.textMutedColor(context));
-    return Expanded(
-      child: Material(
-        color: dark
-            ? AppConstants.card
-            : AppConstants.btnSecondaryColor(context),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: enabled ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null)
-                  TapIcon(icon!, size: 18, color: color)
-                else
-                  BrandMark(
-                    iconKey: iconKey ?? 'phone',
-                    size: 18,
-                    color: color,
-                  ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
-        ),
-      ),
+          const SizedBox(width: 8),
+        ],
+      ],
     );
   }
 }

@@ -107,12 +107,24 @@ class NoteStore extends ChangeNotifier {
     if (changed) await _write();
   }
 
-  Future<SavedNote> create({String title = 'New note'}) async {
+  List<SavedNote> forContact(String contactId) {
+    final id = contactId.trim();
+    if (id.isEmpty) return const [];
+    return _notes.where((note) => note.contactIds.contains(id)).toList();
+  }
+
+  Future<SavedNote> create({
+    String title = 'New note',
+    List<String> contactIds = const [],
+  }) async {
     await ensureLoaded();
     final note = SavedNote(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       title: title,
-      contactIds: const [],
+      contactIds: contactIds
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty)
+          .toList(),
       status: 'recording',
       createdAt: DateTime.now(),
     );

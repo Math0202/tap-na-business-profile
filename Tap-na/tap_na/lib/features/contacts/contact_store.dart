@@ -79,6 +79,7 @@ class ContactStore extends ChangeNotifier {
       final existing = _contacts[index];
       _contacts[index] = contact.copyWith(
         note: contact.note.isNotEmpty ? contact.note : existing.note,
+        tags: contact.tags.isNotEmpty ? contact.tags : existing.tags,
         photoPath: contact.photoPath ?? existing.photoPath,
         audioPath: contact.audioPath ?? existing.audioPath,
         logoPath: contact.logoPath ?? existing.logoPath,
@@ -100,9 +101,11 @@ class ContactStore extends ChangeNotifier {
     String note = '',
     String about = '',
     String location = '',
+    String website = '',
     String country = 'NA',
     String enrichmentStatus = 'idle',
     String enrichmentStage = '',
+    List<String> tags = const [],
     String? photoPath,
     String? audioPath,
   }) async {
@@ -118,11 +121,16 @@ class ContactStore extends ChangeNotifier {
       note: note.trim(),
       about: about.trim(),
       location: location.trim(),
+      website: website.trim(),
       source: source,
       createdAt: DateTime.now(),
       country: country.trim().isEmpty ? 'NA' : country.trim(),
       enrichmentStatus: enrichmentStatus,
       enrichmentStage: enrichmentStage,
+      tags: tags
+          .map((tag) => tag.trim())
+          .where((tag) => tag.isNotEmpty)
+          .toList(),
       photoPath: await _copyMedia(photoPath, 'photo_$id'),
       audioPath: await _copyMedia(audioPath, 'audio_$id'),
     );

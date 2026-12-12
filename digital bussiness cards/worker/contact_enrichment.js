@@ -1,7 +1,16 @@
 /**
- * Contact enrichment: Web Search + Logo.dev Brand + public site fetch.
- * No LinkedIn HTML scraping. Images stored in CONTACT_MEDIA or Supabase contact-media.
+ * Contact enrichment: Web Search + Logo.dev company resolve (Search once) + public site fetch.
+ * Logos: companies table CDN URL (display) / optional Logo API self-host — never scrape img.logo.dev.
+ * No LinkedIn HTML scraping. Person photos/banners stored in contact-media.
  */
+
+import {
+  resolveCompany,
+  displayLogoUrl,
+  normalizeDomain,
+  logoCdnUrl,
+  faviconUrl
+} from './companies.js'
 
 function candidate(value, confidence, source, extra = {}) {
   return {
@@ -198,27 +207,6 @@ async function extractWithAi(env, task, evidence) {
   }
 }
 
-async function logoDevSearch(env, company) {
-  const token = String(env.LOGO_DEV_TOKEN || env.LOGO_DEV_SECRET_KEY || '').trim()
-  if (!token || !company) return []
-  try {
-    const url = `https://api.logo.dev/v2/search?q=${encodeURIComponent(company)}&method=match&limit=5`
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
-    })
-    if (!res.ok) return []
-    const payload = await res.json()
-    const rows = payload?.data || []
-    return rows.map((row) => ({
-      name: String(row.name || ''),
-      domain: String(row.domain || ''),
-      logoUrl: String(row.logo_url || row.logo?.url || '')
-    }))
-  } catch {
-    return []
-  }
-}
-
 async function fetchBrand(env, domain) {
   const token = String(env.LOGO_DEV_TOKEN || env.LOGO_DEV_SECRET_KEY || '').trim()
   if (!token || !domain) return null
@@ -278,10 +266,8 @@ async function downloadToMedia(env, profileId, contactId, kind, sourceUrl) {
   if (isSvgSource(sourceUrl)) return ''
   try {
     const url = new URL(sourceUrl)
-    if (url.hostname.includes('logo.dev') || url.hostname.includes('img.logo.dev')) {
-      if (!url.searchParams.has('format')) url.searchParams.set('format', 'png')
-      if (!url.searchParams.has('size')) url.searchParams.set('size', '512')
-    }
+    // Never scrape Logo.dev CDN for self-host (fair use). Use companies.cacheCompanyLogoFromApi instead.
+    if (url.hostname.includes('img.logo.dev') || url.hostname === 'logo.dev') return ''
     const res = await fetch(url.toString(), {
       headers: { 'User-Agent': 'TapNaContactEnrichment/1.0' },
       redirect: 'follow'
@@ -291,7 +277,6 @@ async function downloadToMedia(env, profileId, contactId, kind, sourceUrl) {
     if (!type.startsWith('image/') || isSvgSource(sourceUrl, type)) return ''
     const bytes = new Uint8Array(await res.arrayBuffer())
     if (bytes.byteLength < 200 || bytes.byteLength > 8 * 1024 * 1024) return ''
-    // Reject SVG payloads that misreport content-type
     const head = String.fromCharCode(...bytes.slice(0, 256)).toLowerCase()
     if (head.includes('<svg') || head.includes('image/svg')) return ''
     const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : 'jpg'
@@ -324,43 +309,87 @@ async function extractOgImage(pageUrl) {
   }
 }
 
+function extractHeadshotNearName(html, name, pageUrl, domain) {
+  const nameParts = String(name || '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((p) => p.length > 2)
+  if (!nameParts.length) return null
+  const lower = html.toLowerCase()
+  if (!nameParts.every((p) => lower.includes(p))) return null
+
+  const imgTagRe = /<img\b[^>]*>/gi
+  let match
+  const images = []
+  while ((match = imgTagRe.exec(html))) {
+    const tag = match[0]
+    const src =
+      tag.match(/\b(?:src|data-src)=["']([^"']+)["']/i)?.[1] ||
+      tag.match(/\bsrcset=["']([^"'\s,]+)/i)?.[1]
+    if (!src || /logo|icon|sprite|svg|favicon/i.test(src)) continue
+    const alt = (tag.match(/\balt=["']([^"']*)["']/i)?.[1] || '').toLowerCase()
+    const nearby = html
+      .slice(Math.max(0, match.index - 400), match.index + tag.length + 400)
+      .toLowerCase()
+    const nameInAlt = nameParts.every((p) => alt.includes(p))
+    const nameNearby = nameParts.every((p) => nearby.includes(p))
+    if (!nameInAlt && !nameNearby) continue
+    try {
+      images.push({
+        url: new URL(src, pageUrl).toString(),
+        score: nameInAlt ? 2 : 1
+      })
+    } catch {
+      /* skip */
+    }
+  }
+  images.sort((a, b) => b.score - a.score)
+  if (images[0]) {
+    return candidate(images[0].url, 0.75, `staff:${domain || 'web'}`, { pageUrl })
+  }
+
+  const og =
+    html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i) ||
+    html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i)
+  if (og?.[1] && !/logo|icon|sprite|svg/i.test(og[1])) {
+    try {
+      return candidate(new URL(og[1], pageUrl).toString(), 0.55, `staff:og:${domain || 'web'}`, {
+        pageUrl
+      })
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
 async function findStaffPhoto(env, domain, name, company) {
   const queries = [
+    domain ? `site:${domain} (team OR people OR staff OR leadership OR "our people")` : '',
     domain ? staffQuery(domain, name) : '',
-    photoQuery(name, company),
-    professionalQuery(name, company)
+    domain ? `site:${domain} "${name}"` : '',
+    photoQuery(name, company)
   ].filter(Boolean)
   let best = null
   for (const query of queries) {
     const hits = await webSearch(env, query, 5)
     const ranked = await rankWithAi(
       env,
-      `Pick the best public staff/team/our-people page for "${name}" at "${company}". Prefer about/team/people pages. Reject linkedin.com.`,
+      `Pick the best official company staff/team/our-people page for "${name}" at "${company}"${
+        domain ? ` on ${domain}` : ''
+      }. Prefer same-domain about/team/people pages. Reject linkedin.com and news aggregators.`,
       hits.filter((h) => !/linkedin\.com/i.test(h.url))
     )
-    if (!ranked.pick || ranked.confidence < 0.45) continue
+    if (!ranked.pick || ranked.confidence < 0.4) continue
     try {
       const res = await fetch(ranked.pick.url, {
         headers: { 'User-Agent': 'TapNaContactEnrichment/1.0' }
       })
       if (!res.ok) continue
       const html = await res.text()
-      const lower = html.toLowerCase()
-      const nameParts = name
-        .toLowerCase()
-        .split(/\s+/)
-        .filter((p) => p.length > 2)
-      if (!nameParts.every((p) => lower.includes(p))) continue
-      const imgMatch = html.match(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi) || []
-      for (const tag of imgMatch.slice(0, 40)) {
-        const src = tag.match(/src=["']([^"']+)["']/i)?.[1]
-        if (!src || /logo|icon|sprite|svg/i.test(src)) continue
-        const abs = new URL(src, ranked.pick.url).toString()
-        const next = candidate(abs, ranked.confidence, `staff:${domain || 'web'}`, {
-          pageUrl: ranked.pick.url
-        })
-        if (!best || next.confidence > best.confidence) best = next
-        break
+      const found = extractHeadshotNearName(html, name, ranked.pick.url, domain)
+      if (found && (!best || found.confidence > best.confidence)) {
+        best = { ...found, confidence: Math.max(found.confidence, ranked.confidence) }
       }
     } catch {
       /* continue */
@@ -407,12 +436,23 @@ async function patchStage(sb, env, contactId, profileId, enrichment, stage) {
 export async function runContactEnrichment(
   env,
   sb,
-  { profileId, contactId, name, company, email, country, title: knownTitle = '', about: knownAbout = '', location: knownLocation = '' }
+  {
+    profileId,
+    contactId,
+    name,
+    company,
+    email,
+    country,
+    title: knownTitle = '',
+    about: knownAbout = '',
+    location: knownLocation = '',
+    website: knownWebsite = ''
+  }
 ) {
   const enrichment = {
     companyCandidates: [],
     linkedin: null,
-    website: null,
+    website: knownWebsite ? candidate(knownWebsite, 1, 'user') : null,
     photo: null,
     logo: null,
     banner: null,
@@ -425,44 +465,69 @@ export async function runContactEnrichment(
 
   const countryLabel = countryLabelOf(country)
   const fromEmail = emailDomain(email)
+  let companyRow = null
 
   try {
     await patchStage(sb, env, contactId, profileId, enrichment, 'Starting…')
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company…')
-    const brands = await logoDevSearch(env, company)
-    enrichment.companyCandidates = brands.slice(0, 3).map((b) =>
-      candidate(b.domain, 0.7, 'logo.dev', { name: b.name, logoUrl: b.logoUrl })
-    )
-
-    const websiteHits = [
-      ...(await webSearch(env, websiteQuery(company, countryLabel), 5)),
-      ...(await webSearch(env, aboutCompanyQuery(company, countryLabel), 3))
-    ]
-    const websiteRank = await rankWithAi(
-      env,
-      `Pick the official company website for "${company}" in ${countryLabel}.`,
-      websiteHits
-    )
-    let domain = fromEmail || websiteRank.domain || brands[0]?.domain || ''
-    if (websiteRank.pick && websiteRank.confidence >= 0.4) {
-      enrichment.website = candidate(websiteRank.pick.url, websiteRank.confidence, 'web_search')
-      domain = domain || domainFromUrl(websiteRank.pick.url)
+    const seededWebsite = knownWebsite || (fromEmail ? `https://${fromEmail}` : '')
+    companyRow = await resolveCompany(env, sb, {
+      name: company,
+      website: seededWebsite,
+      cacheLogo: true
+    })
+    if (companyRow?.domain) {
+      enrichment.companyCandidates = [
+        candidate(companyRow.domain, 0.9, companyRow.source || 'logo.dev', {
+          name: companyRow.name,
+          logoUrl: displayLogoUrl(companyRow)
+        })
+      ]
+      enrichment.suggestedCompany = companyRow.name || company
+      if (!enrichment.website?.value) {
+        enrichment.website = candidate(`https://${companyRow.domain}`, 0.85, 'companies')
+      }
+      await patchContact(sb, env, contactId, profileId, {
+        company_id: companyRow.id,
+        enrichment
+      })
     }
-    if (websiteRank.canonicalCompany) enrichment.suggestedCompany = websiteRank.canonicalCompany
-    if (brands[0]?.name && !enrichment.suggestedCompany) enrichment.suggestedCompany = brands[0].name
 
+    let domain = companyRow?.domain || fromEmail || normalizeDomain(knownWebsite) || ''
+    if (!domain) {
+      const websiteHits = [
+        ...(await webSearch(env, websiteQuery(company, countryLabel), 5)),
+        ...(await webSearch(env, aboutCompanyQuery(company, countryLabel), 3))
+      ]
+      const websiteRank = await rankWithAi(
+        env,
+        `Pick the official company website for "${company}" in ${countryLabel}.`,
+        websiteHits
+      )
+      if (websiteRank.pick && websiteRank.confidence >= 0.4) {
+        enrichment.website = candidate(websiteRank.pick.url, websiteRank.confidence, 'web_search')
+        domain = domain || domainFromUrl(websiteRank.pick.url)
+      }
+      if (websiteRank.canonicalCompany) enrichment.suggestedCompany = websiteRank.canonicalCompany
+      if (domain) {
+        companyRow = await resolveCompany(env, sb, {
+          name: enrichment.suggestedCompany || company,
+          website: `https://${domain}`,
+          cacheLogo: true
+        })
+        if (companyRow?.id) {
+          await patchContact(sb, env, contactId, profileId, { company_id: companyRow.id })
+        }
+      }
+    }
+
+    // Brand API only when we still need about/banner extras — not for logo display.
     const brand = domain ? await fetchBrand(env, domain) : null
     if (brand) {
       if (!enrichment.suggestedCompany && brand.name) enrichment.suggestedCompany = brand.name
       if (!enrichment.about?.value && brand.description) {
         enrichment.about = candidate(clipAbout(brand.description), 0.9, 'logo.dev.brand')
-      }
-      const logoSrc = brand.logo?.url
-      if (logoSrc) {
-        await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
-        const stored = await downloadToMedia(env, profileId, contactId, 'logo', logoSrc)
-        if (stored) enrichment.logo = candidate(stored, 0.9, 'logo.dev.brand')
       }
       const bannerSrc = brand.social_banners?.[0]?.url
       if (bannerSrc) {
@@ -473,6 +538,12 @@ export async function runContactEnrichment(
       if (!enrichment.website?.value && brand.domain) {
         enrichment.website = candidate(`https://${brand.domain}`, 0.75, 'logo.dev.brand')
       }
+    }
+
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
+    const logoDisplay = displayLogoUrl(companyRow) || logoCdnUrl(env, domain)
+    if (logoDisplay) {
+      enrichment.logo = candidate(logoDisplay, 0.95, 'logo.dev.cdn')
     }
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding LinkedIn…')
@@ -549,19 +620,9 @@ export async function runContactEnrichment(
 
     if (!enrichment.logo) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
-      let logoUrl = brands.find((b) => b.domain === domain)?.logoUrl || brands[0]?.logoUrl || ''
-      if (!logoUrl && domain) {
-        const pub = String(env.LOGO_DEV_PUBLISHABLE_KEY || '').trim()
-        if (pub) logoUrl = `https://img.logo.dev/${domain}?token=${encodeURIComponent(pub)}&format=png&size=512`
-      }
-      if (!logoUrl) {
-        const logoHits = await webSearch(env, logoQuery(company, countryLabel), 5)
-        const logoRank = await rankWithAi(env, `Pick a direct company logo image or brand page for "${company}".`, logoHits)
-        if (logoRank.pick) logoUrl = logoRank.pick.url
-      }
-      if (logoUrl) {
-        const stored = await downloadToMedia(env, profileId, contactId, 'logo', logoUrl)
-        if (stored) enrichment.logo = candidate(stored, 0.7, 'logo.dev')
+      const fallbackLogo = displayLogoUrl(companyRow) || logoCdnUrl(env, domain) || faviconUrl(domain)
+      if (fallbackLogo) {
+        enrichment.logo = candidate(fallbackLogo, 0.8, 'logo.dev.cdn')
       }
     }
 
@@ -623,6 +684,8 @@ export async function runContactEnrichment(
 
 export function serializeContactRow(row) {
   const enrichment = row.enrichment || {}
+  const company = row.companies || row.company_row || null
+  const logoFromCompany = displayLogoUrl(company)
   return {
     id: row.id,
     profileId: row.profile_id,
@@ -630,6 +693,7 @@ export function serializeContactRow(row) {
     phone: row.phone || '',
     email: row.email || '',
     company: row.company || '',
+    companyId: row.company_id || company?.id || '',
     title: row.title || '',
     about: row.about || '',
     location: row.location || '',
@@ -637,7 +701,7 @@ export function serializeContactRow(row) {
     website: row.website || '',
     linkedinUrl: row.linkedin_url || '',
     photoUrl: row.photo_url || '',
-    logoUrl: row.logo_url || '',
+    logoUrl: logoFromCompany || row.logo_url || '',
     bannerUrl: row.banner_url || '',
     status: row.status || 'enriching',
     enrichmentStage: row.enrichment_stage || enrichment.stage || '',

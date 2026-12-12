@@ -23,6 +23,8 @@ class ContactsPage extends StatefulWidget {
 class _ContactsPageState extends State<ContactsPage> {
   Timer? _enrichPoll;
   final _api = ContactsApi();
+  final _search = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
@@ -36,6 +38,7 @@ class _ContactsPageState extends State<ContactsPage> {
   @override
   void dispose() {
     _enrichPoll?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -114,6 +117,7 @@ class _ContactsPageState extends State<ContactsPage> {
             enrichmentStatus: snap.status,
             enrichmentStage: snap.enrichmentStage,
             enrichment: snap.enrichment,
+            tags: existing?.tags ?? const [],
           ),
         );
       }
@@ -130,23 +134,79 @@ class _ContactsPageState extends State<ContactsPage> {
     unawaited(_pollEnriching());
   }
 
+  List<SavedContact> _filtered(List<SavedContact> contacts) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return contacts;
+    return contacts.where((contact) {
+      final haystack = [
+        contact.name,
+        contact.company,
+        contact.phone,
+        contact.email,
+        contact.title,
+        ...contact.tags,
+      ].join(' ').toLowerCase();
+      return haystack.contains(q);
+    }).toList();
+  }
+
+  Future<bool> _confirmDelete(SavedContact contact) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this contact?'),
+        content: Text(
+          'Remove ${contact.displayName} from your contacts? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _deleteContact(SavedContact contact) async {
+    await ContactStore.instance.delete(contact.id);
+    try {
+      await ContactsApi().delete(contact.id);
+    } catch (_) {
+      /* local delete still applies */
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final textColor = AppConstants.textColor(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final fabBottom = 72 + bottomInset;
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addContact,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Add contact'),
+      extendBody: true,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: fabBottom),
+        child: FloatingActionButton.extended(
+          onPressed: _addContact,
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          icon: const Icon(Icons.person_add_alt_1),
+          label: const Text('Add contact'),
+        ),
       ),
       body: SafeArea(
+        bottom: false,
         child: ListenableBuilder(
           listenable: ContactStore.instance,
           builder: (context, _) {
-            final contacts = ContactStore.instance.contacts;
+            final contacts = _filtered(ContactStore.instance.contacts);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -161,13 +221,39 @@ class _ContactsPageState extends State<ContactsPage> {
                     ),
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: TextField(
+                    controller: _search,
+                    style: TextStyle(color: textColor),
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      hintText: 'Search contact',
+                      hintStyle: TextStyle(
+                        color: AppConstants.textMutedColor(context),
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search,
+                        color: AppConstants.textMutedColor(context),
+                      ),
+                      filled: true,
+                      fillColor: AppConstants.elevatedColor(context),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
                 Expanded(
                   child: contacts.isEmpty
                       ? Center(
                           child: Padding(
                             padding: const EdgeInsets.all(32),
                             child: Text(
-                              'Add a contact to build a rich profile with photo, banner, and company details.',
+                              _query.trim().isEmpty
+                                  ? 'Add a contact to build a rich profile with photo, banner, and company details.'
+                                  : 'No contacts match your search.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: AppConstants.textSecondaryColor(context),
@@ -176,12 +262,35 @@ class _ContactsPageState extends State<ContactsPage> {
                           ),
                         )
                       : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            8,
+                            20,
+                            120 + fabBottom,
+                          ),
                           itemCount: contacts.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (context, index) {
                             final contact = contacts[index];
-                            return _ContactTile(contact: contact);
+                            return Dismissible(
+                              key: ValueKey('contact-${contact.id}'),
+                              direction: DismissDirection.endToStart,
+                              confirmDismiss: (_) => _confirmDelete(contact),
+                              onDismissed: (_) => _deleteContact(contact),
+                              background: Container(
+                                alignment: Alignment.centerRight,
+                                padding: const EdgeInsets.only(right: 20),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF7F1D1D),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: const Icon(
+                                  Icons.delete_outline,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              child: _ContactTile(contact: contact),
+                            );
                           },
                         ),
                 ),
