@@ -157,7 +157,7 @@ Reply with JSON only: {"index":1-based-or-0,"confidence":0-1,"reason":"...","dom
         {
           role: 'system',
           content:
-            'You rank web search hits for CRM enrichment. Prefer official company sites, staff/our-people pages, and linkedin.com/in profiles. Never invent URLs or facts.'
+            'You rank web search hits for CRM enrichment in Namibia. Strongly prefer .na domains, Namibia-local company pages, and Namibia-based people over international brands with the same name (e.g. prefer ol.na / namassets.com.na over global twins). Prefer official company sites, staff/our-people pages, and linkedin.com/in profiles. Never invent URLs or facts.'
         },
         { role: 'user', content: prompt }
       ],
@@ -430,7 +430,7 @@ async function braveImageSearch(env, query, { count = 12, country = 'ALL' } = {}
   }
 }
 
-function pickBraveStaffImage(images, { name, domain }) {
+function pickBraveStaffImage(images, { name, domain, preferNa = true }) {
   const nameParts = String(name || '')
     .toLowerCase()
     .split(/\s+/)
@@ -448,6 +448,7 @@ function pickBraveStaffImage(images, { name, domain }) {
     else if (row.confidence === 'medium') score += 2
     else score += 1
     if (host && (row.source.includes(host) || hay.includes(host))) score += 5
+    if (preferNa && (/\.na\b/i.test(hay) || /\bnambia\b/i.test(hay))) score += 4
     if (nameParts.length && nameParts.every((p) => hay.includes(p))) score += 4
     else if (nameParts.some((p) => hay.includes(p))) score += 1
     if (row.width >= 120 && row.height >= 120) score += 1
@@ -467,26 +468,34 @@ function pickBraveStaffImage(images, { name, domain }) {
   return best && best.score >= 4 ? best : best && best.score >= 2 ? best : null
 }
 
-async function findStaffPhoto(env, domain, name, company) {
+async function findStaffPhoto(env, domain, name, company, country = 'NA') {
+  const preferNa = !country || country === 'NA'
+  const countryLabel = countryLabelOf(country)
   // Primary: Brave Images with "{domain} {name}" — e.g. "ol.na Theresa Weitz"
   const braveQueries = [
     personPhotoQuery(domain, name),
+    domain && name && preferNa ? `${domain} ${name} Namibia` : '',
     domain && name ? `${domain} ${name} photo` : '',
+    name && company && preferNa ? `${name} ${company} Namibia` : '',
     name && company ? `${name} ${company} photo` : ''
   ].filter(Boolean)
+  const braveCountries = preferNa ? ['NA', 'ALL'] : ['ALL']
   for (const query of braveQueries) {
-    const images = await braveImageSearch(env, query, { count: 15, country: 'ALL' })
-    const pick = pickBraveStaffImage(images, { name, domain })
-    if (pick?.url) {
-      return candidate(pick.url, pick.confidence, 'brave.images', {
-        pageUrl: pick.pageUrl || ''
-      })
+    for (const braveCountry of braveCountries) {
+      const images = await braveImageSearch(env, query, { count: 15, country: braveCountry })
+      const pick = pickBraveStaffImage(images, { name, domain, preferNa })
+      if (pick?.url) {
+        return candidate(pick.url, pick.confidence, 'brave.images', {
+          pageUrl: pick.pageUrl || ''
+        })
+      }
     }
   }
 
   // Fallback: web search → open staff page → extract headshot near name
   const queries = [
     personPhotoQuery(domain, name),
+    preferNa && name && company ? `${quote(name)} ${quote(company)} ${countryLabel}` : '',
     domain ? `site:${domain} ${name}` : '',
     domain ? `site:${domain} (team OR people OR staff OR leadership OR "our people") ${name}` : '',
     photoQuery(name, company)
@@ -496,9 +505,9 @@ async function findStaffPhoto(env, domain, name, company) {
     const hits = await webSearch(env, query, 5)
     const ranked = await rankWithAi(
       env,
-      `Pick the best page that shows a profile/headshot photo of "${name}" at "${company}"${
-        domain ? ` (prefer pages on ${domain})` : ''
-      }. Prefer official staff/team/people/directory pages on the company domain. Reject linkedin.com and news aggregators.`,
+      `Pick the best page that shows a profile/headshot photo of "${name}" at "${company}" in ${countryLabel}${
+        domain ? ` (prefer pages on ${domain} or other .na sites)` : ' (prefer Namibia / .na sites)'
+      }. Prefer official staff/team/people/directory pages. Reject linkedin.com, news aggregators, and international brand pages that are not the local Namibia entity.`,
       hits.filter((h) => !/linkedin\.com/i.test(h.url))
     )
     if (!ranked.pick || ranked.confidence < 0.4) continue
@@ -594,10 +603,12 @@ export async function runContactEnrichment(
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company…')
     const seededWebsite = knownWebsite || (fromEmail ? `https://${fromEmail}` : '')
+    const preferNa = !country || country === 'NA'
     companyRow = await resolveCompany(env, sb, {
       name: company,
       website: seededWebsite,
-      cacheLogo: true
+      cacheLogo: true,
+      preferNa
     })
     if (companyRow?.domain) {
       enrichment.companyCandidates = [
@@ -624,7 +635,7 @@ export async function runContactEnrichment(
       ]
       const websiteRank = await rankWithAi(
         env,
-        `Pick the official company website for "${company}" in ${countryLabel}.`,
+        `Pick the official company website for "${company}" in ${countryLabel}. Prefer .na / Namibia-local sites over international brand domains with the same name.`,
         websiteHits
       )
       if (websiteRank.pick && websiteRank.confidence >= 0.4) {
@@ -636,7 +647,8 @@ export async function runContactEnrichment(
         companyRow = await resolveCompany(env, sb, {
           name: enrichment.suggestedCompany || company,
           website: `https://${domain}`,
-          cacheLogo: true
+          cacheLogo: true,
+          preferNa
         })
         if (companyRow?.id) {
           await patchContact(sb, env, contactId, profileId, { company_id: companyRow.id })
@@ -651,8 +663,9 @@ export async function runContactEnrichment(
       if (!enrichment.about?.value && brand.description) {
         enrichment.about = candidate(clipAbout(brand.description), 0.9, 'logo.dev.brand')
       }
+      // Only use Logo.dev social banners for local .na domains — avoid global brand covers.
       const bannerSrc = brand.social_banners?.[0]?.url
-      if (bannerSrc) {
+      if (bannerSrc && /\.na$/i.test(domain)) {
         await patchStage(sb, env, contactId, profileId, enrichment, 'Finding banner…')
         const stored = await downloadToMedia(env, profileId, contactId, 'banner', bannerSrc)
         if (stored) enrichment.banner = candidate(stored, 0.85, 'logo.dev.brand')
@@ -756,7 +769,9 @@ export async function runContactEnrichment(
         const bannerHits = await webSearch(env, bannerQuery(company, countryLabel), 5)
         const bannerRank = await rankWithAi(
           env,
-          `Pick a wide brand/cover banner image for company "${company}", not a headshot.`,
+          `Pick a wide brand/cover banner image for the Namibia/local company "${company}"${
+            domain ? ` on ${domain}` : ''
+          }, not a headshot and not an international twin brand page.`,
           bannerHits
         )
         if (bannerRank.pick && bannerRank.confidence >= 0.4) bannerUrl = bannerRank.pick.url
@@ -767,8 +782,13 @@ export async function runContactEnrichment(
       }
     }
 
+    // No suitable banner → use company logo as banner fill.
+    if (!enrichment.banner?.value && enrichment.logo?.value) {
+      enrichment.banner = candidate(enrichment.logo.value, 0.55, 'logo.fallback')
+    }
+
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
-    const staff = await findStaffPhoto(env, domain, name, company)
+    const staff = await findStaffPhoto(env, domain, name, company, country)
     if (staff?.value) {
       const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
       if (stored) {

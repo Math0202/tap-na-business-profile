@@ -90,7 +90,8 @@ ImageProvider? contactBannerProvider(SavedContact contact) {
   if (path != null && File(path).existsSync()) return FileImage(File(path));
   final banner = rasterUrl(contact.bannerUrl);
   if (banner != null) return NetworkImage(banner);
-  return null;
+  // Fallback: company logo when no banner is available.
+  return contactLogoProvider(contact);
 }
 
 ImageProvider? contactLogoProvider(SavedContact contact) {

@@ -173,11 +173,28 @@ export async function upsertCompany(sb, env, { name, domain, source = 'logo.dev.
   return row
 }
 
+function preferLocalDomain(hits, preferNa = true) {
+  const rows = Array.isArray(hits) ? hits : []
+  if (!rows.length) return null
+  if (preferNa) {
+    const na = rows.find((h) => /\.na$/i.test(String(h.domain || '')))
+    if (na) return na
+    const africa = rows.find((h) => /\.(za|bw|zw|zm|ao|mz)$/i.test(String(h.domain || '')))
+    if (africa) return africa
+  }
+  return rows[0]
+}
+
 /**
  * Resolve company once: reuse DB row; Search API only on miss.
  * Does not call Brand API. Sets CDN URL; optionally caches via Logo API.
+ * When preferNa, Logo.dev Search prefers .na domains over international twins.
  */
-export async function resolveCompany(env, sb, { name = '', website = '', cacheLogo = false } = {}) {
+export async function resolveCompany(
+  env,
+  sb,
+  { name = '', website = '', cacheLogo = false, preferNa = true } = {}
+) {
   let domain = normalizeDomain(website)
   let companyName = String(name || '').trim()
   let source = 'website'
@@ -202,10 +219,18 @@ export async function resolveCompany(env, sb, { name = '', website = '', cacheLo
   }
 
   if (!domain && companyName) {
-    const hits = await logoDevSearch(env, companyName)
-    if (hits[0]?.domain) {
-      domain = normalizeDomain(hits[0].domain)
-      if (!companyName) companyName = hits[0].name
+    const queries = preferNa
+      ? [companyName, `${companyName} Namibia`, `${companyName} Namibia company`]
+      : [companyName]
+    let pick = null
+    for (const q of queries) {
+      const hits = await logoDevSearch(env, q)
+      pick = preferLocalDomain(hits, preferNa)
+      if (pick?.domain) break
+    }
+    if (pick?.domain) {
+      domain = normalizeDomain(pick.domain)
+      if (!companyName) companyName = pick.name
       source = 'logo.dev.search'
     }
   }
