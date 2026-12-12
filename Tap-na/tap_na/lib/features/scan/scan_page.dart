@@ -49,15 +49,49 @@ class _ScanPageState extends State<ScanPage> {
     super.dispose();
   }
 
+  Widget _controlsBar({required bool overlay}) {
+    return Container(
+      color: overlay ? Colors.black.withValues(alpha: 0.55) : AppConstants.bg,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ModeToggle(mode: _mode, onChanged: _setMode),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _RoundControl(
+                iconData: Icons.photo_library_rounded,
+                enabled: _mode != ScanMode.qr,
+                onPressed: _mode == ScanMode.qr ? null : _pickGallery,
+              ),
+              _Shutter(
+                busy: _busy,
+                enabled: _mode != ScanMode.qr,
+                onPressed: _mode == ScanMode.qr ? null : _capture,
+              ),
+              _RoundControl(
+                lucideIcon: _torch ? lucide.zap : lucide.zap_off,
+                enabled: _torchReady,
+                onPressed: _torchReady ? _toggleTorch : null,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final badgeFullBleed = _mode == ScanMode.badge;
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Stack(
+        bottom: !badgeFullBleed,
+        child: badgeFullBleed
+            ? Stack(
                 fit: StackFit.expand,
                 children: [
                   _preview(),
@@ -91,41 +125,57 @@ class _ScanPageState extends State<ScanPage> {
                         ),
                       ),
                     ),
-                ],
-              ),
-            ),
-            Container(
-              color: AppConstants.bg,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Column(
-                children: [
-                  _ModeToggle(mode: _mode, onChanged: _setMode),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _RoundControl(
-                        iconData: Icons.photo_library_rounded,
-                        enabled: _mode != ScanMode.qr,
-                        onPressed: _mode == ScanMode.qr ? null : _pickGallery,
-                      ),
-                      _Shutter(
-                        busy: _busy,
-                        enabled: _mode != ScanMode.qr,
-                        onPressed: _mode == ScanMode.qr ? null : _capture,
-                      ),
-                      _RoundControl(
-                        lucideIcon: _torch ? lucide.zap : lucide.zap_off,
-                        enabled: _torchReady,
-                        onPressed: _torchReady ? _toggleTorch : null,
-                      ),
-                    ],
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: SafeArea(top: false, child: _controlsBar(overlay: true)),
                   ),
                 ],
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _preview(),
+                        _ScanOverlay(mode: _mode),
+                        Positioned(
+                          left: 12,
+                          top: 12,
+                          child: _RoundControl(
+                            lucideIcon: lucide.arrow_left,
+                            onPressed: widget.onBack,
+                          ),
+                        ),
+                        if (_error != null)
+                          Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(32),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _error!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(color: Colors.white),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  TextButton(
+                                    onPressed: _openCamera,
+                                    child: const Text('Try again'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  _controlsBar(overlay: false),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -656,14 +706,18 @@ class _ScanOverlayState extends State<_ScanOverlay>
                 Positioned(
                   left: 20,
                   right: 20,
-                  top: math.max(16.0, hole.top - 76.0),
+                  top: widget.mode == ScanMode.badge
+                      ? math.max(52.0, hole.top - 36.0)
+                      : math.max(16.0, hole.top - 76.0),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: const [
+                    children: [
                       Text(
-                        'Scan contact information',
+                        widget.mode == ScanMode.badge
+                            ? 'Scan event badge'
+                            : 'Scan contact information',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -673,19 +727,21 @@ class _ScanOverlayState extends State<_ScanOverlay>
                           ],
                         ),
                       ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Capture name & Company info, we will add the info to your contacts.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Color(0xD9FFFFFF),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          shadows: [
-                            Shadow(color: Colors.black54, blurRadius: 8),
-                          ],
+                      if (widget.mode != ScanMode.badge) ...[
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Capture name & Company info, we will add the info to your contacts.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xD9FFFFFF),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            shadows: [
+                              Shadow(color: Colors.black54, blurRadius: 8),
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -756,13 +812,23 @@ Rect _scanHole(Size size, ScanMode mode) {
       }
       return Rect.fromCenter(center: center, width: width, height: height);
     case ScanMode.badge:
-      var height = math.min(size.height * 0.70, size.width * 0.62 * 1.55);
-      var width = height / 1.55;
-      if (width > size.width * 0.78) {
-        width = size.width * 0.78;
-        height = width * 1.55;
-      }
-      return Rect.fromCenter(center: center, width: width, height: height);
+      // Maximize badge framing: nearly full-bleed with thin margins.
+      final marginX = size.width * 0.03;
+      final marginTop = size.height * 0.08;
+      final marginBottom = size.height * 0.20;
+      var width = size.width - marginX * 2;
+      var height = size.height - marginTop - marginBottom;
+      final maxPortrait = width * 1.7;
+      if (height > maxPortrait) height = maxPortrait;
+      final badgeCenter = Offset(
+        center.dx,
+        marginTop + height / 2,
+      );
+      return Rect.fromCenter(
+        center: badgeCenter,
+        width: width,
+        height: height,
+      );
   }
 }
 
