@@ -1,14 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:record/record.dart';
 
 import '../../core/app_constants.dart';
 import '../contacts/contact_store.dart';
-import '../contacts/saved_contact.dart';
 import 'note_contacts.dart';
-import 'note_store.dart';
-import 'note_sync.dart';
+import 'note_recording_session.dart';
 import 'note_waveform.dart';
 import 'saved_note.dart';
 
@@ -22,223 +17,161 @@ class RecordNotePage extends StatefulWidget {
 }
 
 class _RecordNotePageState extends State<RecordNotePage> {
-  final _title = TextEditingController(text: 'New note');
-  final _recorder = AudioRecorder();
-  final _levels = <double>[];
-  final _linked = <SavedContact>[];
-  Timer? _ticker;
-  Timer? _amp;
-  DateTime? _started;
-  Duration _elapsed = Duration.zero;
-  bool _paused = false;
-  bool _busy = false;
-  String? _error;
+  late final TextEditingController _title;
+  final _session = NoteRecordingSession.instance;
 
   @override
   void initState() {
     super.initState();
-    _boot();
+    _title = TextEditingController(text: _session.title);
+    _title.addListener(() => _session.setTitle(_title.text));
+    ContactStore.instance.ensureLoaded();
+    if (!_session.isActive || _session.note?.id != widget.note.id) {
+      _session.start(widget.note).then((_) {
+        if (!mounted) return;
+        if (_title.text != _session.title) {
+          _title.text = _session.title;
+        }
+      });
+    } else if (_title.text != _session.title) {
+      _title.text = _session.title;
+    }
   }
 
   @override
   void dispose() {
-    _ticker?.cancel();
-    _amp?.cancel();
     _title.dispose();
-    _recorder.dispose();
     super.dispose();
   }
 
-  Future<void> _boot() async {
-    await ContactStore.instance.ensureLoaded();
-    await _startLocal();
-  }
-
-  Future<void> _startLocal() async {
-    final allowed = await _recorder.hasPermission();
-    if (!allowed) {
-      if (!mounted) return;
-      setState(() => _error = 'Microphone permission is needed to record.');
-      return;
-    }
-    final media = await ContactStore.instance.mediaDirectory();
-    final path = '${media.path}/note_${widget.note.id}.m4a';
-    await _recorder.start(
-      const RecordConfig(encoder: AudioEncoder.aacLc),
-      path: path,
-    );
-    _started = DateTime.now();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _paused || _started == null) return;
-      setState(() => _elapsed = DateTime.now().difference(_started!));
-    });
-    _amp = Timer.periodic(const Duration(milliseconds: 80), (_) async {
-      if (!mounted || _paused) return;
-      try {
-        final amp = await _recorder.getAmplitude();
-        final current = amp.current;
-        final max = amp.max == 0 ? -40 : amp.max;
-        final norm = ((current - max) / 40 + 1).clamp(0.0, 1.0);
-        setState(() {
-          _levels.add(norm);
-          if (_levels.length > 42) _levels.removeAt(0);
-        });
-      } catch (_) {}
-    });
-  }
-
-  Future<void> _togglePause() async {
-    final next = !_paused;
-    setState(() => _paused = next);
-    try {
-      if (next) {
-        await _recorder.pause();
-      } else {
-        await _recorder.resume();
-        _started = DateTime.now().subtract(_elapsed);
-      }
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _paused = !next);
-    }
-  }
-
   Future<void> _stop() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final path = await _recorder.stop();
-      _ticker?.cancel();
-      _amp?.cancel();
-      final ids = _linked.map((item) => item.id).toList();
-      await NoteStore.instance.update(
-        widget.note.copyWith(
-          title: _title.text.trim().isEmpty ? 'New note' : _title.text.trim(),
-        ),
-      );
-      if (path != null && path.isNotEmpty) {
-        await NoteStore.instance.attachAudioAndContacts(
-          id: widget.note.id,
-          audioPath: path,
-          contactIds: ids,
-          durationMs: _elapsed.inMilliseconds,
-          amplitude: List<double>.from(_levels),
-          status: 'pending',
-          error: '',
-        );
-      }
-      if (!mounted) return;
-      Navigator.pop(context);
-      unawaited(NoteSync.instance.flush(retryErrors: true));
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Could not save the recording.';
-        _busy = false;
-      });
-    }
+    final stopped = await _session.stop();
+    if (!mounted || !stopped) return;
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
-    final time =
-        '${_elapsed.inMinutes.remainder(60).toString().padLeft(2, '0')}:${_elapsed.inSeconds.remainder(60).toString().padLeft(2, '0')}';
-    return Scaffold(
-      backgroundColor: AppConstants.backgroundColor(context),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 108),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: _title,
-                style: TextStyle(
-                  color: text,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                ),
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  hintText: 'New note',
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+    return ListenableBuilder(
+      listenable: _session,
+      builder: (context, _) {
+        final linked = _session.linked;
+        return Scaffold(
+          backgroundColor: AppConstants.backgroundColor(context),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 108),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  contactIconButton(
-                    onTap: () async {
-                      final picked = await showLinkContactsSheet(
-                        context,
-                        selectedIds: _linked.map((item) => item.id).toList(),
-                      );
-                      if (!mounted) return;
-                      setState(() {
-                        _linked
-                          ..clear()
-                          ..addAll(picked);
-                      });
-                    },
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Back',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: Icon(Icons.arrow_back, color: text),
+                    ),
                   ),
-                  for (final contact in _linked)
-                    LinkedContactPill(
-                      contact: contact,
-                      onRemove: () => setState(() => _linked.remove(contact)),
+                  TextField(
+                    controller: _title,
+                    style: TextStyle(
+                      color: text,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
                     ),
-                ],
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: const TextStyle(color: Color(0xFFFCA5A5))),
-              ],
-              const Spacer(),
-              GlassRecorderBar(
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: _busy ? null : _togglePause,
-                      icon: Icon(
-                        _paused ? Icons.play_arrow : Icons.pause,
-                        color: const Color(0xFF0A0A0A),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      hintText: 'New note',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      contactIconButton(
+                        onTap: () async {
+                          final picked = await showLinkContactsSheet(
+                            context,
+                            selectedIds: linked.map((item) => item.id).toList(),
+                          );
+                          if (!mounted) return;
+                          _session.setLinked(picked);
+                        },
                       ),
-                    ),
-                    Expanded(child: NoteWaveform(levels: _levels)),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        time,
-                        style: const TextStyle(
-                          color: Color(0xFF0A0A0A),
-                          fontWeight: FontWeight.w700,
+                      for (final contact in linked)
+                        LinkedContactPill(
+                          contact: contact,
+                          onRemove: () => _session.removeLinked(contact),
                         ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: _busy ? null : _stop,
-                      icon: const Icon(
-                        Icons.stop_circle,
-                        color: Color(0xFFB91C1C),
-                        size: 32,
-                      ),
+                    ],
+                  ),
+                  if (_session.error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _session.error!,
+                      style: const TextStyle(color: Color(0xFFFCA5A5)),
                     ),
                   ],
-                ),
+                  const Spacer(),
+                  GlassRecorderBar(
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: _session.busy
+                              ? null
+                              : _session.togglePause,
+                          icon: Icon(
+                            _session.paused
+                                ? Icons.play_arrow
+                                : Icons.pause,
+                            color: const Color(0xFF0A0A0A),
+                          ),
+                        ),
+                        Expanded(
+                          child: NoteWaveform(levels: _session.levels),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            _session.clock,
+                            style: const TextStyle(
+                              color: Color(0xFF0A0A0A),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _session.busy ? null : _stop,
+                          icon: const Icon(
+                            Icons.stop_circle,
+                            color: Color(0xFFB91C1C),
+                            size: 32,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Saves on this phone, then uploads and transcribes when you are online.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppConstants.textMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'Saves on this phone, then uploads and transcribes when you are online.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppConstants.textMuted, fontSize: 11),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

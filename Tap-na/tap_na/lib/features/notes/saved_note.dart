@@ -17,6 +17,8 @@ class SavedNote {
     this.error = '',
     this.uploaded = false,
     this.titleEdited = false,
+    this.summaryEdited = false,
+    this.insightsEdited = false,
     this.speakersStale = false,
   });
 
@@ -37,6 +39,8 @@ class SavedNote {
   final String error;
   final bool uploaded;
   final bool titleEdited;
+  final bool summaryEdited;
+  final bool insightsEdited;
   final bool speakersStale;
 
   bool get isReady => status == 'ready';
@@ -77,6 +81,8 @@ class SavedNote {
     String? error,
     bool? uploaded,
     bool? titleEdited,
+    bool? summaryEdited,
+    bool? insightsEdited,
     bool? speakersStale,
     bool clearAudio = false,
   }) {
@@ -98,6 +104,8 @@ class SavedNote {
       error: error ?? this.error,
       uploaded: uploaded ?? this.uploaded,
       titleEdited: titleEdited ?? this.titleEdited,
+      summaryEdited: summaryEdited ?? this.summaryEdited,
+      insightsEdited: insightsEdited ?? this.insightsEdited,
       speakersStale: speakersStale ?? this.speakersStale,
     );
   }
@@ -121,6 +129,8 @@ class SavedNote {
       'error': error,
       'uploaded': uploaded,
       'titleEdited': titleEdited,
+      'summaryEdited': summaryEdited,
+      'insightsEdited': insightsEdited,
       'speakersStale': speakersStale,
     };
   }
@@ -155,6 +165,8 @@ class SavedNote {
       error: json['error'] as String? ?? '',
       uploaded: json['uploaded'] == true,
       titleEdited: json['titleEdited'] == true,
+      summaryEdited: json['summaryEdited'] == true,
+      insightsEdited: json['insightsEdited'] == true,
       speakersStale: json['speakersStale'] == true,
     );
   }

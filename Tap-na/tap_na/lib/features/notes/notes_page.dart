@@ -9,8 +9,10 @@ import '../../core/tap_icon.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/saved_contact.dart';
 import 'note_detail_page.dart';
+import 'note_recording_session.dart';
 import 'note_store.dart';
 import 'note_sync.dart';
+import 'note_waveform.dart';
 import 'record_note_page.dart';
 import 'saved_note.dart';
 
@@ -112,8 +114,7 @@ class _ImmersiveRouteObserver extends NavigatorObserver {
       _emit(newRoute);
 
   void _emit(Route<dynamic>? route) {
-    final name = route?.settings.name;
-    onChanged(name == 'record' || name == 'detail');
+    onChanged(route?.settings.name == 'detail');
   }
 }
 
@@ -146,6 +147,7 @@ class _NotesListState extends State<_NotesList> {
           listenable: Listenable.merge([
             NoteStore.instance,
             ContactStore.instance,
+            NoteRecordingSession.instance,
             widget.search,
           ]),
           builder: (context, _) {
@@ -157,6 +159,7 @@ class _NotesListState extends State<_NotesList> {
                 )
                 .toList();
             final groups = _groupByDay(notes);
+            final session = NoteRecordingSession.instance;
             return Stack(
               children: [
                 notes.isEmpty
@@ -196,6 +199,16 @@ class _NotesListState extends State<_NotesList> {
                           ],
                         ],
                       ),
+                if (session.isActive)
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    bottom: recordLift + 64,
+                    child: _ActiveRecordingChip(
+                      onOpen: _openActiveRecording,
+                      onTogglePause: session.togglePause,
+                    ),
+                  ),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -233,12 +246,77 @@ class _NotesListState extends State<_NotesList> {
   }
 
   Future<void> _record() async {
+    final session = NoteRecordingSession.instance;
+    if (session.isActive && session.note != null) {
+      await _openActiveRecording();
+      return;
+    }
     final note = await NoteStore.instance.create();
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'record'),
         builder: (_) => RecordNotePage(note: note),
+      ),
+    );
+  }
+
+  Future<void> _openActiveRecording() async {
+    final note = NoteRecordingSession.instance.note;
+    if (note == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'record'),
+        builder: (_) => RecordNotePage(note: note),
+      ),
+    );
+  }
+}
+
+class _ActiveRecordingChip extends StatelessWidget {
+  const _ActiveRecordingChip({
+    required this.onOpen,
+    required this.onTogglePause,
+  });
+
+  final VoidCallback onOpen;
+  final VoidCallback onTogglePause;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = NoteRecordingSession.instance;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onOpen,
+        customBorder: const StadiumBorder(),
+        child: GlassRecorderBar(
+          child: Row(
+            children: [
+              const Icon(Icons.fiber_manual_record, color: Color(0xFFB91C1C)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  session.paused
+                      ? 'Paused · ${session.clock}'
+                      : 'Recording · ${session.clock}',
+                  style: const TextStyle(
+                    color: Color(0xFF0A0A0A),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: session.paused ? 'Resume' : 'Pause',
+                onPressed: session.busy ? null : onTogglePause,
+                icon: Icon(
+                  session.paused ? Icons.play_arrow : Icons.pause,
+                  color: const Color(0xFF0A0A0A),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -452,8 +530,8 @@ class _AvatarStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shown = contacts.take(4).toList();
-    const size = 28.0;
-    const overlap = 16.0;
+    const size = 40.0;
+    const overlap = 24.0;
     final width = size + (shown.length - 1) * overlap;
     return SizedBox(
       width: width,
@@ -490,7 +568,7 @@ class _MiniAvatar extends StatelessWidget {
           ? null
           : TapIcon(
               lucide.user,
-              size: 14,
+              size: 18,
               color: AppConstants.textColor(context),
             ),
     );

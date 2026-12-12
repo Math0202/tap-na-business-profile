@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_constants.dart';
@@ -25,6 +26,10 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
   final _player = AudioPlayer();
   final _title = TextEditingController();
   final _titleFocus = FocusNode();
+  final _insights = TextEditingController();
+  final _insightsFocus = FocusNode();
+  final _summary = TextEditingController();
+  final _summaryFocus = FocusNode();
   Timer? _poll;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
@@ -50,6 +55,12 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     _titleFocus.addListener(() {
       if (!_titleFocus.hasFocus) _saveTitle();
     });
+    _insightsFocus.addListener(() {
+      if (!_insightsFocus.hasFocus) _saveInsights();
+    });
+    _summaryFocus.addListener(() {
+      if (!_summaryFocus.hasFocus) _saveSummary();
+    });
     _poll = Timer.periodic(
       const Duration(seconds: 4),
       (_) => NoteSync.instance.flush(),
@@ -62,6 +73,10 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     _poll?.cancel();
     _title.dispose();
     _titleFocus.dispose();
+    _insights.dispose();
+    _insightsFocus.dispose();
+    _summary.dispose();
+    _summaryFocus.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -79,12 +94,44 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     }
   }
 
+  void _scheduleFields(SavedNote note) {
+    _scheduleTitle(note);
+    _scheduleInsights(note);
+    _scheduleSummary(note);
+  }
+
   void _scheduleTitle(SavedNote note) {
     if (_titleFocus.hasFocus || _title.text == note.title) return;
     final next = note.title;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _titleFocus.hasFocus || _title.text == next) return;
       _title.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    });
+  }
+
+  void _scheduleInsights(SavedNote note) {
+    final next = note.insights.join('\n');
+    if (_insightsFocus.hasFocus || _insights.text == next) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _insightsFocus.hasFocus || _insights.text == next) {
+        return;
+      }
+      _insights.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    });
+  }
+
+  void _scheduleSummary(SavedNote note) {
+    if (_summaryFocus.hasFocus || _summary.text == note.summary) return;
+    final next = note.summary;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _summaryFocus.hasFocus || _summary.text == next) return;
+      _summary.value = TextEditingValue(
         text: next,
         selection: TextSelection.collapsed(offset: next.length),
       );
@@ -98,6 +145,30 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     if (next == note.title) return;
     await NoteStore.instance.update(
       note.copyWith(title: next, titleEdited: true),
+    );
+  }
+
+  Future<void> _saveInsights() async {
+    final note = NoteStore.instance.find(widget.noteId);
+    if (note == null) return;
+    final next = _insights.text
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    if (listEquals(next, note.insights)) return;
+    await NoteStore.instance.update(
+      note.copyWith(insights: next, insightsEdited: true),
+    );
+  }
+
+  Future<void> _saveSummary() async {
+    final note = NoteStore.instance.find(widget.noteId);
+    if (note == null) return;
+    final next = _summary.text.trim();
+    if (next == note.summary) return;
+    await NoteStore.instance.update(
+      note.copyWith(summary: next, summaryEdited: true),
     );
   }
 
@@ -190,7 +261,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
             ),
           );
         }
-        _scheduleTitle(note);
+        _scheduleFields(note);
         final contacts = ContactStore.instance.contacts
             .where((contact) => note.contactIds.contains(contact.id))
             .toList();
@@ -296,8 +367,14 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                           child: _PanelButtons(
                             selected: _panel,
                             color: text,
-                            onSelected: (index) =>
-                                setState(() => _panel = index),
+                            onSelected: (index) {
+                              if (_panel == 0) {
+                                unawaited(_saveInsights());
+                              } else if (_panel == 1) {
+                                unawaited(_saveSummary());
+                              }
+                              setState(() => _panel = index);
+                            },
                           ),
                         ),
                         Expanded(child: _panelBody(note, text)),
@@ -377,38 +454,47 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
 
   Widget _panelBody(SavedNote note, Color text) {
     if (_panel == 0) {
-      if (note.insights.isEmpty) return _scrollText('Insights will appear here.', text);
-      return ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          for (final line in note.insights)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.check_circle,
-                    size: 16,
-                    color: text.withValues(alpha: 0.7),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      line,
-                      style: TextStyle(color: text, fontSize: 15, height: 1.4),
-                    ),
-                  ),
-                ],
-              ),
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: TextField(
+          controller: _insights,
+          focusNode: _insightsFocus,
+          maxLines: null,
+          expands: true,
+          textAlignVertical: TextAlignVertical.top,
+          style: TextStyle(color: text, fontSize: 15, height: 1.4),
+          decoration: InputDecoration(
+            border: InputBorder.none,
+            hintText: 'Insights will appear here.',
+            hintStyle: TextStyle(
+              color: AppConstants.textMutedColor(context),
+              fontSize: 15,
+              height: 1.4,
             ),
-        ],
+          ),
+        ),
       );
     }
     if (_panel == 1) {
-      return _scrollText(
-        note.summary.isEmpty ? 'Summary will appear here.' : note.summary,
-        text,
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: TextField(
+          controller: _summary,
+          focusNode: _summaryFocus,
+          maxLines: null,
+          expands: true,
+          textAlignVertical: TextAlignVertical.top,
+          style: TextStyle(color: text, fontSize: 15, height: 1.45),
+          decoration: InputDecoration(
+            border: InputBorder.none,
+            hintText: 'Summary will appear here.',
+            hintStyle: TextStyle(
+              color: AppConstants.textMutedColor(context),
+              fontSize: 15,
+              height: 1.45,
+            ),
+          ),
+        ),
       );
     }
     return _scrollText(

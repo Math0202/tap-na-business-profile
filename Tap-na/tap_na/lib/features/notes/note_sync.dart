@@ -195,8 +195,12 @@ class NoteSync {
         status: status.isEmpty ? 'processing' : status,
         title: note.titleEdited || title.isEmpty ? note.title : title,
         transcript: remote['transcript'] as String? ?? note.transcript,
-        summary: remote['summary'] as String? ?? note.summary,
-        insights: insights.isEmpty ? note.insights : insights,
+        summary: note.summaryEdited
+            ? note.summary
+            : (remote['summary'] as String? ?? note.summary),
+        insights: note.insightsEdited
+            ? note.insights
+            : (insights.isEmpty ? note.insights : insights),
         error: remote['error'] as String? ?? '',
       ),
     );
