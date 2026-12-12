@@ -37,7 +37,12 @@ class _ContactsPageState extends State<ContactsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  padding: const EdgeInsets.fromLTRB(
+                    20,
+                    16 + kToolbarHeight,
+                    20,
+                    8,
+                  ),
                   child: Text(
                     'Contacts',
                     style: TextStyle(
@@ -55,7 +60,9 @@ class _ContactsPageState extends State<ContactsPage> {
                             child: Text(
                               'Contacts you scan, photograph, or record will show up here.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: AppConstants.textSecondary),
+                              style: TextStyle(
+                                color: AppConstants.textSecondary,
+                              ),
                             ),
                           ),
                         )
@@ -106,7 +113,7 @@ class _ContactTile extends StatelessWidget {
           );
         },
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(16),
           child: Row(
             children: [
               CircleAvatar(
@@ -131,6 +138,7 @@ class _ContactTile extends StatelessWidget {
                       style: TextStyle(
                         color: textColor,
                         fontWeight: FontWeight.w700,
+                        fontSize: 16,
                       ),
                     ),
                     if (detail.isNotEmpty)
@@ -147,7 +155,11 @@ class _ContactTile extends StatelessWidget {
                 ),
               ),
               if (contact.audioPath != null)
-                const TapIcon(lucide.mic, color: AppConstants.textMuted, size: 18),
+                const TapIcon(
+                  lucide.mic,
+                  color: AppConstants.textMuted,
+                  size: 18,
+                ),
               const TapIcon(
                 lucide.chevron_right,
                 color: AppConstants.textMuted,

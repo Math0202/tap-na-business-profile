@@ -23,6 +23,8 @@ class NoteSync {
   final ConnectivityService _connectivity;
   final SessionService _session;
   bool _running = false;
+  bool _queued = false;
+  bool _queuedRetry = false;
   Timer? _timer;
   StreamSubscription<bool>? _onlineSub;
 
@@ -35,7 +37,11 @@ class NoteSync {
   }
 
   Future<void> flush({bool retryErrors = false}) async {
-    if (_running) return;
+    if (_running) {
+      _queued = true;
+      if (retryErrors) _queuedRetry = true;
+      return;
+    }
     _running = true;
     try {
       await NoteStore.instance.ensureLoaded();
@@ -69,6 +75,12 @@ class NoteSync {
       }
     } finally {
       _running = false;
+      if (_queued) {
+        final retry = _queuedRetry;
+        _queued = false;
+        _queuedRetry = false;
+        await flush(retryErrors: retry);
+      }
     }
   }
 
@@ -76,6 +88,11 @@ class NoteSync {
     final path = note.audioPath ?? '';
     if (path.isEmpty || !File(path).existsSync()) return false;
     if (note.transcript.trim().isNotEmpty) return false;
+    if (note.status == 'uploading' ||
+        note.status == 'transcribing' ||
+        note.status == 'summarizing') {
+      return false;
+    }
     if (note.isPending) return true;
     if (!retryErrors) return false;
     return note.isError ||
@@ -84,15 +101,69 @@ class NoteSync {
   }
 
   Future<void> _upload(SavedNote note) async {
-    final path = note.audioPath ?? '';
-    final remote = await _api.upload(
-      noteId: note.id,
-      title: note.title,
-      audioPath: path,
-      durationMs: note.durationMs,
-      contacts: _contactNames(note),
+    final current = NoteStore.instance.find(note.id) ?? note;
+    await NoteStore.instance.update(
+      current.copyWith(status: 'uploading', error: ''),
     );
-    await _apply(note, remote, uploaded: true);
+    final stopPolling = _watchRemote(note.id);
+    try {
+      final latest = NoteStore.instance.find(note.id) ?? current;
+      final path = latest.audioPath ?? '';
+      final remote = await _api.upload(
+        noteId: latest.id,
+        title: latest.title,
+        audioPath: path,
+        durationMs: latest.durationMs,
+        contacts: _contactNames(latest),
+      );
+      stopPolling();
+      final applied = NoteStore.instance.find(note.id) ?? latest;
+      await _apply(applied, remote, uploaded: true);
+    } finally {
+      stopPolling();
+    }
+  }
+
+  void Function() _watchRemote(String id) {
+    var stopped = false;
+    final timer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (stopped) return;
+      try {
+        final remote = await _api.fetch(id);
+        if (stopped) return;
+        final status = (remote['status'] ?? '').toString().trim();
+        if (status != 'processing' &&
+            status != 'transcribing' &&
+            status != 'summarizing') {
+          return;
+        }
+        final latest = NoteStore.instance.find(id);
+        if (latest == null || latest.isReady || latest.isError) return;
+        if (_statusRank(status) < _statusRank(latest.status)) return;
+        await _apply(latest, remote, uploaded: latest.uploaded);
+      } catch (_) {}
+    });
+    return () {
+      stopped = true;
+      timer.cancel();
+    };
+  }
+
+  int _statusRank(String status) {
+    switch (status) {
+      case 'uploading':
+        return 1;
+      case 'processing':
+        return 2;
+      case 'transcribing':
+        return 3;
+      case 'summarizing':
+        return 4;
+      case 'ready':
+        return 5;
+      default:
+        return 0;
+    }
   }
 
   Future<void> _pull(SavedNote note) async {

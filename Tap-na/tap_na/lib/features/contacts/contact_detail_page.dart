@@ -2,10 +2,8 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
 import '../../core/app_constants.dart';
-import '../../core/tap_icon.dart';
 import 'contact_store.dart';
 import 'saved_contact.dart';
 
@@ -100,7 +98,10 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                 const SizedBox(height: 12),
                 Text(
                   contact.sourceLabel,
-                  style: const TextStyle(color: AppConstants.textMuted, fontSize: 12),
+                  style: const TextStyle(
+                    color: AppConstants.textMuted,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 _field('Name', _name),
@@ -119,7 +120,10 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                       shape: const StadiumBorder(),
                     ),
                     onPressed: () => _toggleAudio(contact.audioPath!),
-                    icon: TapIcon(_playing ? lucide.pause : lucide.play),
+                    icon: Icon(
+                      _playing ? Icons.pause : Icons.play_arrow,
+                      color: Colors.white,
+                    ),
                     label: Text(_playing ? 'Stop note' : 'Play note'),
                   ),
                 ],
@@ -146,7 +150,11 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     );
   }
 
-  Widget _field(String label, TextEditingController controller, {int lines = 1}) {
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    int lines = 1,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
@@ -199,7 +207,10 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
       builder: (context) {
         return AlertDialog(
           backgroundColor: AppConstants.card,
-          title: const Text('Delete contact?', style: TextStyle(color: Colors.white)),
+          title: const Text(
+            'Delete contact?',
+            style: TextStyle(color: Colors.white),
+          ),
           content: const Text(
             'This removes the contact saved in Tap Na.',
             style: TextStyle(color: AppConstants.textSecondary),

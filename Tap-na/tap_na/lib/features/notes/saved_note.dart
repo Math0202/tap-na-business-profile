@@ -44,6 +44,23 @@ class SavedNote {
   bool get isPending => status == 'pending';
   bool get isError => status == 'error';
 
+  String? get activityLabel {
+    switch (status) {
+      case 'recording':
+      case 'pending':
+        return 'Processing';
+      case 'uploading':
+        return 'Uploading';
+      case 'processing':
+      case 'transcribing':
+        return 'Transcribing';
+      case 'summarizing':
+        return 'Summarizing';
+      default:
+        return null;
+    }
+  }
+
   SavedNote copyWith({
     String? title,
     List<String>? contactIds,
@@ -119,7 +136,9 @@ class SavedNote {
           .where((item) => item.isNotEmpty)
           .toList(),
       status: (json['status'] as String? ?? 'ready').trim(),
-      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+          DateTime.now(),
       audioPath: (json['audioPath'] as String?)?.trim(),
       durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
       amplitude: (json['amplitude'] as List? ?? [])
@@ -127,7 +146,9 @@ class SavedNote {
           .toList(),
       transcript: json['transcript'] as String? ?? '',
       summary: json['summary'] as String? ?? '',
-      insights: (json['insights'] as List? ?? []).map((item) => item.toString()).toList(),
+      insights: (json['insights'] as List? ?? [])
+          .map((item) => item.toString())
+          .toList(),
       meetingId: json['meetingId'] as String? ?? '',
       sessionId: json['sessionId'] as String? ?? '',
       authToken: json['authToken'] as String? ?? '',

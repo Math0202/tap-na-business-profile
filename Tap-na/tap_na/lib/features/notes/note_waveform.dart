@@ -14,7 +14,25 @@ class NoteWaveform extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bars = levels.isEmpty ? List<double>.filled(24, 0.12) : levels;
+    final bars = levels;
+    if (bars.isEmpty) {
+      final value = progress.clamp(0.0, 1.0);
+      return SizedBox(
+        height: height,
+        child: Align(
+          alignment: Alignment.center,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: value,
+              minHeight: 4,
+              backgroundColor: const Color(0x33000000),
+              color: const Color(0xFF0A0A0A),
+            ),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       height: height,
       child: Row(
@@ -56,7 +74,11 @@ class GlassRecorderBar extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
         boxShadow: const [
-          BoxShadow(color: Color(0x40000000), blurRadius: 30, offset: Offset(0, 10)),
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 30,
+            offset: Offset(0, 10),
+          ),
         ],
       ),
       child: ClipRRect(

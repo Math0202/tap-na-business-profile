@@ -40,11 +40,7 @@ void main() {
         'email': 'ada@tapnam.com',
       },
     });
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OwnerHome(profile: profile),
-      ),
-    );
+    await tester.pumpWidget(MaterialApp(home: OwnerHome(profile: profile)));
     await tester.pump();
     expect(find.text('Ada'), findsOneWidget);
     expect(find.text('Director'), findsOneWidget);
@@ -63,7 +59,9 @@ void main() {
     expect(find.text('Add 4x2 widget'), findsNothing);
   });
 
-  testWidgets('home keeps website and location under the social icons', (tester) async {
+  testWidgets('home keeps website and location under the social icons', (
+    tester,
+  ) async {
     final profile = ProfileData.fromApi({
       'publicProfileUrl': 'https://tapnam.com/c/ada',
       'profile': {
@@ -88,11 +86,7 @@ void main() {
   testWidgets('settings is the only place to pin widgets', (tester) async {
     final profile = ProfileData.fromApi({
       'publicProfileUrl': 'https://tapnam.com/c/ada',
-      'profile': {
-        'name': 'Ada',
-        'title': 'Director',
-        'company': 'Tap Na',
-      },
+      'profile': {'name': 'Ada', 'title': 'Director', 'company': 'Tap Na'},
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -106,14 +100,12 @@ void main() {
     expect(find.text('Log out'), findsOneWidget);
   });
 
-  testWidgets('shell uses the floating glass navigation labels', (tester) async {
+  testWidgets('shell uses the floating glass navigation labels', (
+    tester,
+  ) async {
     final profile = ProfileData.fromApi({
       'publicProfileUrl': 'https://tapnam.com/c/ada',
-      'profile': {
-        'name': 'Ada',
-        'title': 'Director',
-        'company': 'Tap Na',
-      },
+      'profile': {'name': 'Ada', 'title': 'Director', 'company': 'Tap Na'},
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -123,7 +115,7 @@ void main() {
     await tester.pump();
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Scan'), findsOneWidget);
-    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('AI Notetaker'), findsOneWidget);
     expect(find.text('Contacts'), findsOneWidget);
     expect(find.text('Profile'), findsNothing);
     expect(find.byTooltip('Notifications'), findsOneWidget);

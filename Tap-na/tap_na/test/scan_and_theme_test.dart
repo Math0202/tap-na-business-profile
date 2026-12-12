@@ -49,6 +49,7 @@ void main() {
     // Switch to Business Card mode
     await tester.tap(find.text('Business Card'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('FULL NAME'), findsOneWidget);
     expect(find.text('COMPANY'), findsOneWidget);

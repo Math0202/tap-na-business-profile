@@ -54,14 +54,17 @@ class _OwnerHomeState extends State<OwnerHome> {
       backgroundColor: AppConstants.backgroundColor(context),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
+          padding: const EdgeInsets.fromLTRB(0, kToolbarHeight, 0, 24),
           children: [
             if (widget.offline || (message != null && message.isNotEmpty))
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                 child: Text(
                   message ?? 'Offline — view only',
-                  style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 13),
+                  style: const TextStyle(
+                    color: Color(0xFFFCD34D),
+                    fontSize: 13,
+                  ),
                 ),
               ),
             SizedBox(
@@ -118,7 +121,9 @@ class _OwnerHomeState extends State<OwnerHome> {
                   decoration: BoxDecoration(
                     color: AppConstants.cardColor(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppConstants.borderColor(context)),
+                    border: Border.all(
+                      color: AppConstants.borderColor(context),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,16 +353,22 @@ class _OwnerHomeState extends State<OwnerHome> {
 
       final phones = <Phone>[];
       if (profile.phone.isNotEmpty) {
-        phones.add(Phone(number: profile.phone, label: const Label(PhoneLabel.mobile)));
+        phones.add(
+          Phone(number: profile.phone, label: const Label(PhoneLabel.mobile)),
+        );
       }
       final workCell = _field(profile, 'workCell');
       if (workCell.isNotEmpty && workCell != profile.phone) {
-        phones.add(Phone(number: workCell, label: const Label(PhoneLabel.work)));
+        phones.add(
+          Phone(number: workCell, label: const Label(PhoneLabel.work)),
+        );
       }
 
       final emails = <Email>[];
       if (profile.email.isNotEmpty) {
-        emails.add(Email(address: profile.email, label: const Label(EmailLabel.work)));
+        emails.add(
+          Email(address: profile.email, label: const Label(EmailLabel.work)),
+        );
       }
 
       final addresses = <Address>[];
@@ -365,24 +376,36 @@ class _OwnerHomeState extends State<OwnerHome> {
           ? _field(profile, 'address')
           : _field(profile, 'location');
       if (addrStr.isNotEmpty) {
-        addresses.add(Address(street: addrStr, label: const Label(AddressLabel.work)));
+        addresses.add(
+          Address(street: addrStr, label: const Label(AddressLabel.work)),
+        );
       }
 
       final websites = <Website>[];
       if (profile.publicProfileUrl.isNotEmpty) {
-        websites.add(Website(url: profile.publicProfileUrl, label: const Label(WebsiteLabel.homepage)));
+        websites.add(
+          Website(
+            url: profile.publicProfileUrl,
+            label: const Label(WebsiteLabel.homepage),
+          ),
+        );
       }
       final customWeb = _field(profile, 'website');
       if (customWeb.isNotEmpty && customWeb != profile.publicProfileUrl) {
-        websites.add(Website(url: customWeb, label: const Label(WebsiteLabel.work)));
+        websites.add(
+          Website(url: customWeb, label: const Label(WebsiteLabel.work)),
+        );
       }
 
       final orgs = <Organization>[];
-      if (profile.company.trim().isNotEmpty || profile.title.trim().isNotEmpty) {
-        orgs.add(Organization(
-          name: profile.company.trim(),
-          jobTitle: profile.title.trim(),
-        ));
+      if (profile.company.trim().isNotEmpty ||
+          profile.title.trim().isNotEmpty) {
+        orgs.add(
+          Organization(
+            name: profile.company.trim(),
+            jobTitle: profile.title.trim(),
+          ),
+        );
       }
 
       final notes = <Note>[];
@@ -497,11 +520,7 @@ class _Identity extends StatelessWidget {
                   width: 36,
                   height: 36,
                   child: Center(
-                    child: Icon(
-                      Icons.ios_share,
-                      color: textColor,
-                      size: 18,
-                    ),
+                    child: Icon(Icons.ios_share, color: textColor, size: 18),
                   ),
                 ),
               ),
@@ -518,7 +537,12 @@ class _Identity extends StatelessWidget {
                 minimumSize: const Size(0, 36),
               ),
               onPressed: onEdit,
-              icon: TapIcon(lucide.square_pen, size: 16, color: textColor, onTap: onEdit),
+              icon: TapIcon(
+                lucide.square_pen,
+                size: 16,
+                color: textColor,
+                onTap: onEdit,
+              ),
               label: const Text(
                 'Edit',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
@@ -669,7 +693,10 @@ class _Avatar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: AppConstants.btnSecondaryColor(context),
-        border: Border.all(color: AppConstants.avatarBorderColor(context), width: 3),
+        border: Border.all(
+          color: AppConstants.avatarBorderColor(context),
+          width: 3,
+        ),
         image: image == null
             ? null
             : DecorationImage(image: image, fit: BoxFit.cover),
@@ -693,7 +720,9 @@ class _LinkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = AppConstants.isDark(context);
-    final muted = dark ? AppConstants.textMuted : AppConstants.textMutedColor(context);
+    final muted = dark
+        ? AppConstants.textMuted
+        : AppConstants.textMutedColor(context);
     return Material(
       color: AppConstants.cardColor(context),
       shape: RoundedRectangleBorder(
@@ -742,7 +771,9 @@ class _LinkRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: dark ? const Color(0xFFE4E4E7) : AppConstants.textColor(context),
+                        color: dark
+                            ? const Color(0xFFE4E4E7)
+                            : AppConstants.textColor(context),
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
@@ -750,10 +781,7 @@ class _LinkRow extends StatelessWidget {
                   ],
                 ),
               ),
-              TapIcon(
-                lucide.chevron_right,
-                color: muted,
-              ),
+              TapIcon(lucide.chevron_right, color: muted),
             ],
           ),
         ),
@@ -782,10 +810,14 @@ class _ActionButton extends StatelessWidget {
     final dark = AppConstants.isDark(context);
     final color = enabled
         ? (dark ? Colors.white : AppConstants.textColor(context))
-        : (dark ? AppConstants.textMuted : AppConstants.textMutedColor(context));
+        : (dark
+              ? AppConstants.textMuted
+              : AppConstants.textMutedColor(context));
     return Expanded(
       child: Material(
-        color: dark ? AppConstants.card : AppConstants.btnSecondaryColor(context),
+        color: dark
+            ? AppConstants.card
+            : AppConstants.btnSecondaryColor(context),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -796,9 +828,18 @@ class _ActionButton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (icon != null)
-                  TapIcon(icon!, size: 18, color: color, onTap: enabled ? onTap : null)
+                  TapIcon(
+                    icon!,
+                    size: 18,
+                    color: color,
+                    onTap: enabled ? onTap : null,
+                  )
                 else
-                  BrandMark(iconKey: iconKey ?? 'phone', size: 18, color: color),
+                  BrandMark(
+                    iconKey: iconKey ?? 'phone',
+                    size: 18,
+                    color: color,
+                  ),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
@@ -901,7 +942,10 @@ String _ownerPhone(ProfileData profile) {
   final phone = profile.phone.trim();
   if (phone.isNotEmpty) return phone;
   final whatsapp = _field(profile, 'whatsapp');
-  final match = RegExp(r'wa\.me/(\d+)', caseSensitive: false).firstMatch(whatsapp);
+  final match = RegExp(
+    r'wa\.me/(\d+)',
+    caseSensitive: false,
+  ).firstMatch(whatsapp);
   if (match != null) return match.group(1)!;
   return whatsapp;
 }

@@ -44,6 +44,19 @@ class NoteStore extends ChangeNotifier {
         } catch (_) {}
       }
       _notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      var reset = false;
+      for (var i = 0; i < _notes.length; i++) {
+        final note = _notes[i];
+        if (note.uploaded) continue;
+        if (note.status != 'uploading' &&
+            note.status != 'transcribing' &&
+            note.status != 'summarizing') {
+          continue;
+        }
+        _notes[i] = note.copyWith(status: 'pending', error: '');
+        reset = true;
+      }
+      if (reset) await _write();
       _loaded = true;
     }
     await _releaseStuckNotes();
@@ -60,7 +73,9 @@ class NoteStore extends ChangeNotifier {
       final stale = !note.createdAt.isAfter(cutoff);
       if (hasMeeting && !stale) continue;
       _notes[i] = note.copyWith(
-        status: note.audioPath == null || note.audioPath!.isEmpty ? 'error' : 'ready',
+        status: note.audioPath == null || note.audioPath!.isEmpty
+            ? 'error'
+            : 'ready',
         error:
             'Transcript unavailable. Cloud transcription was not connected when this was recorded. You can still play the audio.',
       );
@@ -128,17 +143,34 @@ class NoteStore extends ChangeNotifier {
 
   Future<void> delete(String id) async {
     await ensureLoaded();
-    final current = find(id);
-    _notes.removeWhere((item) => item.id == id);
-    await _write();
-    final path = current?.audioPath ?? '';
-    if (path.isNotEmpty) {
-      try {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
-      } catch (_) {}
-    }
+    final current = detach(id);
+    await purgeAudio(current?.audioPath);
+  }
+
+  SavedNote? detach(String id) {
+    final index = _notes.indexWhere((item) => item.id == id);
+    if (index < 0) return null;
+    final note = _notes.removeAt(index);
     notifyListeners();
+    _write();
+    return note;
+  }
+
+  void restore(SavedNote note) {
+    _notes.removeWhere((item) => item.id == note.id);
+    _notes.add(note);
+    _notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    notifyListeners();
+    _write();
+  }
+
+  Future<void> purgeAudio(String? path) async {
+    final value = path?.trim() ?? '';
+    if (value.isEmpty) return;
+    try {
+      final file = File(value);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
   }
 
   Future<Directory> _root() async {
@@ -158,11 +190,18 @@ class NoteStore extends ChangeNotifier {
     return File('${root.path}/notes.json');
   }
 
-  Future<void> _write() async {
-    final file = await _file();
-    await file.writeAsString(
-      jsonEncode({'notes': _notes.map((item) => item.toJson()).toList()}),
-    );
+  Future<void>? _writeChain;
+
+  Future<void> _write() {
+    final snapshot = _notes.map((item) => item.toJson()).toList();
+    final next = (_writeChain ?? Future<void>.value()).then((_) async {
+      try {
+        final file = await _file();
+        await file.writeAsString(jsonEncode({'notes': snapshot}));
+      } catch (_) {}
+    });
+    _writeChain = next;
+    return next;
   }
 
   Future<String?> _copyMedia(String? sourcePath, String name) async {

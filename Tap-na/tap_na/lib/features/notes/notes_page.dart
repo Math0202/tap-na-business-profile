@@ -14,11 +14,39 @@ import 'note_sync.dart';
 import 'record_note_page.dart';
 import 'saved_note.dart';
 
-const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 class NotesPage extends StatefulWidget {
-  const NotesPage({super.key});
+  const NotesPage({
+    super.key,
+    required this.search,
+    required this.onRecordingChanged,
+  });
+
+  final TextEditingController search;
+  final ValueChanged<bool> onRecordingChanged;
 
   @override
   State<NotesPage> createState() => _NotesPageState();
@@ -26,6 +54,16 @@ class NotesPage extends StatefulWidget {
 
 class _NotesPageState extends State<NotesPage> {
   final _navigatorKey = GlobalKey<NavigatorState>();
+  late final _RecordRouteObserver _routes = _RecordRouteObserver(
+    widget.onRecordingChanged,
+  );
+
+  @override
+  void dispose() {
+    final notify = widget.onRecordingChanged;
+    WidgetsBinding.instance.addPostFrameCallback((_) => notify(false));
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,10 +78,11 @@ class _NotesPageState extends State<NotesPage> {
       },
       child: Navigator(
         key: _navigatorKey,
+        observers: [_routes],
         onGenerateRoute: (settings) {
           return MaterialPageRoute<void>(
             settings: settings,
-            builder: (_) => const _NotesList(),
+            builder: (_) => _NotesList(search: widget.search),
           );
         },
       ),
@@ -51,16 +90,42 @@ class _NotesPageState extends State<NotesPage> {
   }
 }
 
+class _RecordRouteObserver extends NavigatorObserver {
+  _RecordRouteObserver(this.onChanged);
+
+  final ValueChanged<bool> onChanged;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _emit(route);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _emit(previousRoute);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _emit(previousRoute);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _emit(newRoute);
+
+  void _emit(Route<dynamic>? route) {
+    onChanged(route?.settings.name == 'record');
+  }
+}
+
 class _NotesList extends StatefulWidget {
-  const _NotesList();
+  const _NotesList({required this.search});
+
+  final TextEditingController search;
 
   @override
   State<_NotesList> createState() => _NotesListState();
 }
 
 class _NotesListState extends State<_NotesList> {
-  final _search = TextEditingController();
-
   @override
   void initState() {
     super.initState();
@@ -70,98 +135,74 @@ class _NotesListState extends State<_NotesList> {
   }
 
   @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final text = AppConstants.textColor(context);
+    const recordLift = 18.0 + 48.0 + 12.0;
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: Listenable.merge([NoteStore.instance, ContactStore.instance]),
+          listenable: Listenable.merge([
+            NoteStore.instance,
+            ContactStore.instance,
+            widget.search,
+          ]),
           builder: (context, _) {
-            final query = _search.text.trim().toLowerCase();
+            final query = widget.search.text.trim().toLowerCase();
             final notes = NoteStore.instance.notes
-                .where((note) => query.isEmpty || note.title.toLowerCase().contains(query))
+                .where(
+                  (note) =>
+                      query.isEmpty || note.title.toLowerCase().contains(query),
+                )
                 .toList();
             final groups = _groupByDay(notes);
             return Stack(
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      child: Text(
-                        textAlign: TextAlign.center,
-                        'My AI Notes',
-                        style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppConstants.cardColor(context),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppConstants.borderColor(context)),
-                        ),
-                        child: TextField(
-                          controller: _search,
-                          onChanged: (_) => setState(() {}),
-                          style: TextStyle(color: text),
-                          decoration: InputDecoration(
-                            hintText: 'Search notes',
-                            hintStyle: TextStyle(color: AppConstants.textSecondaryColor(context)),
-                            prefixIcon: Icon(Icons.search, color: text),
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                notes.isEmpty
+                    ? Center(
+                        child: Text(
+                          query.isEmpty
+                              ? 'Your recorded notes will show up here.'
+                              : 'No notes match that search.',
+                          style: TextStyle(
+                            color: AppConstants.textSecondaryColor(context),
                           ),
                         ),
-                      ),
-                    ),
-                    Expanded(
-                      child: notes.isEmpty
-                          ? Center(
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(
+                          20,
+                          kToolbarHeight + 8,
+                          20,
+                          180,
+                        ),
+                        children: [
+                          for (final group in groups) ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
                               child: Text(
-                                query.isEmpty
-                                    ? 'Your recorded notes will show up here.'
-                                    : 'No notes match that search.',
-                                style: TextStyle(color: AppConstants.textSecondaryColor(context)),
-                              ),
-                            )
-                          : ListView(
-                              padding: const EdgeInsets.fromLTRB(20, 8, 20, 180),
-                              children: [
-                                for (final group in groups) ...[
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                                    child: Text(
-                                      group.label,
-                                      style: TextStyle(
-                                        color: AppConstants.textSecondaryColor(context),
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
+                                group.label,
+                                style: TextStyle(
+                                  color: AppConstants.textSecondaryColor(
+                                    context,
                                   ),
-                                  for (final note in group.notes) ...[
-                                    _NoteTile(note: note),
-                                    const SizedBox(height: 8),
-                                  ],
-                                ],
-                              ],
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
-                    ),
-                  ],
-                ),
+                            for (final note in group.notes) ...[
+                              _NoteTile(
+                                note: note,
+                                onDismissed: () => _deleteNote(note),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                          ],
+                        ],
+                      ),
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 96,
+                  bottom: recordLift,
                   child: Center(child: _RecordNowButton(onPressed: _record)),
                 ),
               ],
@@ -172,11 +213,36 @@ class _NotesListState extends State<_NotesList> {
     );
   }
 
+  void _deleteNote(SavedNote note) {
+    NoteStore.instance.detach(note.id);
+    final bottom = 18 + MediaQuery.viewPaddingOf(context).bottom + 72;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(
+          SnackBar(
+            content: const Text('Note deleted'),
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () => NoteStore.instance.restore(note),
+            ),
+          ),
+        )
+        .closed
+        .then((reason) {
+          if (reason == SnackBarClosedReason.action) return;
+          NoteStore.instance.purgeAudio(note.audioPath);
+        });
+  }
+
   Future<void> _record() async {
     final note = await NoteStore.instance.create();
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => RecordNotePage(note: note)),
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'record'),
+        builder: (_) => RecordNotePage(note: note),
+      ),
     );
   }
 }
@@ -192,7 +258,11 @@ class _RecordNowButton extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
         boxShadow: const [
-          BoxShadow(color: Color(0x40000000), blurRadius: 30, offset: Offset(0, 10)),
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 30,
+            offset: Offset(0, 10),
+          ),
         ],
       ),
       child: ClipRRect(
@@ -210,7 +280,11 @@ class _RecordNowButton extends StatelessWidget {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0x8CFFFFFF), Color(0x2EFFFFFF), Color(0x47FFFFFF)],
+                    colors: [
+                      Color(0x8CFFFFFF),
+                      Color(0x2EFFFFFF),
+                      Color(0x47FFFFFF),
+                    ],
                     stops: [0, 0.42, 1],
                   ),
                   border: Border.all(color: const Color(0x73FFFFFF)),
@@ -271,9 +345,10 @@ String _dayLabel(DateTime local) {
 }
 
 class _NoteTile extends StatelessWidget {
-  const _NoteTile({required this.note});
+  const _NoteTile({required this.note, required this.onDismissed});
 
   final SavedNote note;
+  final VoidCallback onDismissed;
 
   @override
   Widget build(BuildContext context) {
@@ -281,13 +356,14 @@ class _NoteTile extends StatelessWidget {
     final when = note.createdAt.toLocal();
     final time =
         '${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}';
+    final activity = note.activityLabel;
     final contacts = ContactStore.instance.contacts
         .where((contact) => note.contactIds.contains(contact.id))
         .toList();
     return Dismissible(
       key: ValueKey(note.id),
       direction: DismissDirection.endToStart,
-      onDismissed: (_) => NoteStore.instance.delete(note.id),
+      onDismissed: (_) => onDismissed(),
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
@@ -304,7 +380,9 @@ class _NoteTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           onTap: () {
             Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => NoteDetailPage(noteId: note.id)),
+              MaterialPageRoute<void>(
+                builder: (_) => NoteDetailPage(noteId: note.id),
+              ),
             );
           },
           child: Padding(
@@ -319,16 +397,42 @@ class _NoteTile extends StatelessWidget {
                         note.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 16),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        time,
                         style: TextStyle(
-                          color: AppConstants.textSecondaryColor(context),
-                          fontSize: 13,
+                          color: text,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
                         ),
                       ),
+                      const SizedBox(height: 4),
+                      if (activity != null)
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppConstants.textSecondaryColor(context),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              activity,
+                              style: TextStyle(
+                                color: AppConstants.textSecondaryColor(context),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Text(
+                          time,
+                          style: TextStyle(
+                            color: AppConstants.textSecondaryColor(context),
+                            fontSize: 13,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -359,7 +463,10 @@ class _AvatarStack extends StatelessWidget {
       child: Stack(
         children: [
           for (var i = 0; i < shown.length; i++)
-            Positioned(left: i * overlap, child: _MiniAvatar(contact: shown[i], size: size)),
+            Positioned(
+              left: i * overlap,
+              child: _MiniAvatar(contact: shown[i], size: size),
+            ),
         ],
       ),
     );
@@ -375,14 +482,19 @@ class _MiniAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final photo = contact.photoPath;
-    final hasPhoto = photo != null && photo.isNotEmpty && File(photo).existsSync();
+    final hasPhoto =
+        photo != null && photo.isNotEmpty && File(photo).existsSync();
     return CircleAvatar(
       radius: size / 2,
       backgroundColor: AppConstants.btnSecondaryColor(context),
       backgroundImage: hasPhoto ? FileImage(File(photo)) : null,
       child: hasPhoto
           ? null
-          : TapIcon(lucide.user, size: 14, color: AppConstants.textColor(context)),
+          : TapIcon(
+              lucide.user,
+              size: 14,
+              color: AppConstants.textColor(context),
+            ),
     );
   }
 }

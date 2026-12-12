@@ -1354,7 +1354,9 @@ async function finishStoredVoiceNote(env, { profileId, noteId, title, bytes, con
     })
   }
   try {
+    await patch({ status: 'transcribing' })
     const transcript = await transcribeStoredAudio(env, bytes)
+    await patch({ status: 'summarizing' })
     const summary = await summarizeStoredTranscript(env, transcript, title, contacts)
     const ready = {
       status: 'ready',

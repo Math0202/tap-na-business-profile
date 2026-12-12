@@ -132,36 +132,51 @@ class _ScanPageState extends State<ScanPage> {
 
   Widget _preview() {
     final scanner = _scanner;
+    final camera = _camera;
+    final cameraReady = camera != null && camera.value.isInitialized;
     if (_mode == ScanMode.qr && scanner != null) {
       return MobileScanner(controller: scanner, onDetect: _onDetect);
     }
-    final camera = _camera;
-    if (camera != null && camera.value.isInitialized) {
+    if (_mode != ScanMode.qr && cameraReady) {
       return CameraPreview(camera);
     }
+    if (scanner != null) {
+      return MobileScanner(controller: scanner, onDetect: _onDetect);
+    }
+    if (cameraReady) return CameraPreview(camera);
     return const ColoredBox(color: Colors.black);
   }
 
   void _setMode(ScanMode mode) {
     if (_mode == mode || _busy) return;
+    final previous = _mode;
     setState(() {
       _mode = mode;
       _torch = false;
       _error = null;
     });
-    _openCamera();
+    final stayOnCamera = previous != ScanMode.qr && mode != ScanMode.qr;
+    final cameraLive = _camera != null && _camera!.value.isInitialized;
+    if (stayOnCamera && cameraLive) {
+      _camera!.setFlashMode(FlashMode.off).then((_) {}, onError: (_) {});
+      return;
+    }
+    final keepPreview = _scanner != null || cameraLive;
+    _openCamera(replaceQuietly: keepPreview);
   }
 
-  Future<void> _openCamera() async {
+  Future<void> _openCamera({bool replaceQuietly = false}) async {
     final ticket = ++_ticket;
     final previousScanner = _scanner;
     final previousCamera = _camera;
-    _scanner = null;
-    _camera = null;
-    await previousScanner?.dispose();
-    await previousCamera?.dispose();
-    if (!mounted || ticket != _ticket) return;
-    setState(() => _error = null);
+    if (!replaceQuietly) {
+      _scanner = null;
+      _camera = null;
+      await previousScanner?.dispose();
+      await previousCamera?.dispose();
+      if (!mounted || ticket != _ticket) return;
+      setState(() => _error = null);
+    }
 
     final permission = await Permission.camera.request();
     if (!mounted || ticket != _ticket) return;
@@ -180,7 +195,18 @@ class _ScanPageState extends State<ScanPage> {
           await scanner.dispose();
           return;
         }
-        setState(() => _scanner = scanner);
+        setState(() {
+          _scanner = scanner;
+          _error = null;
+        });
+        if (replaceQuietly) {
+          await previousCamera?.dispose();
+          if (mounted &&
+              ticket == _ticket &&
+              identical(_camera, previousCamera)) {
+            setState(() => _camera = null);
+          }
+        }
         return;
       }
 
@@ -208,7 +234,18 @@ class _ScanPageState extends State<ScanPage> {
         await controller.dispose();
         return;
       }
-      setState(() => _camera = controller);
+      setState(() {
+        _camera = controller;
+        _error = null;
+      });
+      if (replaceQuietly) {
+        await previousScanner?.dispose();
+        if (mounted &&
+            ticket == _ticket &&
+            identical(_scanner, previousScanner)) {
+          setState(() => _scanner = null);
+        }
+      }
     } catch (_) {
       if (!mounted || ticket != _ticket) return;
       setState(() => _error = 'Could not open the camera.');
@@ -373,7 +410,11 @@ class _ModeToggle extends StatelessWidget {
     );
   }
 
-  Widget _chip(String label, ScanMode value, lucide.LucideAnimatedIconData icon) {
+  Widget _chip(
+    String label,
+    ScanMode value,
+    lucide.LucideAnimatedIconData icon,
+  ) {
     final selected = mode == value;
     final color = selected ? const Color(0xFF0A0A0A) : const Color(0x99000000);
     return Expanded(
@@ -546,120 +587,182 @@ class _RoundControl extends StatelessWidget {
   }
 }
 
-class _ScanOverlay extends StatelessWidget {
+class _ScanOverlay extends StatefulWidget {
   const _ScanOverlay({required this.mode});
 
   final ScanMode mode;
+
+  @override
+  State<_ScanOverlay> createState() => _ScanOverlayState();
+}
+
+class _ScanOverlayState extends State<_ScanOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  ScanMode _from = ScanMode.qr;
+  ScanMode _to = ScanMode.qr;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = widget.mode;
+    _to = widget.mode;
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      value: 1,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _ScanOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode == widget.mode) return;
+    _from = oldWidget.mode;
+    _to = widget.mode;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
-        final hole = _holeFor(size, mode);
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            CustomPaint(
-              size: size,
-              painter: _FramePainter(hole: hole),
-            ),
-            Positioned(
-              left: 20,
-              right: 20,
-              top: math.max(16.0, hole.top - 76.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Text(
-                    'Scan contact information',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Capture name & Company info, we will add the info to your contacts.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xD9FFFFFF),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (mode == ScanMode.card)
-              Positioned.fromRect(
-                rect: hole,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.all(20),
-                    alignment: Alignment.center,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(
-                          Icons.business_center_outlined,
-                          color: Color(0x55FFFFFF),
-                          size: 32,
+        return AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = Curves.easeInOut.transform(_controller.value);
+            final hole = Rect.lerp(
+              _scanHole(size, _from),
+              _scanHole(size, _to),
+              t,
+            )!;
+            final cardOpacity = _to == ScanMode.card
+                ? 1.0
+                : (_from == ScanMode.card ? 1 - t : 0.0);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                CustomPaint(
+                  size: size,
+                  painter: _FramePainter(hole: hole),
+                ),
+                Positioned(
+                  left: 20,
+                  right: 20,
+                  top: math.max(16.0, hole.top - 76.0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Text(
+                        'Scan contact information',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.2,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 8),
+                          ],
                         ),
-                        SizedBox(height: 8),
-                        Text(
-                          'FULL NAME',
-                          style: TextStyle(
-                            color: Color(0x66FFFFFF),
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 2.0,
-                          ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Capture name & Company info, we will add the info to your contacts.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xD9FFFFFF),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 8),
+                          ],
                         ),
-                        SizedBox(height: 4),
-                        Text(
-                          'COMPANY',
-                          style: TextStyle(
-                            color: Color(0x44FFFFFF),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-          ],
+                if (cardOpacity > 0.01)
+                  Positioned.fromRect(
+                    rect: hole,
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: cardOpacity.clamp(0.0, 1.0),
+                        child: Container(
+                          padding: const EdgeInsets.all(20),
+                          alignment: Alignment.center,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: const [
+                              Icon(
+                                Icons.business_center_outlined,
+                                color: Color(0x55FFFFFF),
+                                size: 32,
+                              ),
+                              SizedBox(height: 8),
+                              Text(
+                                'FULL NAME',
+                                style: TextStyle(
+                                  color: Color(0x66FFFFFF),
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 2.0,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'COMPANY',
+                                style: TextStyle(
+                                  color: Color(0x44FFFFFF),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 1.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         );
       },
     );
   }
+}
 
-  Rect _holeFor(Size size, ScanMode mode) {
-    final center = size.center(Offset.zero);
-    switch (mode) {
-      case ScanMode.qr:
-        final side = math.min(size.width * 0.72, size.height * 0.62);
-        return Rect.fromCenter(center: center, width: side, height: side);
-      case ScanMode.card:
-        var width = math.min(size.width * 0.88, size.height);
-        var height = width / 1.65;
-        if (height > size.height * 0.48) {
-          height = size.height * 0.48;
-          width = height * 1.65;
-        }
-        return Rect.fromCenter(center: center, width: width, height: height);
-      case ScanMode.badge:
-        final side = math.min(size.width * 0.72, size.height * 0.62);
-        return Rect.fromCenter(center: center, width: side, height: side);
-    }
+Rect _scanHole(Size size, ScanMode mode) {
+  final center = size.center(Offset.zero);
+  switch (mode) {
+    case ScanMode.qr:
+      final side = math.min(size.width * 0.72, size.height * 0.62);
+      return Rect.fromCenter(center: center, width: side, height: side);
+    case ScanMode.card:
+      var width = math.min(size.width * 0.88, size.height);
+      var height = width / 1.65;
+      if (height > size.height * 0.48) {
+        height = size.height * 0.48;
+        width = height * 1.65;
+      }
+      return Rect.fromCenter(center: center, width: width, height: height);
+    case ScanMode.badge:
+      var height = math.min(size.height * 0.70, size.width * 0.62 * 1.55);
+      var width = height / 1.55;
+      if (width > size.width * 0.78) {
+        width = size.width * 0.78;
+        height = width * 1.55;
+      }
+      return Rect.fromCenter(center: center, width: width, height: height);
   }
 }
 

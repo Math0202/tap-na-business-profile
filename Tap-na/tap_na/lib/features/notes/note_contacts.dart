@@ -78,8 +78,13 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
                         style: TextStyle(color: text),
                         decoration: InputDecoration(
                           hintText: 'Search contacts',
-                          hintStyle: TextStyle(color: AppConstants.textMutedColor(context)),
-                          prefixIcon: Icon(Icons.search, color: AppConstants.textMutedColor(context)),
+                          hintStyle: TextStyle(
+                            color: AppConstants.textMutedColor(context),
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search,
+                            color: AppConstants.textMutedColor(context),
+                          ),
                           filled: true,
                           fillColor: AppConstants.elevatedColor(context),
                           border: OutlineInputBorder(
@@ -106,7 +111,9 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
                       ? Center(
                           child: Text(
                             'No contacts yet.',
-                            style: TextStyle(color: AppConstants.textSecondaryColor(context)),
+                            style: TextStyle(
+                              color: AppConstants.textSecondaryColor(context),
+                            ),
                           ),
                         )
                       : ListView.builder(
@@ -125,10 +132,19 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
                                   }
                                 });
                               },
-                              title: Text(contact.displayName, style: TextStyle(color: text)),
+                              title: Text(
+                                contact.displayName,
+                                style: TextStyle(color: text),
+                              ),
                               subtitle: Text(
-                                contact.phone.isEmpty ? contact.company : contact.phone,
-                                style: TextStyle(color: AppConstants.textSecondaryColor(context)),
+                                contact.phone.isEmpty
+                                    ? contact.company
+                                    : contact.phone,
+                                style: TextStyle(
+                                  color: AppConstants.textSecondaryColor(
+                                    context,
+                                  ),
+                                ),
                               ),
                             );
                           },
@@ -209,8 +225,11 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
 
   Future<SavedContact?> _fromPhoneBook() async {
     try {
-      final status = await FlutterContacts.permissions.request(PermissionType.read);
-      if (status != PermissionStatus.granted && status != PermissionStatus.limited) {
+      final status = await FlutterContacts.permissions.request(
+        PermissionType.read,
+      );
+      if (status != PermissionStatus.granted &&
+          status != PermissionStatus.limited) {
         return null;
       }
       final people = await FlutterContacts.getAll(
@@ -246,8 +265,12 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
         name: picked.displayName ?? '',
         phone: picked.phones.isEmpty ? '' : picked.phones.first.number,
         email: picked.emails.isEmpty ? '' : picked.emails.first.address,
-        company: picked.organizations.isEmpty ? '' : (picked.organizations.first.name ?? ''),
-        title: picked.organizations.isEmpty ? '' : (picked.organizations.first.jobTitle ?? ''),
+        company: picked.organizations.isEmpty
+            ? ''
+            : (picked.organizations.first.name ?? ''),
+        title: picked.organizations.isEmpty
+            ? ''
+            : (picked.organizations.first.jobTitle ?? ''),
       );
     } catch (_) {
       return null;
@@ -266,15 +289,33 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
-            TextField(controller: phone, decoration: const InputDecoration(labelText: 'Phone')),
-            TextField(controller: email, decoration: const InputDecoration(labelText: 'Email')),
-            TextField(controller: company, decoration: const InputDecoration(labelText: 'Company')),
+            TextField(
+              controller: name,
+              decoration: const InputDecoration(labelText: 'Name'),
+            ),
+            TextField(
+              controller: phone,
+              decoration: const InputDecoration(labelText: 'Phone'),
+            ),
+            TextField(
+              controller: email,
+              decoration: const InputDecoration(labelText: 'Email'),
+            ),
+            TextField(
+              controller: company,
+              decoration: const InputDecoration(labelText: 'Company'),
+            ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
         ],
       ),
     );
@@ -290,15 +331,105 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
 }
 
 Widget contactIconButton({required VoidCallback onTap}) {
-  return OutlinedButton.icon(
-    onPressed: onTap,
-    icon: const TapIcon(lucide.users, size: 18),
-    label: const Text('Link Contacts to note'),
-    style: OutlinedButton.styleFrom(
-      foregroundColor: Colors.white,
-      side: const BorderSide(color: Color(0x73FFFFFF)),
-      minimumSize: const Size.fromHeight(48),
-      shape: const StadiumBorder(),
-    ),
-  );
+  return LinkContactCard(onTap: onTap);
+}
+
+class LinkContactCard extends StatelessWidget {
+  const LinkContactCard({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppConstants.textColor(context);
+    return Material(
+      color: AppConstants.cardColor(context),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              TapIcon(lucide.users, size: 18, color: text),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Link a contact',
+                  style: TextStyle(
+                    color: text,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class LinkedContactCard extends StatelessWidget {
+  const LinkedContactCard({super.key, required this.contact, this.onRemove});
+
+  final SavedContact contact;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppConstants.textColor(context);
+    final detail = [
+      contact.company.trim(),
+      contact.phone.trim(),
+    ].where((part) => part.isNotEmpty).take(1).join();
+    return Material(
+      color: AppConstants.cardColor(context),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    contact.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: text,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                  if (detail.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppConstants.textSecondaryColor(context),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (onRemove != null)
+              IconButton(
+                tooltip: 'Remove contact',
+                onPressed: onRemove,
+                icon: Icon(Icons.close, color: text),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
