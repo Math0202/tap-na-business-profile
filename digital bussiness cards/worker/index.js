@@ -7,7 +7,8 @@
 import {
   runContactEnrichment,
   serializeContactRow,
-  downloadToMedia
+  downloadToMedia,
+  probeWebSearch
 } from './contact_enrichment.js'
 import {
   importBrandKit,
@@ -9805,6 +9806,18 @@ async function handleApi(request, env, url, ctx) {
     if (!profile) return bad('Unauthorized', 401)
     const migrated = await migrateCompaniesFromContacts(env, sb)
     return json({ ok: true, migrated })
+  }
+
+  if (pathname === '/api/app/contacts/websearch-test' && method === 'GET') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const q = String(url.searchParams.get('q') || '').trim()
+    if (!q) {
+      return bad('q query param required', 400)
+    }
+    const limit = Math.min(10, Math.max(1, Number(url.searchParams.get('limit')) || 5))
+    const result = await probeWebSearch(env, q, limit)
+    return json(result)
   }
 
   if (pathname === '/api/app/contacts/enrich' && method === 'POST') {

@@ -91,6 +91,118 @@ export function bannerQuery(company, country) {
   return `${company} ${countryLabelOf(country)} brand banner`.replace(/\s+/g, ' ').trim()
 }
 
+export function companyAddressQuery(company, country, domain = '') {
+  const place = countryLabelOf(country)
+  const host = String(domain || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .split('/')[0]
+  if (host) {
+    return `${quote(company)} ${place} (address OR "physical address" OR "head office" OR "contact us") site:${host}`
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+  return `${quote(company)} ${place} company address head office`
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function brandAddress(brand) {
+  if (!brand || typeof brand !== 'object') return ''
+  const nested = brand.address && typeof brand.address === 'object' ? brand.address : null
+  const parts = [
+    brand.address && typeof brand.address === 'string' ? brand.address : '',
+    nested?.street || nested?.line1 || nested?.address_line1 || '',
+    nested?.city || '',
+    nested?.region || nested?.state || '',
+    nested?.postal_code || nested?.zip || '',
+    nested?.country || '',
+    brand.location,
+    brand.headquarters,
+    brand.hq,
+    brand.indexed_at_location
+  ]
+    .map((p) => String(p || '').trim())
+    .filter(Boolean)
+  return [...new Set(parts)].join(', ').replace(/\s+,/g, ',').trim()
+}
+
+const WEB_SEARCH_PROVIDERS = ['ceramic', 'exa', 'linkup']
+
+function normalizeSearchItems(payload) {
+  const rows =
+    payload?.items ||
+    payload?.result?.items ||
+    payload?.results ||
+    (Array.isArray(payload?.result) ? payload.result : []) ||
+    []
+  return (Array.isArray(rows) ? rows : [])
+    .map((item) => ({
+      title: String(item.title || item.name || '').trim(),
+      url: String(item.url || item.link || '').trim(),
+      description: String(item.description || item.snippet || item.content || '').trim()
+    }))
+    .filter((item) => item.url)
+}
+
+/** Session-gated diagnostics from `/api/app/contacts/websearch-test`. */
+export async function probeWebSearch(env, query, limit = 5) {
+  const q = String(query || '').trim().slice(0, 1024)
+  const hasBinding = !!(env.AI && typeof env.AI.websearch === 'function')
+  if (!hasBinding) {
+    return { ok: false, query: q, error: 'env.AI.websearch binding missing', attempts: [] }
+  }
+  if (!q) {
+    return { ok: false, error: 'query required', attempts: [] }
+  }
+  const cap = Math.min(10, Math.max(1, limit))
+  const attempts = []
+  for (const provider of WEB_SEARCH_PROVIDERS) {
+    try {
+      const response = await env.AI.websearch({
+        gatewayId: 'default',
+        query: q,
+        provider,
+        limit: cap
+      })
+      const status = response.status
+      let payload = null
+      try {
+        payload = await response.json()
+      } catch {
+        payload = { raw: await response.text() }
+      }
+      const items = normalizeSearchItems(payload)
+      const attempt = { provider, status, itemCount: items.length }
+      if (!response.ok) {
+        attempt.error =
+          payload?.errors?.[0]?.message ||
+          payload?.error ||
+          payload?.message ||
+          `HTTP ${status}`
+      }
+      attempts.push(attempt)
+      if (response.ok && items.length) {
+        return { ok: true, query: q, provider, status, items, attempts }
+      }
+    } catch (err) {
+      attempts.push({ provider, error: err?.message || String(err) })
+    }
+  }
+  const all402 =
+    attempts.length > 0 && attempts.every((a) => a.status === 402)
+  return {
+    ok: false,
+    query: q,
+    error: all402
+      ? 'AI Gateway web search returned 402 (credits or provider API keys required)'
+      : 'no_results',
+    attempts,
+    items: []
+  }
+}
+
 function emailDomain(email) {
   const m = String(email || '')
     .trim()
@@ -118,26 +230,44 @@ function clipAbout(text, max = 160) {
 }
 
 async function webSearch(env, query, limit = 5) {
-  if (!env.AI?.websearch) return []
-  try {
-    const response = await env.AI.websearch({
-      gatewayId: 'default',
-      query,
-      provider: 'ceramic',
-      limit
-    })
-    const payload = await response.json()
-    const items = payload?.result?.items || payload?.items || payload?.results || []
-    return (Array.isArray(items) ? items : [])
-      .map((item) => ({
-        title: String(item.title || item.name || '').trim(),
-        url: String(item.url || item.link || '').trim(),
-        description: String(item.description || item.snippet || item.content || '').trim()
-      }))
-      .filter((item) => item.url)
-  } catch {
-    return []
+  const probe = await probeWebSearch(env, query, limit)
+  return probe.ok ? probe.items : []
+}
+
+function collectLinkedinHits(hits) {
+  const out = []
+  const seen = new Set()
+  const inUrl =
+    /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[a-zA-Z0-9_%./-]+/gi
+  const push = (title, url, description) => {
+    let link = String(url || '').trim()
+    if (!/\/linkedin\.com\/in\//i.test(link)) {
+      const m = `${title} ${description}`.match(inUrl)
+      link = m?.[0] || ''
+    }
+    if (!/\/linkedin\.com\/in\//i.test(link)) return
+    try {
+      const u = new URL(link.split('?')[0])
+      const key = u.toString().toLowerCase()
+      if (seen.has(key)) return
+      seen.add(key)
+      out.push({
+        title: String(title || 'LinkedIn').trim(),
+        url: u.toString(),
+        description: String(description || '').trim()
+      })
+    } catch {
+      /* skip */
+    }
   }
+  for (const h of hits || []) {
+    push(h.title, h.url, h.description)
+    const hay = `${h.title} ${h.description} ${h.url}`
+    for (const m of hay.matchAll(inUrl)) {
+      push(h.title, m[0], h.description)
+    }
+  }
+  return out
 }
 
 async function rankWithAi(env, task, items) {
@@ -595,6 +725,24 @@ export async function runContactEnrichment(
   try {
     await patchStage(sb, env, contactId, profileId, enrichment, 'Starting…')
 
+    const webProbe = await probeWebSearch(
+      env,
+      `${name} ${company} ${countryLabel}`.replace(/\s+/g, ' ').trim(),
+      2
+    )
+    let webSearchWarning = ''
+    if (!webProbe.ok) {
+      if (webProbe.error?.includes('402')) {
+        webSearchWarning =
+          'LinkedIn, photos, and address need Cloudflare AI Gateway web search. Add gateway credits or Ceramic/Exa/Linkup API keys on the default gateway.'
+      } else if (webProbe.error?.includes('binding missing')) {
+        webSearchWarning = 'Web search binding is missing on this Worker deployment.'
+      }
+      if (webSearchWarning) {
+        await patchContact(sb, env, contactId, profileId, { error: webSearchWarning })
+      }
+    }
+
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company…')
     const seededWebsite = knownWebsite || (fromEmail ? `https://${fromEmail}` : '')
     companyRow = await resolveCompany(env, sb, {
@@ -672,26 +820,25 @@ export async function runContactEnrichment(
     }
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding LinkedIn…')
-    let linkedinHits = await webSearch(env, linkedinQuery(name, company, countryLabel), 5)
-    linkedinHits = linkedinHits.filter((h) => /linkedin\.com\/in\//i.test(h.url))
+    const linkedinQueries = [
+      linkedinQuery(name, company, countryLabel),
+      `${name} ${company} ${countryLabel} LinkedIn profile`.replace(/\s+/g, ' ').trim(),
+      `site:linkedin.com/in ${name} ${company}`.replace(/\s+/g, ' ').trim()
+    ]
+    let linkedinHits = []
+    for (const q of linkedinQueries) {
+      linkedinHits.push(...(await webSearch(env, q, 6)))
+    }
+    for (const variant of nameVariants(name).slice(0, 2)) {
+      linkedinHits.push(...(await webSearch(env, linkedinQuery(variant, company, countryLabel), 5)))
+    }
+    linkedinHits = collectLinkedinHits(linkedinHits)
     let linkedinRank = await rankWithAi(
       env,
       `Pick the best LinkedIn profile URL for person "${name}" at "${company}" in ${countryLabel}. Only linkedin.com/in links.`,
       linkedinHits
     )
-    if ((!linkedinRank.pick || linkedinRank.confidence < 0.5) && nameVariants(name).length > 1) {
-      for (const variant of nameVariants(name).slice(1)) {
-        const more = (await webSearch(env, linkedinQuery(variant, company, countryLabel), 5)).filter((h) =>
-          /linkedin\.com\/in\//i.test(h.url)
-        )
-        const ranked = await rankWithAi(env, `Pick LinkedIn for "${variant}" at "${company}".`, more)
-        if (ranked.pick && ranked.confidence > (linkedinRank.confidence || 0)) {
-          linkedinRank = ranked
-          break
-        }
-      }
-    }
-    if (linkedinRank.pick && linkedinRank.confidence >= 0.4) {
+    if (linkedinRank.pick && linkedinRank.confidence >= 0.35) {
       enrichment.linkedin = candidate(linkedinRank.pick.url, linkedinRank.confidence, 'web_search')
     }
 
@@ -733,14 +880,40 @@ export async function runContactEnrichment(
       }
     }
 
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding location…')
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company address…')
     if (!enrichment.location?.value) {
+      const fromBrand = brandAddress(brand)
+      if (fromBrand) {
+        enrichment.location = candidate(fromBrand, 0.8, 'logo.dev.brand')
+      }
+    }
+    if (!enrichment.location?.value) {
+      const addressHits = await webSearch(
+        env,
+        companyAddressQuery(company, countryLabel, domain),
+        5
+      )
+      const contactHits = await webSearch(
+        env,
+        `${quote(company)} ${countryLabel} contact address office`.replace(/\s+/g, ' ').trim(),
+        4
+      )
+      const addressEvidence = [
+        ...addressHits.slice(0, 5).map((h) => `${h.title}\n${h.url}\n${h.description}`),
+        ...contactHits.slice(0, 3).map((h) => `${h.title}\n${h.url}\n${h.description}`),
+        brand?.description || '',
+        aboutEvidence
+      ]
+        .filter(Boolean)
+        .join('\n\n')
       const loc = await extractWithAi(
         env,
-        `Extract a city/region location for "${name}" / "${company}" if clearly stated. Else empty.`,
-        aboutEvidence
+        `Extract the company office / physical address for "${company}" in ${countryLabel}. Prefer a full street address. If only city/region is stated, return that. Never invent an address.`,
+        addressEvidence
       )
-      if (loc.value) enrichment.location = candidate(loc.value, loc.confidence, 'web_search')
+      if (loc.value && loc.confidence >= 0.35) {
+        enrichment.location = candidate(loc.value, loc.confidence, 'web_search')
+      }
     }
 
     if (!enrichment.logo) {

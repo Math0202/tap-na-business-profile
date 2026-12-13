@@ -1,0 +1,10 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "tap-na-websearch-probe",
+  "account_id": "90cfcc1f7ec6362997f8b063c094c308",
+  "main": "websearch_probe_worker.js",
+  "compatibility_date": "2026-12-13",
+  "ai": {
+    "binding": "AI"
+  }
+}
