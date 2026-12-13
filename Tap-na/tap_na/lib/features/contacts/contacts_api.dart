@@ -87,10 +87,11 @@ class ContactsApi {
               'kind': kind,
             }),
           )
-          .timeout(const Duration(seconds: 45));
+          .timeout(const Duration(seconds: 90));
       final json = _decode(response);
       return CardScanFields.fromJson(
         Map<String, dynamic>.from(json['fields'] as Map? ?? {}),
+        warning: (json['warning'] as String? ?? '').trim(),
       );
     } on TimeoutException {
       throw ContactsApiException('Reading the card timed out. Try again.');
@@ -257,6 +258,7 @@ class CardScanFields {
     this.email = '',
     this.website = '',
     this.location = '',
+    this.warning = '',
   });
 
   final String firstName;
@@ -268,8 +270,12 @@ class CardScanFields {
   final String email;
   final String website;
   final String location;
+  final String warning;
 
-  factory CardScanFields.fromJson(Map<String, dynamic> json) {
+  factory CardScanFields.fromJson(
+    Map<String, dynamic> json, {
+    String warning = '',
+  }) {
     final first = (json['firstName'] as String? ?? '').trim();
     final last = (json['lastName'] as String? ?? '').trim();
     var name = (json['name'] as String? ?? '').trim();
@@ -286,6 +292,7 @@ class CardScanFields {
       email: (json['email'] as String? ?? '').trim(),
       website: (json['website'] as String? ?? '').trim(),
       location: (json['location'] as String? ?? '').trim(),
+      warning: warning,
     );
   }
 }

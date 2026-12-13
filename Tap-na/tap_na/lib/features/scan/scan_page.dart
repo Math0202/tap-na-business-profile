@@ -415,42 +415,37 @@ class _ScanPageState extends State<ScanPage> {
   Future<void> _readCardPhoto(String path) async {
     final badge = _mode == ScanMode.badge;
     setState(() => _busy = true);
+    var fields = const CardScanFields();
+    String? hint;
     try {
       final encoded = await _encodeScanImage(path);
-      final fields = await ContactsApi().scanCard(
+      fields = await ContactsApi().scanCard(
         imageBase64: encoded.base64,
         mimeType: encoded.mime,
         kind: badge ? 'event_badge' : 'business_card',
       );
-      if (!mounted) return;
-      await showAppModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: AppConstants.card,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (context) => _CardResultSheet(
-          photoPath: path,
-          fields: fields,
-          source: badge ? 'event_badge' : 'business_card',
-        ),
-      );
+      if (fields.warning.isNotEmpty) hint = fields.warning;
     } catch (err) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppConstants.card,
-          content: Text(
-            err is ContactsApiException
-                ? err.message
-                : 'Could not read this photo. Try again.',
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      hint = err is ContactsApiException
+          ? err.message
+          : 'Type name and company from the photo.';
     }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await showAppModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppConstants.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => _CardResultSheet(
+        photoPath: path,
+        fields: fields,
+        source: badge ? 'event_badge' : 'business_card',
+        hint: hint,
+      ),
+    );
   }
 
   Future<void> _capture() async {
@@ -1119,11 +1114,13 @@ class _CardResultSheet extends StatefulWidget {
     required this.photoPath,
     required this.fields,
     required this.source,
+    this.hint,
   });
 
   final String photoPath;
   final CardScanFields fields;
   final String source;
+  final String? hint;
 
   @override
   State<_CardResultSheet> createState() => _CardResultSheetState();
@@ -1276,6 +1273,13 @@ class _CardResultSheetState extends State<_CardResultSheet> {
                 fit: BoxFit.cover,
               ),
             ),
+            if (widget.hint != null && widget.hint!.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                widget.hint!,
+                style: const TextStyle(color: Color(0xFFFBBF24), height: 1.35),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _name,

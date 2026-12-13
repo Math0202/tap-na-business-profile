@@ -124,14 +124,62 @@ function fieldsFromProse(text) {
     const re = new RegExp(`(?:^|\\n)\\s*${key}\\s*[:\\-]\\s*(.+)`, 'i')
     return clip(raw.match(re)?.[1] || '', 120)
   }
+  const skip = /^(json|null|undefined|n\/a|none|unknown|not (visible|provided|found)|i (can'?t|cannot)|the (image|photo)|sure|here)/i
+  const unnamed = lines.filter(
+    (line) =>
+      !skip.test(line) &&
+      !/@/.test(line) &&
+      !/^\+?\d/.test(line) &&
+      !/^https?:/i.test(line) &&
+      line.length < 80
+  )
   return {
-    name: labeled('name') || labeled('full name'),
-    company: labeled('company') || labeled('organisation') || labeled('organization'),
+    name: labeled('name') || labeled('full name') || unnamed[0] || '',
+    company:
+      labeled('company') ||
+      labeled('organisation') ||
+      labeled('organization') ||
+      unnamed[1] ||
+      '',
     title: labeled('title') || labeled('role') || labeled('job'),
     phone: labeled('phone') || labeled('mobile') || labeled('tel') || phone,
     email: labeled('email') || email,
     website: labeled('website') || labeled('web') || website,
     location: labeled('address') || labeled('location')
+  }
+}
+
+const CARD_SCHEMA = {
+  type: 'json_schema',
+  json_schema: {
+    name: 'business_card',
+    strict: true,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'firstName',
+        'lastName',
+        'name',
+        'company',
+        'title',
+        'phone',
+        'email',
+        'website',
+        'location'
+      ],
+      properties: {
+        firstName: { type: 'string' },
+        lastName: { type: 'string' },
+        name: { type: 'string' },
+        company: { type: 'string' },
+        title: { type: 'string' },
+        phone: { type: 'string' },
+        email: { type: 'string' },
+        website: { type: 'string' },
+        location: { type: 'string' }
+      }
+    }
   }
 }
 
@@ -149,10 +197,61 @@ function dataUrl(base64, mimeType) {
 
 function promptForKind(kind) {
   const badge = kind === 'event_badge'
-  return `Look at the photo. It is a ${badge ? 'printed event badge / name tag' : 'printed business card'}.
-Read every visible line of text, then fill this JSON from that text. Copy spelling exactly. Do not leave name or company empty if any person or organisation text is visible.
-JSON only:
+  return `This image is a photograph of a ${badge ? 'event name badge' : 'business card'}.
+Transcribe the printed text. Then output JSON with the person's name and organisation.
 {"firstName":"","lastName":"","name":"","company":"","title":"","phone":"","email":"","website":"","location":""}`
+}
+
+function fieldsFromModel(raw) {
+  const parsed = parseJsonObject(raw)
+  const fromJson = normalizeCardFields(parsed || {})
+  const fromProse = normalizeCardFields(fieldsFromProse(raw))
+  return normalizeCardFields({
+    ...fromProse,
+    ...Object.fromEntries(Object.entries(fromJson).filter(([, value]) => value))
+  })
+}
+
+async function runVision(env, prompt, image) {
+  const payloads = [
+    { prompt, image, max_tokens: 600, temperature: 0 },
+    {
+      messages: [
+        { role: 'system', content: 'Read printed text from the attached photo. Reply with JSON only.' },
+        { role: 'user', content: prompt }
+      ],
+      image,
+      max_tokens: 600,
+      temperature: 0
+    },
+    {
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: image } }
+          ]
+        }
+      ],
+      max_tokens: 600,
+      temperature: 0,
+      response_format: CARD_SCHEMA
+    }
+  ]
+  let lastErr = null
+  for (const payload of payloads) {
+    try {
+      const out = await env.AI.run(VISION_MODEL, payload)
+      const raw = modelText(out)
+      if (raw) return raw
+    } catch (err) {
+      lastErr = err
+      if (isLicenseError(err)) throw err
+    }
+  }
+  if (lastErr) throw lastErr
+  return ''
 }
 
 function modelText(out) {
@@ -197,53 +296,32 @@ export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
 
   const image = dataUrl(clean, mimeType)
   const prompt = promptForKind(kind === 'event_badge' ? 'event_badge' : 'business_card')
-  // Workers AI Llama vision expects the photo on `image`, not OpenAI image_url parts.
-  const payload = {
-    messages: [
-      {
-        role: 'system',
-        content:
-          'You read printed cards. Copy visible text into JSON. Do not refuse a clear photo.'
-      },
-      { role: 'user', content: prompt }
-    ],
-    image,
-    max_tokens: 500,
-    temperature: 0
-  }
 
   await ensureLlamaVisionLicense(env)
 
-  let out
+  let raw = ''
   try {
-    out = await env.AI.run(VISION_MODEL, payload)
+    raw = await runVision(env, prompt, image)
   } catch (err) {
-    if (!isLicenseError(err)) {
+    if (isLicenseError(err)) {
+      llamaVisionReady = false
+      await ensureLlamaVisionLicense(env)
+      raw = await runVision(env, prompt, image)
+    } else {
       const wrapped = new Error(
         errorText(err) || 'Could not read this photo. Try again.'
       )
       wrapped.status = 502
       throw wrapped
     }
-    llamaVisionReady = false
-    await ensureLlamaVisionLicense(env)
-    out = await env.AI.run(VISION_MODEL, payload)
   }
 
-  const raw = modelText(out)
-  const parsed = parseJsonObject(raw)
-  const fromJson = normalizeCardFields(parsed || {})
-  const fromProse = normalizeCardFields(fieldsFromProse(raw))
-  const fields = normalizeCardFields({
-    ...fromProse,
-    ...Object.fromEntries(Object.entries(fromJson).filter(([, value]) => value))
-  })
-  if (!fieldsAreUsable(fields)) {
-    const err = new Error(
-      'Could not read name or company from this photo. Try a closer, brighter shot of the printed side.'
-    )
-    err.status = 422
-    throw err
+  const fields = fieldsFromModel(raw)
+  return {
+    fields,
+    raw,
+    warning: fieldsAreUsable(fields)
+      ? ''
+      : 'Could not auto-fill name and company. Type them from the photo.'
   }
-  return { fields, raw }
 }

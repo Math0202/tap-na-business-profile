@@ -9833,7 +9833,12 @@ async function handleApi(request, env, url, ctx) {
     if (!imageBase64) return bad('imageBase64 is required')
     try {
       const result = await parseCardImage(env, { imageBase64, mimeType, kind })
-      return json({ ok: true, fields: result.fields, raw: result.raw })
+      return json({
+        ok: true,
+        fields: result.fields,
+        warning: result.warning || '',
+        raw: result.raw
+      })
     } catch (err) {
       return bad(err?.message || 'Could not read this photo', err?.status || 500)
     }
