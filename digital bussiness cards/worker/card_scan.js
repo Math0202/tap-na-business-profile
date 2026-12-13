@@ -88,14 +88,50 @@ export function fieldsAreUsable(fields) {
 }
 
 function parseJsonObject(text) {
-  const raw = String(text || '').trim()
+  const raw = String(text || '')
+    .trim()
+    .replace(/```(?:json)?/gi, '')
+    .replace(/```/g, '')
+    .trim()
   if (!raw) return null
   const match = raw.match(/\{[\s\S]*\}/)
   if (!match) return null
   try {
     return JSON.parse(match[0])
   } catch {
-    return null
+    try {
+      return JSON.parse(match[0].replace(/,\s*}/g, '}').replace(/,\s*]/g, ']'))
+    } catch {
+      return null
+    }
+  }
+}
+
+function fieldsFromProse(text) {
+  const raw = String(text || '').replace(/\r/g, '')
+  if (!raw.trim()) return {}
+  const email = raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || ''
+  const website =
+    raw.match(/https?:\/\/[^\s)]+/i)?.[0] ||
+    raw.match(/\bwww\.[^\s)]+/i)?.[0] ||
+    ''
+  const phone = raw.match(/(\+?\d[\d\s().-]{7,}\d)/)?.[1] || ''
+  const lines = raw
+    .split('\n')
+    .map((line) => line.replace(/^[-*#\d.)\s]+/, '').trim())
+    .filter((line) => line && !/^json$/i.test(line) && !line.startsWith('{'))
+  const labeled = (key) => {
+    const re = new RegExp(`(?:^|\\n)\\s*${key}\\s*[:\\-]\\s*(.+)`, 'i')
+    return clip(raw.match(re)?.[1] || '', 120)
+  }
+  return {
+    name: labeled('name') || labeled('full name'),
+    company: labeled('company') || labeled('organisation') || labeled('organization'),
+    title: labeled('title') || labeled('role') || labeled('job'),
+    phone: labeled('phone') || labeled('mobile') || labeled('tel') || phone,
+    email: labeled('email') || email,
+    website: labeled('website') || labeled('web') || website,
+    location: labeled('address') || labeled('location')
   }
 }
 
@@ -113,23 +149,31 @@ function dataUrl(base64, mimeType) {
 
 function promptForKind(kind) {
   const badge = kind === 'event_badge'
-  return `Read the ${badge ? 'event badge / name tag' : 'business card'} in the photo.
-Extract only text that is clearly visible. Never invent values. Use empty strings when a field is missing.
-Reply with JSON only:
-{"firstName":"","lastName":"","name":"","company":"","title":"","phone":"","email":"","website":"","location":""}
-name is the person's full name. company is the organisation. title is job title or role.`
+  return `Look at the photo. It is a ${badge ? 'printed event badge / name tag' : 'printed business card'}.
+Read every visible line of text, then fill this JSON from that text. Copy spelling exactly. Do not leave name or company empty if any person or organisation text is visible.
+JSON only:
+{"firstName":"","lastName":"","name":"","company":"","title":"","phone":"","email":"","website":"","location":""}`
 }
 
 function modelText(out) {
   if (!out) return ''
   if (typeof out === 'string') return out
+  const choice = out.choices?.[0] || out.result?.choices?.[0]
+  const content = choice?.message?.content
+  const fromContent = Array.isArray(content)
+    ? content.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('\n')
+    : content
+  const result = out.result
   return String(
     out.response ||
-      out.result?.response ||
+      (typeof result === 'string' ? result : '') ||
+      result?.response ||
+      fromContent ||
+      choice?.text ||
       out.description ||
       out.text ||
       ''
-  )
+  ).trim()
 }
 
 export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
@@ -153,23 +197,19 @@ export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
 
   const image = dataUrl(clean, mimeType)
   const prompt = promptForKind(kind === 'event_badge' ? 'event_badge' : 'business_card')
+  // Workers AI Llama vision expects the photo on `image`, not OpenAI image_url parts.
   const payload = {
     messages: [
       {
         role: 'system',
         content:
-          'You extract contact details from photos of cards and badges. Reply with JSON only. Never invent facts.'
+          'You read printed cards. Copy visible text into JSON. Do not refuse a clear photo.'
       },
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: image } }
-        ]
-      }
+      { role: 'user', content: prompt }
     ],
-    max_tokens: 400,
-    temperature: 0.1
+    image,
+    max_tokens: 500,
+    temperature: 0
   }
 
   await ensureLlamaVisionLicense(env)
@@ -192,9 +232,16 @@ export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
 
   const raw = modelText(out)
   const parsed = parseJsonObject(raw)
-  const fields = normalizeCardFields(parsed || {})
+  const fromJson = normalizeCardFields(parsed || {})
+  const fromProse = normalizeCardFields(fieldsFromProse(raw))
+  const fields = normalizeCardFields({
+    ...fromProse,
+    ...Object.fromEntries(Object.entries(fromJson).filter(([, value]) => value))
+  })
   if (!fieldsAreUsable(fields)) {
-    const err = new Error('Could not read name or company from this photo. Try a closer, brighter shot.')
+    const err = new Error(
+      'Could not read name or company from this photo. Try a closer, brighter shot of the printed side.'
+    )
     err.status = 422
     throw err
   }

@@ -390,16 +390,19 @@ class _ScanPageState extends State<ScanPage> {
 
   Future<({String base64, String mime})> _encodeScanImage(String path) async {
     var bytes = await File(path).readAsBytes();
-    var mime = 'image/jpeg';
-    if (bytes.lengthInBytes > 900 * 1024) {
+    var mime = path.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    if (bytes.lengthInBytes > 1500 * 1024) {
       final codec = await instantiateImageCodec(bytes, targetWidth: 1280);
       final frame = await codec.getNextFrame();
       final png = await frame.image.toByteData(format: ImageByteFormat.png);
       frame.image.dispose();
-      if (png != null) {
-        bytes = png.buffer.asUint8List();
-        mime = 'image/png';
+      if (png == null) {
+        throw ContactsApiException(
+          'Photo is too large. Try a closer shot of the card.',
+        );
       }
+      bytes = png.buffer.asUint8List();
+      mime = 'image/png';
     }
     if (bytes.lengthInBytes > 1500 * 1024) {
       throw ContactsApiException(
