@@ -58,7 +58,7 @@ class _ContactsPageState extends State<ContactsPage> {
 
   void _startEnrichmentPolling() {
     _enrichPoll?.cancel();
-    _enrichPoll = Timer.periodic(const Duration(seconds: 2), (_) {
+    _enrichPoll = Timer.periodic(const Duration(seconds: 1), (_) {
       unawaited(_pollEnriching());
     });
   }
@@ -86,11 +86,13 @@ class _ContactsPageState extends State<ContactsPage> {
                   ? snap.linkedinUrl
                   : contact.linkedinUrl,
               logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
-              bannerUrl: snap.bannerUrl.isNotEmpty
-                  ? snap.bannerUrl
-                  : contact.bannerUrl,
               photoUrl:
                   snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
+              bannerUrl: snap.photoUrl.isNotEmpty
+                  ? snap.photoUrl
+                  : (snap.bannerUrl.isNotEmpty
+                        ? snap.bannerUrl
+                        : contact.bannerUrl),
               title: snap.title.isNotEmpty ? snap.title : contact.title,
               about: snap.about.isNotEmpty ? snap.about : contact.about,
               location:
@@ -134,6 +136,7 @@ class _ContactsPageState extends State<ContactsPage> {
             bannerUrl: snap.bannerUrl,
             photoUrl: snap.photoUrl,
             photoPath: existing?.photoPath,
+            cardImagePath: existing?.cardImagePath,
             audioPath: existing?.audioPath,
             logoPath: existing?.logoPath,
             bannerPath: existing?.bannerPath,
@@ -331,6 +334,9 @@ class _ContactTile extends StatelessWidget {
           child: Row(
             children: [
               _ContactListAvatar(
+                key: ValueKey(
+                  '${contact.id}-${contact.photoUrl}-${contact.logoUrl}-${contact.photoPath}',
+                ),
                 contact: contact,
                 image: avatar,
                 logoAsAvatar: logoAsAvatar,
@@ -420,6 +426,7 @@ class _ContactTile extends StatelessWidget {
 
 class _ContactListAvatar extends StatelessWidget {
   const _ContactListAvatar({
+    super.key,
     required this.contact,
     required this.image,
     required this.logoAsAvatar,

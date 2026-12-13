@@ -5,6 +5,8 @@ import 'package:tap_na/features/contacts/contact_store.dart';
 import 'package:tap_na/features/contacts/saved_contact.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('contact store round trips a saved contact', () async {
     final dir = await Directory.systemTemp.createTemp('tapna_contacts');
     addTearDown(() => dir.delete(recursive: true));

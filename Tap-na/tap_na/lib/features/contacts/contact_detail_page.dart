@@ -247,6 +247,19 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     );
   }
 
+  Future<void> _viewBusinessCard(SavedContact contact) async {
+    final path = contact.cardImagePath;
+    if (path == null || path.trim().isEmpty) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _BusinessCardViewer(
+          name: contact.displayName,
+          imagePath: path,
+        ),
+      ),
+    );
+  }
+
   Future<void> _recordNote(SavedContact contact) async {
     final note = await NoteStore.instance.create(
       title: 'Note · ${contact.displayName}',
@@ -468,7 +481,12 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    _ContactAvatar(contact: contact),
+                    _ContactAvatar(
+                      key: ValueKey(
+                        '${contact.id}-${contact.photoUrl}-${contact.logoUrl}-${contact.photoPath}',
+                      ),
+                      contact: contact,
+                    ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Padding(
@@ -573,6 +591,18 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              if (contactHasCardImage(contact))
+                ActionChip(
+                  onPressed: () => _viewBusinessCard(contact),
+                  avatar: const Icon(Icons.badge_outlined, size: 16),
+                  label: const Text('View business card'),
+                  backgroundColor: AppConstants.elevatedColor(context),
+                  side: BorderSide(color: AppConstants.borderColor(context)),
+                  labelStyle: TextStyle(
+                    color: text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ActionChip(
                 onPressed: () => _recordNote(contact),
                 avatar: const Icon(Icons.mic_none, size: 16),
@@ -1344,6 +1374,38 @@ class _CountryDialSheetState extends State<_CountryDialSheet> {
   }
 }
 
+class _BusinessCardViewer extends StatelessWidget {
+  const _BusinessCardViewer({required this.name, required this.imagePath});
+
+  final String name;
+  final String imagePath;
+
+  @override
+  Widget build(BuildContext context) {
+    final file = File(imagePath);
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(name.trim().isEmpty ? 'Business card' : name),
+      ),
+      body: Center(
+        child: file.existsSync()
+            ? InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4,
+                child: Image.file(file, fit: BoxFit.contain),
+              )
+            : Text(
+                'This card image is no longer on the device.',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.8)),
+              ),
+      ),
+    );
+  }
+}
+
 class _ContactBanner extends StatelessWidget {
   const _ContactBanner({required this.contact});
 
@@ -1397,7 +1459,7 @@ class _ContactBannerFade extends StatelessWidget {
 }
 
 class _ContactAvatar extends StatelessWidget {
-  const _ContactAvatar({required this.contact});
+  const _ContactAvatar({super.key, required this.contact});
 
   final SavedContact contact;
 

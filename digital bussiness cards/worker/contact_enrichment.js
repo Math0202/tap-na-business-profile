@@ -794,6 +794,19 @@ async function patchStage(sb, env, contactId, profileId, enrichment, stage) {
   })
 }
 
+async function persistLiveMedia(sb, env, contactId, profileId, enrichment) {
+  const photo = enrichment.photo?.value || ''
+  await patchContact(sb, env, contactId, profileId, {
+    status: 'enriching',
+    enrichment,
+    logo_url: enrichment.logo?.value || '',
+    photo_url: photo,
+    banner_url: photo || enrichment.banner?.value || '',
+    website: enrichment.website?.value || '',
+    linkedin_url: enrichment.linkedin?.value || ''
+  })
+}
+
 export async function runContactEnrichment(
   env,
   sb,
@@ -839,8 +852,8 @@ export async function runContactEnrichment(
       website: enrichment.website?.value || '',
       linkedin_url: enrichment.linkedin?.value || '',
       logo_url: enrichment.logo?.value || '',
-      banner_url: enrichment.banner?.value || '',
       photo_url: enrichment.photo?.value || '',
+      banner_url: enrichment.photo?.value || enrichment.banner?.value || '',
       about: enrichment.about?.value || knownAbout || '',
       location: enrichment.location?.value || knownLocation || '',
       error
@@ -927,12 +940,6 @@ export async function runContactEnrichment(
       if (!enrichment.about?.value && brand.description) {
         enrichment.about = candidate(clipAbout(brand.description), 0.9, 'logo.dev.brand')
       }
-      const bannerSrc = brand.social_banners?.[0]?.url
-      if (bannerSrc) {
-        await patchStage(sb, env, contactId, profileId, enrichment, 'Finding banner…')
-        const stored = await downloadToMedia(env, profileId, contactId, 'banner', bannerSrc)
-        if (stored) enrichment.banner = candidate(stored, 0.85, 'logo.dev.brand')
-      }
       if (!enrichment.website?.value && brand.domain) {
         enrichment.website = candidate(`https://${brand.domain}`, 0.75, 'logo.dev.brand')
       }
@@ -942,6 +949,7 @@ export async function runContactEnrichment(
     const logoDisplay = displayLogoUrl(companyRow) || logoCdnUrl(env, domain)
     if (logoDisplay) {
       enrichment.logo = candidate(logoDisplay, 0.95, 'logo.dev.cdn')
+      await persistLiveMedia(sb, env, contactId, profileId, enrichment)
     }
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding LinkedIn…')
@@ -986,6 +994,7 @@ export async function runContactEnrichment(
       const photoHit = headshotFromHits(linkedinHits, name)
       if (photoHit && !enrichment.photo?.value) {
         enrichment.photo = photoHit
+        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
       }
     }
 
@@ -1069,29 +1078,12 @@ export async function runContactEnrichment(
       const fallbackLogo = displayLogoUrl(companyRow) || logoCdnUrl(env, domain) || faviconUrl(domain)
       if (fallbackLogo) {
         enrichment.logo = candidate(fallbackLogo, 0.8, 'logo.dev.cdn')
-      }
-    }
-
-    if (hasTime() && !enrichment.banner) {
-      await patchStage(sb, env, contactId, profileId, enrichment, 'Finding banner…')
-      let bannerUrl = ''
-      if (enrichment.website?.value) bannerUrl = await extractOgImage(enrichment.website.value)
-      if (!bannerUrl && hasTime()) {
-        const bannerHits = await webSearch(env, bannerQuery(company, countryLabel), 5)
-        const bannerRank = await rankWithAi(
-          env,
-          `Pick a wide brand/cover banner image for company "${company}", not a headshot.`,
-          bannerHits
-        )
-        if (bannerRank.pick && bannerRank.confidence >= 0.4) bannerUrl = bannerRank.pick.url
-      }
-      if (bannerUrl) {
-        const stored = await downloadToMedia(env, profileId, contactId, 'banner', bannerUrl)
-        if (stored) enrichment.banner = candidate(stored, 0.65, 'web_search')
+        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
       }
     }
 
     if (enrichment.photo?.value) {
+      await persistLiveMedia(sb, env, contactId, profileId, enrichment)
       const stored = await downloadToMedia(
         env,
         profileId,
@@ -1104,16 +1096,22 @@ export async function runContactEnrichment(
           ...enrichment.photo,
           value: stored
         }
+        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
       }
     } else if (hasTime()) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
       try {
         const staff = await findStaffPhoto(env, domain, name, company, country, deadline)
         if (staff?.value) {
+          enrichment.photo = candidate(staff.value, staff.confidence, staff.source, {
+            pageUrl: staff.pageUrl
+          })
+          await persistLiveMedia(sb, env, contactId, profileId, enrichment)
           const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
           enrichment.photo = candidate(stored || staff.value, staff.confidence, staff.source, {
             pageUrl: staff.pageUrl
           })
+          await persistLiveMedia(sb, env, contactId, profileId, enrichment)
         }
       } catch {
         /* leave photo empty — never stick on Finding photo… */
@@ -1147,8 +1145,13 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
         website: enrichment.website?.value || row.website || '',
         linkedin_url: enrichment.linkedin?.value || row.linkedin_url || '',
         logo_url: enrichment.logo?.value || row.logo_url || '',
-        banner_url: enrichment.banner?.value || row.banner_url || '',
         photo_url: enrichment.photo?.value || row.photo_url || '',
+        banner_url:
+          enrichment.photo?.value ||
+          enrichment.banner?.value ||
+          row.photo_url ||
+          row.banner_url ||
+          '',
         about: enrichment.about?.value || row.about || '',
         location: enrichment.location?.value || row.location || '',
         updated_at: new Date().toISOString()
@@ -1165,7 +1168,12 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
     linkedin_url: enrichment.linkedin?.value || row.linkedin_url || '',
     photo_url: enrichment.photo?.value || row.photo_url || '',
     logo_url: enrichment.logo?.value || row.logo_url || '',
-    banner_url: enrichment.banner?.value || row.banner_url || '',
+    banner_url:
+      enrichment.photo?.value ||
+      enrichment.banner?.value ||
+      row.photo_url ||
+      row.banner_url ||
+      '',
     about: enrichment.about?.value || row.about || '',
     location: enrichment.location?.value || row.location || ''
   }
@@ -1191,7 +1199,7 @@ export function serializeContactRow(row, env = null) {
     linkedinUrl: row.linkedin_url || '',
     photoUrl: row.photo_url || '',
     logoUrl: logoFromCompany || row.logo_url || '',
-    bannerUrl: row.banner_url || '',
+    bannerUrl: row.photo_url || row.banner_url || '',
     status: row.status || 'enriching',
     enrichmentStage: row.enrichment_stage || enrichment.stage || '',
     enrichment,

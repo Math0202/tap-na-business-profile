@@ -1227,7 +1227,7 @@ class _CardResultSheetState extends State<_CardResultSheet> {
         email: _email.text.trim(),
         website: _website.text.trim(),
         location: _location.text.trim(),
-        photoPath: widget.photoPath,
+        cardImagePath: widget.photoPath,
         enrichmentStatus: 'enriching',
         enrichmentStage: 'Starting…',
       );
@@ -1257,10 +1257,12 @@ class _CardResultSheetState extends State<_CardResultSheet> {
                   ? snap.linkedinUrl
                   : latest.linkedinUrl,
               logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
-              bannerUrl: snap.bannerUrl.isNotEmpty
-                  ? snap.bannerUrl
-                  : latest.bannerUrl,
               photoUrl: snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
+              bannerUrl: snap.photoUrl.isNotEmpty
+                  ? snap.photoUrl
+                  : (snap.bannerUrl.isNotEmpty
+                        ? snap.bannerUrl
+                        : latest.bannerUrl),
             ),
           );
         } catch (_) {}

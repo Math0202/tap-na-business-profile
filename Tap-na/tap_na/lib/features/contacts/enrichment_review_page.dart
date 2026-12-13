@@ -354,10 +354,13 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
       final acceptedLogo = _draft.logo?.accepted == true
           ? (snap.logoUrl.isNotEmpty ? snap.logoUrl : _draft.logo!.value)
           : '';
-      final acceptedBanner = _draft.banner?.accepted == true
-          ? _draft.banner!.value
-          : '';
+      final acceptedBanner = acceptedPhoto.isNotEmpty
+          ? acceptedPhoto
+          : (_draft.banner?.accepted == true ? _draft.banner!.value : '');
       String? localPhoto = contact.photoPath;
+      if (localPhoto != null && localPhoto == contact.cardImagePath) {
+        localPhoto = null;
+      }
       String? localLogo = contact.logoPath;
       if (acceptedPhoto.isNotEmpty) {
         localPhoto =

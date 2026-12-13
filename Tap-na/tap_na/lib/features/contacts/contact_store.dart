@@ -81,6 +81,7 @@ class ContactStore extends ChangeNotifier {
         note: contact.note.isNotEmpty ? contact.note : existing.note,
         tags: contact.tags.isNotEmpty ? contact.tags : existing.tags,
         photoPath: contact.photoPath ?? existing.photoPath,
+        cardImagePath: contact.cardImagePath ?? existing.cardImagePath,
         audioPath: contact.audioPath ?? existing.audioPath,
         logoPath: contact.logoPath ?? existing.logoPath,
         bannerPath: contact.bannerPath ?? existing.bannerPath,
@@ -107,6 +108,7 @@ class ContactStore extends ChangeNotifier {
     String enrichmentStage = '',
     List<String> tags = const [],
     String? photoPath,
+    String? cardImagePath,
     String? audioPath,
   }) async {
     await ensureLoaded();
@@ -132,6 +134,7 @@ class ContactStore extends ChangeNotifier {
           .where((tag) => tag.isNotEmpty)
           .toList(),
       photoPath: await _copyMedia(photoPath, 'photo_$id'),
+      cardImagePath: await _copyMedia(cardImagePath, 'card_$id'),
       audioPath: await _copyMedia(audioPath, 'audio_$id'),
     );
     _contacts.insert(0, contact);

@@ -236,6 +236,7 @@ class _AddContactPageState extends State<AddContactPage> {
             about: contact.about,
             location: contact.location,
             website: contact.website,
+            force: true,
           );
           final latest = ContactStore.instance.find(contact.id) ?? contact;
           await ContactStore.instance.update(
@@ -249,11 +250,13 @@ class _AddContactPageState extends State<AddContactPage> {
                   ? snap.linkedinUrl
                   : latest.linkedinUrl,
               logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
-              bannerUrl: snap.bannerUrl.isNotEmpty
-                  ? snap.bannerUrl
-                  : latest.bannerUrl,
               photoUrl:
                   snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
+              bannerUrl: snap.photoUrl.isNotEmpty
+                  ? snap.photoUrl
+                  : (snap.bannerUrl.isNotEmpty
+                        ? snap.bannerUrl
+                        : latest.bannerUrl),
             ),
           );
         } catch (_) {

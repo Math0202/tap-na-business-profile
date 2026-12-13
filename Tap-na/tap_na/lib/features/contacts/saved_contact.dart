@@ -170,6 +170,31 @@ class ContactEnrichment {
   }
 }
 
+bool contactIsCardScan(String source) =>
+    source == 'business_card' || source == 'event_badge';
+
+String? _nonEmpty(dynamic value) {
+  final text = (value as String?)?.trim();
+  if (text == null || text.isEmpty) return null;
+  return text;
+}
+
+String? _cardImagePathFromJson(Map<String, dynamic> json) {
+  final stored = _nonEmpty(json['cardImagePath']);
+  if (stored != null) return stored;
+  final source = (json['source'] as String? ?? '').trim();
+  if (contactIsCardScan(source)) return _nonEmpty(json['photoPath']);
+  return null;
+}
+
+String? _photoPathFromJson(Map<String, dynamic> json) {
+  final photo = _nonEmpty(json['photoPath']);
+  final card = _cardImagePathFromJson(json);
+  if (photo == null) return null;
+  if (photo == card) return null;
+  return photo;
+}
+
 class SavedContact {
   const SavedContact({
     required this.id,
@@ -184,6 +209,7 @@ class SavedContact {
     this.about = '',
     this.location = '',
     this.photoPath,
+    this.cardImagePath,
     this.audioPath,
     this.website = '',
     this.linkedinUrl = '',
@@ -211,6 +237,7 @@ class SavedContact {
   final String source;
   final DateTime createdAt;
   final String? photoPath;
+  final String? cardImagePath;
   final String? audioPath;
   final String website;
   final String linkedinUrl;
@@ -287,6 +314,7 @@ class SavedContact {
     String? location,
     String? source,
     String? photoPath,
+    String? cardImagePath,
     String? audioPath,
     String? website,
     String? linkedinUrl,
@@ -301,6 +329,7 @@ class SavedContact {
     ContactEnrichment? enrichment,
     List<String>? tags,
     bool clearPhoto = false,
+    bool clearCardImage = false,
     bool clearAudio = false,
     bool clearLogo = false,
     bool clearBanner = false,
@@ -321,6 +350,9 @@ class SavedContact {
       source: source ?? this.source,
       createdAt: createdAt,
       photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
+      cardImagePath: clearCardImage
+          ? null
+          : (cardImagePath ?? this.cardImagePath),
       audioPath: clearAudio ? null : (audioPath ?? this.audioPath),
       website: website ?? this.website,
       linkedinUrl: linkedinUrl ?? this.linkedinUrl,
@@ -351,6 +383,7 @@ class SavedContact {
       'source': source,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'photoPath': photoPath,
+      'cardImagePath': cardImagePath,
       'audioPath': audioPath,
       'website': website,
       'linkedinUrl': linkedinUrl,
@@ -383,7 +416,8 @@ class SavedContact {
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
-      photoPath: (json['photoPath'] as String?)?.trim(),
+      photoPath: _photoPathFromJson(json),
+      cardImagePath: _cardImagePathFromJson(json),
       audioPath: (json['audioPath'] as String?)?.trim(),
       website: (json['website'] as String? ?? '').trim(),
       linkedinUrl: (json['linkedinUrl'] as String? ?? '').trim(),

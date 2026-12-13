@@ -24,9 +24,26 @@ String? contactAvatarUrl(SavedContact contact) {
   return rasterUrl(contact.photoUrl) ?? rasterUrl(contact.logoUrl);
 }
 
+bool _isCardFile(SavedContact contact, String? path) {
+  final card = contact.cardImagePath?.trim();
+  final value = path?.trim();
+  if (value == null || value.isEmpty) return false;
+  if (card != null && card.isNotEmpty && card == value) return true;
+  return false;
+}
+
+bool contactHasCardImage(SavedContact contact) {
+  final path = contact.cardImagePath;
+  return path != null && path.trim().isNotEmpty && File(path).existsSync();
+}
+
 bool contactHasPhoto(SavedContact contact) {
   final path = contact.photoPath;
-  if (path != null && File(path).existsSync()) return true;
+  if (path != null &&
+      !_isCardFile(contact, path) &&
+      File(path).existsSync()) {
+    return true;
+  }
   return rasterUrl(contact.photoUrl) != null;
 }
 
@@ -77,21 +94,30 @@ Widget contactLogoCircle({
   );
 }
 
-ImageProvider? contactAvatarProvider(SavedContact contact) {
+ImageProvider? contactHeadshotProvider(SavedContact contact) {
   final path = contact.photoPath;
-  if (path != null && File(path).existsSync()) return FileImage(File(path));
+  if (path != null &&
+      !_isCardFile(contact, path) &&
+      File(path).existsSync()) {
+    return FileImage(File(path));
+  }
   final photo = rasterUrl(contact.photoUrl);
   if (photo != null) return NetworkImage(photo);
-  return contactLogoProvider(contact);
+  return null;
+}
+
+ImageProvider? contactAvatarProvider(SavedContact contact) {
+  return contactHeadshotProvider(contact) ?? contactLogoProvider(contact);
 }
 
 ImageProvider? contactBannerProvider(SavedContact contact) {
+  final headshot = contactHeadshotProvider(contact);
+  if (headshot != null) return headshot;
   final path = contact.bannerPath;
   if (path != null && File(path).existsSync()) return FileImage(File(path));
   final banner = rasterUrl(contact.bannerUrl);
   if (banner != null) return NetworkImage(banner);
-  // Fallback: company logo when no banner is available.
-  return contactLogoProvider(contact);
+  return null;
 }
 
 ImageProvider? contactLogoProvider(SavedContact contact) {
