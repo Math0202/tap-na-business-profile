@@ -273,6 +273,12 @@ function isSvgSource(sourceUrl, contentType = '') {
   )
 }
 
+const FETCH_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (compatible; TapNaContactEnrichment/1.1; +https://tapnam.com)',
+  Accept: 'text/html,application/xhtml+xml,image/*,*/*;q=0.8'
+}
+
 export async function downloadToMedia(env, profileId, contactId, kind, sourceUrl) {
   if (!sourceUrl) return ''
   if (isSvgSource(sourceUrl)) return ''
@@ -281,8 +287,9 @@ export async function downloadToMedia(env, profileId, contactId, kind, sourceUrl
     // Never scrape Logo.dev CDN for self-host (fair use). Use companies.cacheCompanyLogoFromApi instead.
     if (url.hostname.includes('img.logo.dev') || url.hostname === 'logo.dev') return ''
     const res = await fetch(url.toString(), {
-      headers: { 'User-Agent': 'TapNaContactEnrichment/1.0' },
-      redirect: 'follow'
+      headers: FETCH_HEADERS,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(12000)
     })
     if (!res.ok) return ''
     const type = res.headers.get('content-type') || 'image/png'
@@ -305,8 +312,9 @@ export async function downloadToMedia(env, profileId, contactId, kind, sourceUrl
 async function extractOgImage(pageUrl) {
   try {
     const res = await fetch(pageUrl, {
-      headers: { 'User-Agent': 'TapNaContactEnrichment/1.0' },
-      redirect: 'follow'
+      headers: FETCH_HEADERS,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(10000)
     })
     if (!res.ok) return ''
     const html = await res.text()
@@ -321,92 +329,187 @@ async function extractOgImage(pageUrl) {
   }
 }
 
-function extractHeadshotNearName(html, name, pageUrl, domain) {
-  const nameParts = String(name || '')
+function namePartsOf(name) {
+  return String(name || '')
     .toLowerCase()
     .split(/\s+/)
-    .filter((p) => p.length > 2)
+    .map((p) => p.replace(/[^a-z0-9'-]/g, ''))
+    .filter((p) => p.length > 1)
+}
+
+/** 0–3: how strongly haystack mentions the person. */
+function nameHitScore(haystack, parts) {
+  if (!parts.length || !haystack) return 0
+  const hits = parts.filter((p) => haystack.includes(p)).length
+  if (hits === parts.length) return 3
+  if (hits >= 2) return 2
+  if (hits === 1 && parts.some((p) => p.length >= 4 && haystack.includes(p))) return 1
+  return 0
+}
+
+function imageUrlsFromImgTag(tag) {
+  const urls = []
+  for (const attr of ['src', 'data-src', 'data-lazy-src', 'data-original', 'data-url', 'data-image']) {
+    const m = tag.match(new RegExp(`\\b${attr}=["']([^"']+)["']`, 'i'))
+    if (m?.[1]) urls.push(m[1].trim())
+  }
+  const srcset =
+    tag.match(/\bsrcset=["']([^"']+)["']/i)?.[1] ||
+    tag.match(/\bdata-srcset=["']([^"']+)["']/i)?.[1]
+  if (srcset) {
+    for (const part of srcset.split(',')) {
+      const u = part.trim().split(/\s+/)[0]
+      if (u) urls.push(u)
+    }
+  }
+  return [...new Set(urls)].filter(Boolean)
+}
+
+function isJunkImageUrl(url) {
+  return /logo|icon|sprite|favicon|wordmark|placeholder|spacer|blank|1x1|pixel\.|tracking/i.test(
+    url
+  )
+}
+
+function extractHeadshotNearName(html, name, pageUrl, domain) {
+  const nameParts = namePartsOf(name)
   if (!nameParts.length) return null
-  const lower = html.toLowerCase()
-  if (!nameParts.every((p) => lower.includes(p))) return null
+  const lower = String(html || '').toLowerCase()
+  const pageNameScore = nameHitScore(lower, nameParts)
+  if (pageNameScore < 1) return null
 
   const imgTagRe = /<img\b[^>]*>/gi
   let match
   const images = []
   while ((match = imgTagRe.exec(html))) {
     const tag = match[0]
-    const src =
-      tag.match(/\b(?:src|data-src)=["']([^"']+)["']/i)?.[1] ||
-      tag.match(/\bsrcset=["']([^"'\s,]+)/i)?.[1]
-    if (!src || /logo|icon|sprite|svg|favicon/i.test(src)) continue
+    const urls = imageUrlsFromImgTag(tag)
+    if (!urls.length) continue
     const alt = (tag.match(/\balt=["']([^"']*)["']/i)?.[1] || '').toLowerCase()
+    const title = (tag.match(/\btitle=["']([^"']*)["']/i)?.[1] || '').toLowerCase()
     const nearby = html
-      .slice(Math.max(0, match.index - 400), match.index + tag.length + 400)
+      .slice(Math.max(0, match.index - 600), match.index + tag.length + 600)
       .toLowerCase()
-    const nameInAlt = nameParts.every((p) => alt.includes(p))
-    const nameNearby = nameParts.every((p) => nearby.includes(p))
-    if (!nameInAlt && !nameNearby) continue
-    try {
-      images.push({
-        url: new URL(src, pageUrl).toString(),
-        score: nameInAlt ? 2 : 1
-      })
-    } catch {
-      /* skip */
+    const altScore = Math.max(nameHitScore(alt, nameParts), nameHitScore(title, nameParts))
+    const nearScore = nameHitScore(nearby, nameParts)
+    if (altScore < 1 && nearScore < 1) continue
+    for (const src of urls) {
+      if (isJunkImageUrl(src) || isSvgSource(src)) continue
+      let absolute = ''
+      try {
+        absolute = new URL(src, pageUrl).toString()
+      } catch {
+        continue
+      }
+      if (!/^https?:\/\//i.test(absolute)) continue
+      let score = altScore * 4 + nearScore * 2
+      if (/\/(team|people|staff|leadership|our-people|about|directors|management)\//i.test(absolute)) {
+        score += 3
+      }
+      if (/portrait|headshot|profile|photo|person|avatar/i.test(absolute + alt)) score += 2
+      if (domain && absolute.toLowerCase().includes(String(domain).toLowerCase())) score += 1
+      images.push({ url: absolute, score })
     }
   }
   images.sort((a, b) => b.score - a.score)
-  if (images[0]) {
-    return candidate(images[0].url, 0.75, `staff:${domain || 'web'}`, { pageUrl })
+  if (images[0] && images[0].score >= 2) {
+    const confidence = Math.min(0.92, 0.5 + images[0].score * 0.06)
+    return candidate(images[0].url, confidence, `staff:${domain || 'web'}`, { pageUrl })
   }
 
-  const og =
-    html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i) ||
-    html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i)
-  if (og?.[1] && !/logo|icon|sprite|svg/i.test(og[1])) {
-    try {
-      return candidate(new URL(og[1], pageUrl).toString(), 0.55, `staff:og:${domain || 'web'}`, {
-        pageUrl
-      })
-    } catch {
-      return null
+  // OG/Twitter image only when the page clearly mentions the person.
+  if (pageNameScore >= 2) {
+    const og =
+      html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i) ||
+      html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i) ||
+      html.match(/name=["']twitter:image["'][^>]*content=["']([^"']+)["']/i)
+    if (og?.[1] && !isJunkImageUrl(og[1]) && !isSvgSource(og[1])) {
+      try {
+        return candidate(new URL(og[1], pageUrl).toString(), 0.58, `staff:og:${domain || 'web'}`, {
+          pageUrl
+        })
+      } catch {
+        /* ignore */
+      }
     }
   }
   return null
 }
 
-async function findStaffPhoto(env, domain, name, company) {
-  // Primary: "{domain} {name}" — e.g. "ol.na Theresa Weitz", "namassets.com.na Tarah Shaanika"
+async function scrapeHeadshotFromPage(pageUrl, name, domain) {
+  try {
+    const res = await fetch(pageUrl, {
+      headers: FETCH_HEADERS,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(10000)
+    })
+    if (!res.ok) return null
+    const type = (res.headers.get('content-type') || '').toLowerCase()
+    // Direct image hit from search (rare but useful).
+    if (type.startsWith('image/') && !type.includes('svg')) {
+      return candidate(pageUrl, 0.7, `staff:direct:${domain || 'web'}`, { pageUrl })
+    }
+    let html = await res.text()
+    if (html.length > 1_500_000) html = html.slice(0, 1_500_000)
+    return extractHeadshotNearName(html, name, pageUrl, domain)
+  } catch {
+    return null
+  }
+}
+
+async function findStaffPhoto(env, domain, name, company, country = 'NA') {
+  const place = countryLabelOf(country)
+  // Prefer domain+name and team pages; keep company photo queries as fallback.
   const queries = [
     personPhotoQuery(domain, name),
+    domain && name ? `${domain} "${name}"` : '',
     domain ? `site:${domain} ${name}` : '',
-    domain ? `site:${domain} (team OR people OR staff OR leadership OR "our people") ${name}` : '',
+    domain
+      ? `site:${domain} (team OR people OR staff OR leadership OR "our people" OR directors) ${name}`
+      : '',
+    company ? `${quote(name)} ${quote(company)} ${place} (photo OR portrait OR headshot)` : '',
+    company ? `${quote(name)} ${quote(company)} team` : '',
     photoQuery(name, company)
-  ].filter(Boolean)
+  ]
+    .filter(Boolean)
+    .slice(0, 6)
+
   let best = null
   for (const query of queries) {
-    const hits = await webSearch(env, query, 5)
+    const hits = await webSearch(env, query, 6)
+    const pages = (hits || []).filter(
+      (h) =>
+        h?.url &&
+        !/linkedin\.com|facebook\.com|instagram\.com|twitter\.com|x\.com|tiktok\.com/i.test(h.url)
+    )
+    if (!pages.length) continue
+
     const ranked = await rankWithAi(
       env,
       `Pick the best page that shows a profile/headshot photo of "${name}" at "${company}"${
         domain ? ` (prefer pages on ${domain})` : ''
-      }. Prefer official staff/team/people/directory pages on the company domain. Reject linkedin.com and news aggregators.`,
-      hits.filter((h) => !/linkedin\.com/i.test(h.url))
+      }. Prefer official staff/team/people/directory pages on the company domain. Reject social networks and news aggregators.`,
+      pages
     )
-    if (!ranked.pick || ranked.confidence < 0.4) continue
-    try {
-      const res = await fetch(ranked.pick.url, {
-        headers: { 'User-Agent': 'TapNaContactEnrichment/1.0' }
-      })
-      if (!res.ok) continue
-      const html = await res.text()
-      const found = extractHeadshotNearName(html, name, ranked.pick.url, domain)
-      if (found && (!best || found.confidence > best.confidence)) {
-        best = { ...found, confidence: Math.max(found.confidence, ranked.confidence) }
+
+    const toTry = []
+    if (ranked.pick?.url) toTry.push(ranked.pick)
+    for (const hit of pages.slice(0, 4)) {
+      if (!toTry.some((item) => item.url === hit.url)) toTry.push(hit)
+    }
+
+    for (const page of toTry) {
+      const found = await scrapeHeadshotFromPage(page.url, name, domain)
+      if (!found?.value) continue
+      const boosted = {
+        ...found,
+        confidence: Math.max(
+          found.confidence,
+          ranked.pick?.url === page.url ? ranked.confidence || 0 : 0
+        )
       }
-      if (best && best.confidence >= 0.75) break
-    } catch {
-      /* continue */
+      if (!best || boosted.confidence > best.confidence) best = boosted
+      if (best.confidence >= 0.8) return best
     }
   }
   return best
@@ -660,14 +763,17 @@ export async function runContactEnrichment(
     }
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
-    const staff = await findStaffPhoto(env, domain, name, company)
-    if (staff?.value) {
-      const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
-      if (stored) {
-        enrichment.photo = candidate(stored, staff.confidence, staff.source, {
+    try {
+      const staff = await findStaffPhoto(env, domain, name, company, country)
+      if (staff?.value) {
+        const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
+        // Keep the remote URL for review even when media persist fails.
+        enrichment.photo = candidate(stored || staff.value, staff.confidence, staff.source, {
           pageUrl: staff.pageUrl
         })
       }
+    } catch {
+      /* leave photo empty — never stick on Finding photo… */
     }
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finishing…')
