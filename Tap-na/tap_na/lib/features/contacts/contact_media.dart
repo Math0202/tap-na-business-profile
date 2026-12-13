@@ -5,9 +5,21 @@ import 'package:flutter/material.dart';
 import '../../core/app_constants.dart';
 import 'saved_contact.dart';
 
+bool isJunkPhotoUrl(String? url) {
+  final lower = (url ?? '').trim().toLowerCase();
+  if (lower.isEmpty) return true;
+  if (lower.contains('static.licdn.com')) return true;
+  if (lower.contains('/aero-v1/')) return true;
+  if (lower.contains('licdn.com/aero')) return true;
+  if (lower.contains('ghost') || lower.contains('default-photo')) return true;
+  if (lower.contains('placeholder') || lower.contains('1x1')) return true;
+  return false;
+}
+
 bool isRasterImageUrl(String? url) {
   final value = (url ?? '').trim();
   if (value.isEmpty) return false;
+  if (isJunkPhotoUrl(value)) return false;
   final lower = value.toLowerCase();
   if (lower.startsWith('r2://')) return false;
   if (lower.contains('.svg') || lower.contains('image/svg')) return false;
@@ -87,6 +99,7 @@ Widget contactLogoCircle({
             fit: BoxFit.fitHeight,
             alignment: Alignment.center,
             filterQuality: FilterQuality.medium,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         ),
       ),
@@ -204,10 +217,32 @@ class ContactCircleAvatar extends StatelessWidget {
         borderWidth: borderWidth ?? (size >= 100 ? 3.0 : 1.5),
       );
     }
-    return CircleAvatar(
-      radius: size / 2,
-      backgroundColor: AppConstants.btnSecondaryColor(context),
-      backgroundImage: image,
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppConstants.btnSecondaryColor(context),
+        border: Border.all(
+          color: borderColor ?? AppConstants.avatarBorderColor(context),
+          width: borderWidth ?? (size >= 100 ? 3.0 : 1.5),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image(
+        image: image,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Center(
+          child: Text(
+            contact.initials,
+            style: TextStyle(
+              color: text,
+              fontWeight: FontWeight.w700,
+              fontSize: size * 0.32,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

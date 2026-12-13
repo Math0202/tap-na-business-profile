@@ -69,8 +69,12 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
       EnrichmentCandidate? existing,
       String url,
     ) {
-      if (existing != null && existing.value.isNotEmpty) return existing;
-      if (url.trim().isEmpty) return null;
+      if (existing != null &&
+          existing.value.isNotEmpty &&
+          !isJunkPhotoUrl(existing.value)) {
+        return existing;
+      }
+      if (url.trim().isEmpty || isJunkPhotoUrl(url)) return null;
       return EnrichmentCandidate(
         value: url.trim(),
         confidence: 0.8,
@@ -632,10 +636,10 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     bool round = false,
     BoxFit fit = BoxFit.cover,
   }) {
-    final kept = _kept(candidate);
     final muted = AppConstants.textMutedColor(context);
     final dark = AppConstants.isDark(context);
     final raw = candidate?.value ?? '';
+    final kept = _kept(candidate) && !isJunkPhotoUrl(raw);
     final displayUrl = label == 'Logo' ? logoDevDisplayUrl(raw, dark: dark) : raw;
     return SizedBox(
       width: 88,

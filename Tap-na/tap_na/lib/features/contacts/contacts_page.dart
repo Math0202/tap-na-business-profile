@@ -87,8 +87,9 @@ class _ContactsPageState extends State<ContactsPage> {
                   ? snap.linkedinUrl
                   : contact.linkedinUrl,
               logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
-              photoUrl:
-                  snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
+              photoUrl: snap.photoUrl.isNotEmpty
+                  ? (isJunkPhotoUrl(snap.photoUrl) ? '' : snap.photoUrl)
+                  : (isJunkPhotoUrl(contact.photoUrl) ? '' : contact.photoUrl),
               bannerUrl: resolvedContactBannerUrl(
                 logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
                 photoUrl:
@@ -483,10 +484,28 @@ class _ContactListAvatar extends StatelessWidget {
         borderWidth: 1.5,
       );
     }
-    return CircleAvatar(
-      radius: 24,
-      backgroundColor: AppConstants.btnSecondaryColor(context),
-      backgroundImage: image,
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppConstants.btnSecondaryColor(context),
+        border: Border.all(
+          color: AppConstants.avatarBorderColor(context),
+          width: 1.5,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image(
+        image: image!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Center(
+          child: Text(
+            contact.initials,
+            style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
     );
   }
 }

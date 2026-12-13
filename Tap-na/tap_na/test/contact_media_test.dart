@@ -72,4 +72,10 @@ void main() {
     expect((contactAvatarProvider(logoOnly) as NetworkImage).url, 'https://img.logo.dev/tapnam.com?token=x');
     expect((contactBannerProvider(logoOnly) as NetworkImage).url, 'https://img.logo.dev/tapnam.com?token=x');
   });
+
+  test('rejects LinkedIn aero static sprites as photos', () {
+    expect(isJunkPhotoUrl('https://static.licdn.com/aero-v1/sc/h/9c8pery4andzj6ohjkjp54ma2'), isTrue);
+    expect(isRasterImageUrl('https://static.licdn.com/aero-v1/sc/h/9c8pery4andzj6ohjkjp54ma2'), isFalse);
+    expect(isRasterImageUrl('https://cdn.example.com/ada.jpg'), isTrue);
+  });
 }

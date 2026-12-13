@@ -1477,6 +1477,16 @@ class _ContactAvatar extends StatelessWidget {
         borderWidth: 3,
       );
     }
+    final initials = Center(
+      child: Text(
+        contact.initials,
+        style: TextStyle(
+          color: dark ? Colors.white : AppConstants.textColor(context),
+          fontSize: 40,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
     return Container(
       width: 136,
       height: 136,
@@ -1487,23 +1497,15 @@ class _ContactAvatar extends StatelessWidget {
           color: AppConstants.avatarBorderColor(context),
           width: 3,
         ),
-        image: image == null
-            ? null
-            : DecorationImage(image: image, fit: BoxFit.cover),
       ),
       clipBehavior: Clip.antiAlias,
       child: image == null
-          ? Center(
-              child: Text(
-                contact.initials,
-                style: TextStyle(
-                  color: dark ? Colors.white : AppConstants.textColor(context),
-                  fontSize: 40,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            )
-          : null,
+          ? initials
+          : Image(
+              image: image,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => initials,
+            ),
     );
   }
 }

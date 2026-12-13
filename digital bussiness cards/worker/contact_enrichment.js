@@ -357,8 +357,10 @@ function headshotFromHits(hits, name) {
     if (!img || isJunkImageUrl(img) || isSvgSource(img)) continue
     const hay = `${hit.title} ${hit.url} ${hit.description}`.toLowerCase()
     const named = nameHitScore(hay, parts) >= 2
+    // Real LinkedIn faces live on media.licdn.com / profile-displayphoto — not aero static sprites.
     const linkedinFace =
-      /licdn\.com|profile-displayphoto|media\.licdn/i.test(img) &&
+      /(?:media\.licdn\.com|profile-displayphoto)/i.test(img) &&
+      !/static\.licdn\.com|aero-v1/i.test(img) &&
       /linkedin\.com\/in\//i.test(hit.url || '')
     if (named || linkedinFace) {
       return candidate(img, linkedinFace ? 0.86 : 0.72, 'web_search.image', {
@@ -595,8 +597,13 @@ function imageUrlsFromImgTag(tag) {
 }
 
 function isJunkImageUrl(url) {
+  const value = String(url || '')
+  if (!value) return true
+  // LinkedIn aero CDN serves UI sprites / default silhouettes, not decodeable headshots.
+  if (/static\.licdn\.com|\/aero-v1\/|licdn\.com\/aero/i.test(value)) return true
+  if (/ghost|default.?photo|default.?avatar|no.?photo|anonymous/i.test(value)) return true
   return /logo|icon|sprite|favicon|wordmark|placeholder|spacer|blank|1x1|pixel\.|tracking/i.test(
-    url
+    value
   )
 }
 
@@ -1087,18 +1094,25 @@ export async function runContactEnrichment(
     }
 
     if (enrichment.photo?.value) {
-      await persistLiveMedia(sb, env, contactId, profileId, enrichment)
-      const stored = await downloadToMedia(
-        env,
-        profileId,
-        contactId,
-        'photo',
-        enrichment.photo.value
-      )
-      if (stored) {
-        enrichment.photo = {
-          ...enrichment.photo,
-          value: stored
+      if (isJunkImageUrl(enrichment.photo.value) || isSvgSource(enrichment.photo.value)) {
+        enrichment.photo = null
+        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+      } else {
+        const stored = await downloadToMedia(
+          env,
+          profileId,
+          contactId,
+          'photo',
+          enrichment.photo.value
+        )
+        if (stored) {
+          enrichment.photo = {
+            ...enrichment.photo,
+            value: stored
+          }
+        } else if (/licdn\.com|linkedin\.com/i.test(enrichment.photo.value)) {
+          // LinkedIn CDN URLs often are not fetchable/decodable — never leave them as photo_url.
+          enrichment.photo = null
         }
         await persistLiveMedia(sb, env, contactId, profileId, enrichment)
       }
@@ -1106,16 +1120,19 @@ export async function runContactEnrichment(
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
       try {
         const staff = await findStaffPhoto(env, domain, name, company, country, deadline)
-        if (staff?.value) {
-          enrichment.photo = candidate(staff.value, staff.confidence, staff.source, {
-            pageUrl: staff.pageUrl
-          })
-          await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+        if (staff?.value && !isJunkImageUrl(staff.value) && !isSvgSource(staff.value)) {
           const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
-          enrichment.photo = candidate(stored || staff.value, staff.confidence, staff.source, {
-            pageUrl: staff.pageUrl
-          })
-          await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+          if (stored) {
+            enrichment.photo = candidate(stored, staff.confidence, staff.source, {
+              pageUrl: staff.pageUrl
+            })
+            await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+          } else if (!/licdn\.com|linkedin\.com/i.test(staff.value)) {
+            enrichment.photo = candidate(staff.value, staff.confidence, staff.source, {
+              pageUrl: staff.pageUrl
+            })
+            await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+          }
         }
       } catch {
         /* leave photo empty — never stick on Finding photo… */
