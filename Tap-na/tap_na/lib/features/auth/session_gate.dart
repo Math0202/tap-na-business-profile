@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:home_widget/home_widget.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
@@ -29,17 +30,22 @@ class _SessionGateState extends State<SessionGate> {
   final WebViewControllerHandle _webHandle = WebViewControllerHandle();
 
   StreamSubscription<bool>? _connectivitySub;
+  StreamSubscription<Uri?>? _widgetClickSub;
   bool _ready = false;
   bool _loggedIn = false;
   bool _online = false;
   bool _handlingToken = false;
   ProfileData? _cachedProfile;
   String? _errorMessage;
+  int _initialTab = 0;
+  int _openTabToken = 0;
+  int? _openTab;
 
   @override
   void initState() {
     super.initState();
     _bootstrap();
+    _listenWidgetLaunches();
     _connectivitySub = _connectivityService.onStatusChanged.listen((online) {
       if (!mounted) return;
       setState(() => _online = online);
@@ -53,7 +59,42 @@ class _SessionGateState extends State<SessionGate> {
   @override
   void dispose() {
     _connectivitySub?.cancel();
+    _widgetClickSub?.cancel();
     super.dispose();
+  }
+
+  Future<void> _listenWidgetLaunches() async {
+    try {
+      final initial = await HomeWidget.initiallyLaunchedFromHomeWidget();
+      _handleWidgetUri(initial, fromLaunch: true);
+    } catch (_) {}
+    try {
+      _widgetClickSub = HomeWidget.widgetClicked.listen((uri) {
+        _handleWidgetUri(uri, fromLaunch: false);
+      });
+    } catch (_) {}
+  }
+
+  void _handleWidgetUri(Uri? uri, {required bool fromLaunch}) {
+    if (uri == null) return;
+    final raw = uri.toString().toLowerCase();
+    final isScan =
+        uri.host == 'scan' ||
+        uri.pathSegments.contains('scan') ||
+        raw.contains('://scan');
+    if (!isScan) return;
+    if (!mounted) {
+      _initialTab = 1;
+      return;
+    }
+    setState(() {
+      if (fromLaunch && !_loggedIn) {
+        _initialTab = 1;
+      }
+      _openTab = 1;
+      _openTabToken++;
+      if (fromLaunch) _initialTab = 1;
+    });
   }
 
   Future<void> _bootstrap() async {
@@ -193,6 +234,9 @@ class _SessionGateState extends State<SessionGate> {
         onLogout: _logout,
         errorMessage: _errorMessage,
         offline: !_online,
+        initialTab: _initialTab,
+        openTabToken: _openTabToken,
+        openTab: _openTab,
       );
     }
 

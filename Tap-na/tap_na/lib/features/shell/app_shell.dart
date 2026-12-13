@@ -22,24 +22,51 @@ class AppShell extends StatefulWidget {
     required this.onLogout,
     this.errorMessage,
     this.offline = false,
+    this.initialTab = 0,
+    this.openTabToken = 0,
+    this.openTab,
   });
 
   final ProfileData profile;
   final Future<void> Function() onLogout;
   final String? errorMessage;
   final bool offline;
+  final int initialTab;
+  /// Bumps when a home-widget (or deep link) asks to open [openTab].
+  final int openTabToken;
+  final int? openTab;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  int _index = 0;
+  late int _index;
   bool _immersive = false;
   final _noteSearch = TextEditingController();
   final _contactSearch = TextEditingController();
   final _notesNavKey = GlobalKey<NavigatorState>();
   final _floaterKey = GlobalKey<RecordingFloaterState>();
+  int _seenOpenTabToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialTab.clamp(0, _destinations.length - 1);
+    _seenOpenTabToken = widget.openTabToken;
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.openTabToken != _seenOpenTabToken && widget.openTab != null) {
+      _seenOpenTabToken = widget.openTabToken;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _selectTab(widget.openTab!);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -49,11 +76,12 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _selectTab(int index) {
-    if (index == _index) return;
+    final next = index.clamp(0, _destinations.length - 1);
+    if (next == _index) return;
     _floaterKey.currentState?.minimize();
     setState(() {
-      _index = index;
-      if (index != 2) _immersive = false;
+      _index = next;
+      if (next != 2) _immersive = false;
     });
   }
 

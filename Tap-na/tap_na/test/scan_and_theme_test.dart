@@ -36,6 +36,8 @@ void main() {
       ),
     );
     await tester.pump();
+    // Drain camera open delay so no pending timers remain.
+    await tester.pump(const Duration(milliseconds: 150));
 
     expect(find.text('QR Code'), findsOneWidget);
     expect(find.text('Business Card'), findsOneWidget);
@@ -46,11 +48,7 @@ void main() {
       findsOneWidget,
     );
 
-    // Switch to Business Card mode
-    await tester.tap(find.text('Business Card'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
+    // Default mode is business card.
     expect(find.text('FULL NAME'), findsOneWidget);
     expect(find.text('COMPANY'), findsOneWidget);
   });

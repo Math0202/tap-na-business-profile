@@ -36,7 +36,7 @@ class ScanPage extends StatefulWidget {
 class _ScanPageState extends State<ScanPage> {
   static final _picker = ImagePicker();
 
-  ScanMode _mode = ScanMode.qr;
+  ScanMode _mode = ScanMode.card;
   MobileScannerController? _scanner;
   CameraController? _camera;
   int _ticket = 0;

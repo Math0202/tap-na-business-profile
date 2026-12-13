@@ -21,6 +21,8 @@ class AppConstants {
     widgetCardName,
   ];
   static const String androidApplicationId = 'com.tapna.app';
+  /// Home-screen widget deep link that opens the in-app scanner.
+  static const String widgetScanUri = 'tapna://scan';
 
   static const Color cream = Color(0xFFF4F1EA);
   static const Color mint = Color(0xFF5FDFC2);

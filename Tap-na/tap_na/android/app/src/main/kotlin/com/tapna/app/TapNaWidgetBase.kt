@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -115,9 +116,14 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
     }
 
     private fun bindActions(context: Context, views: RemoteViews, widgetId: Int) {
+        // Open in-app scanner (business card mode by default in Flutter).
         views.setOnClickPendingIntent(
             R.id.widget_scan,
-            HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java),
+            HomeWidgetLaunchIntent.getActivity(
+                context,
+                MainActivity::class.java,
+                Uri.parse(URI_SCAN),
+            ),
         )
         views.setOnClickPendingIntent(
             R.id.widget_qr_prev,
@@ -262,6 +268,7 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
         private const val TAG = "TapNaWidget"
         const val ACTION_QR_PREV = "com.tapna.app.WIDGET_QR_PREV"
         const val ACTION_QR_NEXT = "com.tapna.app.WIDGET_QR_NEXT"
+        private const val URI_SCAN = "tapna://scan"
         private const val PREF_QR_MODE = "widget_qr_mode"
         private const val MODE_ONLINE = "online"
         private const val MODE_OFFLINE = "offline"
