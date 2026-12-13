@@ -4,7 +4,7 @@ import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:path_drawing/path_drawing.dart';
 
 import '../../core/app_constants.dart';
-import '../../core/app_overlays.dart';
+import 'package:tap_na/core/app_overlays.dart';
 import '../../core/tap_icon.dart';
 import '../contacts/contact_media.dart';
 import '../contacts/contact_store.dart';

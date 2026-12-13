@@ -5,8 +5,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/add_tag_dialog.dart';
-import '../../core/app_constants.dart';
+import 'package:tap_na/core/add_tag_dialog.dart';
+import 'package:tap_na/core/app_constants.dart';
 import '../contacts/contact_store.dart';
 import 'note_contacts.dart';
 import 'note_store.dart';

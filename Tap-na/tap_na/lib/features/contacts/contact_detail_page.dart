@@ -6,9 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/add_tag_dialog.dart';
-import '../../core/app_constants.dart';
-import '../../core/tap_icon.dart';
+import 'package:tap_na/core/add_tag_dialog.dart';
+import 'package:tap_na/core/app_constants.dart';
+import 'package:tap_na/core/tap_icon.dart';
 import '../home/brand_icons.dart';
 import '../notes/note_detail_page.dart';
 import '../notes/note_store.dart';
