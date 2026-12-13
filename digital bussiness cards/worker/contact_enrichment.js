@@ -457,26 +457,33 @@ async function scrapeHeadshotFromPage(pageUrl, name, domain) {
   }
 }
 
-async function findStaffPhoto(env, domain, name, company, country = 'NA') {
+/** Google-style queries: "{name} {company} Namibia", not site:domain crawls. */
+function generalHeadshotQueries(name, company, country = 'NA') {
+  const person = String(name || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const org = String(company || '')
+    .replace(/\s+/g, ' ')
+    .trim()
   const place = countryLabelOf(country)
-  // Prefer domain+name and team pages; keep company photo queries as fallback.
-  const queries = [
-    personPhotoQuery(domain, name),
-    domain && name ? `${domain} "${name}"` : '',
-    domain ? `site:${domain} ${name}` : '',
-    domain
-      ? `site:${domain} (team OR people OR staff OR leadership OR "our people" OR directors) ${name}`
-      : '',
-    company ? `${quote(name)} ${quote(company)} ${place} (photo OR portrait OR headshot)` : '',
-    company ? `${quote(name)} ${quote(company)} team` : '',
-    photoQuery(name, company)
-  ]
-    .filter(Boolean)
-    .slice(0, 6)
+  if (!person) return []
+  const queries = new Set()
+  if (org) queries.add(`${person} ${org} ${place}`)
+  if (org) queries.add(`${person} ${org}`)
+  queries.add(`${person} ${place}`)
+  if (org) queries.add(`${person} ${org} photo`)
+  for (const variant of nameVariants(person).slice(0, 2)) {
+    if (org) queries.add(`${variant} ${org} ${place}`)
+    queries.add(`${variant} ${place}`)
+  }
+  return [...queries].filter(Boolean).slice(0, 5)
+}
 
+async function findStaffPhoto(env, domain, name, company, country = 'NA') {
+  const queries = generalHeadshotQueries(name, company, country)
   let best = null
   for (const query of queries) {
-    const hits = await webSearch(env, query, 6)
+    const hits = await webSearch(env, query, 8)
     const pages = (hits || []).filter(
       (h) =>
         h?.url &&
@@ -486,15 +493,15 @@ async function findStaffPhoto(env, domain, name, company, country = 'NA') {
 
     const ranked = await rankWithAi(
       env,
-      `Pick the best page that shows a profile/headshot photo of "${name}" at "${company}"${
-        domain ? ` (prefer pages on ${domain})` : ''
-      }. Prefer official staff/team/people/directory pages on the company domain. Reject social networks and news aggregators.`,
+      `Pick the best web page likely to show a profile photo or headshot of "${name}"${
+        company ? ` (${company}, ${countryLabelOf(country)})` : ''
+      }. Prefer official bios, news profiles, company people pages, or speaker listings that include a face photo. Reject social networks and pure logo/icon pages.`,
       pages
     )
 
     const toTry = []
     if (ranked.pick?.url) toTry.push(ranked.pick)
-    for (const hit of pages.slice(0, 4)) {
+    for (const hit of pages.slice(0, 5)) {
       if (!toTry.some((item) => item.url === hit.url)) toTry.push(hit)
     }
 
@@ -506,7 +513,8 @@ async function findStaffPhoto(env, domain, name, company, country = 'NA') {
         confidence: Math.max(
           found.confidence,
           ranked.pick?.url === page.url ? ranked.confidence || 0 : 0
-        )
+        ),
+        source: found.source || 'web_search'
       }
       if (!best || boosted.confidence > best.confidence) best = boosted
       if (best.confidence >= 0.8) return best
