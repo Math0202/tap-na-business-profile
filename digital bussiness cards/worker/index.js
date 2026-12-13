@@ -9837,7 +9837,8 @@ async function handleApi(request, env, url, ctx) {
         ok: true,
         fields: result.fields,
         warning: result.warning || '',
-        raw: result.raw
+        raw: result.raw,
+        ambiguousNotes: result.ambiguousNotes || ''
       })
     } catch (err) {
       return bad(err?.message || 'Could not read this photo', err?.status || 500)
@@ -9858,6 +9859,7 @@ async function handleApi(request, env, url, ctx) {
     const about = String(body?.about || '').trim()
     const location = String(body?.location || '').trim()
     const website = String(body?.website || '').trim()
+    const ocrRaw = String(body?.ocrRaw || body?.ocr_raw || '').trim().slice(0, 8000)
     const force = body?.force === true
     if (!contactId) return bad('id is required')
     if (!name) return bad('name is required')
@@ -9912,7 +9914,10 @@ async function handleApi(request, env, url, ctx) {
           country,
           status: 'enriching',
           enrichment_stage: 'Starting…',
-          enrichment: { stage: 'Starting…' },
+          enrichment: {
+            stage: 'Starting…',
+            ...(ocrRaw ? { ocrRaw } : {})
+          },
           error: '',
           updated_at: new Date().toISOString()
         },
@@ -9927,11 +9932,13 @@ async function handleApi(request, env, url, ctx) {
       name,
       company,
       email,
+      phone,
       country,
       title,
       about,
       location,
-      website
+      website,
+      ocrRaw
     })
     if (ctx?.waitUntil) ctx.waitUntil(job)
     else await job
@@ -10009,6 +10016,7 @@ async function handleApi(request, env, url, ctx) {
     applyField('about')
     applyField('location')
     enrichment.stage = ''
+    delete enrichment.ocrRaw
 
     let photoUrl = row.photo_url || ''
     if (body?.photo?.accepted) {

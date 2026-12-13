@@ -142,8 +142,10 @@ function dataUrl(base64, mimeType) {
 function promptForKind(kind) {
   const badge = kind === 'event_badge'
   return `This image is a photograph of a ${badge ? 'event name badge' : 'business card'}.
-Transcribe the printed text. Then output JSON with the person's name and organisation.
-{"firstName":"","lastName":"","name":"","company":"","title":"","phone":"","email":"","website":"","location":""}`
+Transcribe the printed text exactly as visible (including odd spacing or likely OCR-hard letters).
+Then output JSON with the person's name and organisation.
+{"firstName":"","lastName":"","name":"","company":"","title":"","phone":"","email":"","website":"","location":"","ambiguousNotes":""}
+Put uncertain readings, alternate spellings, or hard-to-read tokens in ambiguousNotes (short).`
 }
 
 function fieldsFromModel(raw) {
@@ -234,9 +236,12 @@ export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
   }
 
   const fields = fieldsFromModel(raw)
+  const parsed = parseJsonObject(raw) || {}
+  const ambiguousNotes = clip(parsed.ambiguousNotes || parsed.ambiguous_notes || '', 400)
   return {
     fields,
     raw,
+    ambiguousNotes,
     warning: fieldsAreUsable(fields)
       ? ''
       : 'Could not auto-fill name and company. Type them from the photo.'

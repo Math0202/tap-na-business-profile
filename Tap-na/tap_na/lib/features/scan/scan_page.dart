@@ -1270,6 +1270,11 @@ class _CardResultSheetState extends State<_CardResultSheet> {
       );
       unawaited(() async {
         try {
+          final ocrParts = [
+            widget.fields.ocrRaw.trim(),
+            if (widget.fields.ambiguousNotes.trim().isNotEmpty)
+              'ambiguousNotes: ${widget.fields.ambiguousNotes.trim()}',
+          ].where((p) => p.isNotEmpty);
           final snap = await ContactsApi().enrich(
             id: contact.id,
             name: contact.name,
@@ -1281,6 +1286,7 @@ class _CardResultSheetState extends State<_CardResultSheet> {
             about: contact.about,
             location: contact.location,
             website: contact.website,
+            ocrRaw: ocrParts.join('\n'),
             force: true,
           );
           final latest = ContactStore.instance.find(contact.id) ?? contact;

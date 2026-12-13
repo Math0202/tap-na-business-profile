@@ -53,6 +53,7 @@ class ContactsApi {
     String about = '',
     String location = '',
     String website = '',
+    String ocrRaw = '',
     bool force = false,
   }) async {
     final json = await _post('/api/app/contacts/enrich', {
@@ -66,6 +67,7 @@ class ContactsApi {
       'about': about,
       'location': location,
       'website': website,
+      if (ocrRaw.trim().isNotEmpty) 'ocrRaw': ocrRaw.trim(),
       'force': force,
     });
     return ContactEnrichmentSnapshot.fromJson(
@@ -94,6 +96,8 @@ class ContactsApi {
       return CardScanFields.fromJson(
         Map<String, dynamic>.from(json['fields'] as Map? ?? {}),
         warning: (json['warning'] as String? ?? '').trim(),
+        ocrRaw: (json['raw'] as String? ?? '').trim(),
+        ambiguousNotes: (json['ambiguousNotes'] as String? ?? '').trim(),
       );
     } on TimeoutException {
       throw ContactsApiException('Reading the card timed out. Try again.');
@@ -261,6 +265,8 @@ class CardScanFields {
     this.website = '',
     this.location = '',
     this.warning = '',
+    this.ocrRaw = '',
+    this.ambiguousNotes = '',
   });
 
   final String firstName;
@@ -273,10 +279,14 @@ class CardScanFields {
   final String website;
   final String location;
   final String warning;
+  final String ocrRaw;
+  final String ambiguousNotes;
 
   factory CardScanFields.fromJson(
     Map<String, dynamic> json, {
     String warning = '',
+    String ocrRaw = '',
+    String ambiguousNotes = '',
   }) {
     final first = (json['firstName'] as String? ?? '').trim();
     final last = (json['lastName'] as String? ?? '').trim();
@@ -284,6 +294,9 @@ class CardScanFields {
     if (name.isEmpty) {
       name = [first, last].where((p) => p.isNotEmpty).join(' ');
     }
+    final notes = ambiguousNotes.isNotEmpty
+        ? ambiguousNotes
+        : (json['ambiguousNotes'] as String? ?? '').trim();
     return CardScanFields(
       firstName: first,
       lastName: last,
@@ -295,6 +308,8 @@ class CardScanFields {
       website: (json['website'] as String? ?? '').trim(),
       location: (json['location'] as String? ?? '').trim(),
       warning: warning,
+      ocrRaw: ocrRaw,
+      ambiguousNotes: notes,
     );
   }
 }

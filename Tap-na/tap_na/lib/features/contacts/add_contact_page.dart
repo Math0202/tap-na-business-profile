@@ -226,6 +226,20 @@ class _AddContactPageState extends State<AddContactPage> {
       );
       unawaited(() async {
         try {
+          // Same OpenAI research brain as card scan — seed transcript stands in for OCR raw.
+          final seedTranscript = [
+            'source: manual',
+            'name: ${contact.name}',
+            'company: ${contact.company}',
+            if (contact.title.trim().isNotEmpty) 'title: ${contact.title}',
+            if (contact.phone.trim().isNotEmpty) 'phone: ${contact.phone}',
+            if (contact.email.trim().isNotEmpty) 'email: ${contact.email}',
+            if (contact.website.trim().isNotEmpty) 'website: ${contact.website}',
+            if (contact.location.trim().isNotEmpty)
+              'location: ${contact.location}',
+            if (contact.about.trim().isNotEmpty) 'about: ${contact.about}',
+            'country: ${contact.country}',
+          ].join('\n');
           final snap = await ContactsApi().enrich(
             id: contact.id,
             name: contact.name,
@@ -237,6 +251,7 @@ class _AddContactPageState extends State<AddContactPage> {
             about: contact.about,
             location: contact.location,
             website: contact.website,
+            ocrRaw: seedTranscript,
             force: true,
           );
           final latest = ContactStore.instance.find(contact.id) ?? contact;

@@ -1,5 +1,6 @@
 /**
- * Contact enrichment: Brave Search → OpenAI match → Cloudflare websearch fallback → Logo.dev.
+ * Contact enrichment: OpenAI research brain (plan → Brave/CF search → judge) → Logo.dev.
+ * Feeds OCR raw + seeds into OpenAI for typo correction and query invention.
  * Logos: companies table CDN URL (display) / optional Logo API self-host — never scrape img.logo.dev.
  * No LinkedIn HTML scraping. No brand/OG banner fetch — banner_url mirrors logo only.
  */
@@ -889,18 +890,9 @@ async function braveSearch(env, query, { limit = 8, type = 'web' } = {}) {
   }
 }
 
-async function openaiMatchContact(env, { name, company, country, email, hits }) {
+async function openaiJson(env, { system, user, maxTokens = 900 }) {
   const key = openaiEnrichKey(env)
-  if (!key || !(hits || []).length) {
-    return { confidence: 0, fields: {} }
-  }
-  const evidence = (hits || [])
-    .slice(0, 16)
-    .map(
-      (h, i) =>
-        `${i + 1}. ${h.title}\n${h.url}\n${h.description}${h.imageUrl ? `\nimage:${h.imageUrl}` : ''}`
-    )
-    .join('\n\n')
+  if (!key) return null
   try {
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -911,64 +903,208 @@ async function openaiMatchContact(env, { name, company, country, email, hits }) 
       body: JSON.stringify({
         model: 'gpt-4o-mini',
         temperature: 0,
-        max_tokens: 700,
+        max_tokens: maxTokens,
         response_format: { type: 'json_object' },
         messages: [
-          {
-            role: 'system',
-            content:
-              'You match web/image search hits to a CRM contact. Prefer official company sites, linkedin.com/in profiles, and real headshots. Reject logos-as-faces, LinkedIn aero sprites, icons, and unrelated people. Never invent URLs or facts. Reply JSON only.'
-          },
-          {
-            role: 'user',
-            content: `Contact: name="${name}", company="${company}", country="${country}", email="${email || ''}"
-
-Hits:
-${evidence}
-
-Return JSON:
-{"confidence":0-1,"linkedin":"","website":"","photo":"","title":"","about":"","location":"","domain":"","canonicalCompany":"","rejectPhotoReason":""}
-Use only values present in the hits (photo must be an image: URL from hits). about max 160 chars.`
-          }
+          { role: 'system', content: system },
+          { role: 'user', content: user }
         ]
       }),
-      signal: AbortSignal.timeout(20000)
+      signal: AbortSignal.timeout(22000)
     })
-    if (!res.ok) return { confidence: 0, fields: {} }
+    if (!res.ok) return null
     const payload = await res.json()
     const text = String(payload?.choices?.[0]?.message?.content || '').trim()
     const match = text.match(/\{[\s\S]*\}/)
-    if (!match) return { confidence: 0, fields: {} }
-    const parsed = JSON.parse(match[0])
-    const photo = String(parsed.photo || '').trim()
-    return {
-      confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0)),
-      fields: {
-        linkedin: String(parsed.linkedin || '').trim(),
-        website: String(parsed.website || '').trim(),
-        photo: photo && !isJunkImageUrl(photo) && !isSvgSource(photo) ? photo : '',
-        title: String(parsed.title || '').trim(),
-        about: clipAbout(String(parsed.about || '').trim()),
-        location: String(parsed.location || '').trim(),
-        domain: String(parsed.domain || '').trim().toLowerCase().replace(/^www\./, ''),
-        canonicalCompany: String(parsed.canonicalCompany || '').trim()
-      }
-    }
+    if (!match) return null
+    return JSON.parse(match[0])
   } catch {
-    return { confidence: 0, fields: {} }
+    return null
   }
 }
 
-function applyMatchedFields(enrichment, fields, source, minConfidence = 0.45) {
+function clipQueryList(list, max = 6) {
+  return (Array.isArray(list) ? list : [])
+    .map((q) => String(q || '').replace(/\s+/g, ' ').trim().slice(0, 400))
+    .filter(Boolean)
+    .slice(0, max)
+}
+
+function seedsBlock(seeds) {
+  return `Seeds (user-entered / confirmed — preferred when clear):
+name=${seeds.name || ''}
+company=${seeds.company || ''}
+title=${seeds.title || ''}
+email=${seeds.email || ''}
+phone=${seeds.phone || ''}
+website=${seeds.website || ''}
+location=${seeds.location || ''}
+country=${seeds.country || ''}
+
+Raw transcript (OCR dump or manual-entry text; may contain typos / ambiguity — use as evidence, not gospel):
+${String(seeds.ocrRaw || '').slice(0, 6000) || '(none)'}`
+}
+
+/** Round A: normalize OCR typos and invent search queries. */
+async function openaiPlanResearch(env, seeds) {
+  const parsed = await openaiJson(env, {
+    system:
+      'You are a CRM research agent for both scanned cards and manual contact entry. Correct likely typos (OCR or typing) using email domain, phone country codes, and world knowledge when strongly supported. Do not invent emails or phone numbers. Prefer empty over wrong. Invent precise web and image search queries to verify the person and company. Reply JSON only.',
+    user: `${seedsBlock(seeds)}
+
+Return JSON:
+{"normalized":{"name":"","company":"","title":"","email":"","phone":"","website":"","location":""},"corrections":["why a seed was fixed"],"queries":{"web":["..."],"images":["..."]},"confidence":0-1}
+Include LinkedIn person, official company site, and headshot-oriented image queries when useful.`,
+    maxTokens: 800
+  })
+  if (!parsed || typeof parsed !== 'object') {
+    return {
+      normalized: {
+        name: seeds.name,
+        company: seeds.company,
+        title: seeds.title,
+        email: seeds.email,
+        phone: seeds.phone,
+        website: seeds.website,
+        location: seeds.location
+      },
+      corrections: [],
+      queries: {
+        web: [
+          `${quote(seeds.name)} ${quote(seeds.company)} ${seeds.country}`.replace(/\s+/g, ' ').trim(),
+          `site:linkedin.com/in ${seeds.name} ${seeds.company}`.replace(/\s+/g, ' ').trim(),
+          websiteQuery(seeds.company, seeds.country)
+        ].filter(Boolean),
+        images: [photoQuery(seeds.name, seeds.company)].filter(Boolean)
+      },
+      confidence: 0.3
+    }
+  }
+  const n = parsed.normalized && typeof parsed.normalized === 'object' ? parsed.normalized : {}
+  const q = parsed.queries && typeof parsed.queries === 'object' ? parsed.queries : {}
+  return {
+    normalized: {
+      name: String(n.name || seeds.name || '').trim() || seeds.name,
+      company: String(n.company || seeds.company || '').trim() || seeds.company,
+      title: String(n.title || seeds.title || '').trim(),
+      email: String(n.email || seeds.email || '').trim().toLowerCase(),
+      phone: String(n.phone || seeds.phone || '').trim(),
+      website: String(n.website || seeds.website || '').trim(),
+      location: String(n.location || seeds.location || '').trim()
+    },
+    corrections: Array.isArray(parsed.corrections)
+      ? parsed.corrections.map((c) => String(c || '').trim()).filter(Boolean).slice(0, 8)
+      : [],
+    queries: {
+      web: clipQueryList(q.web, 6),
+      images: clipQueryList(q.images, 6)
+    },
+    confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0))
+  }
+}
+
+function formatHitsForPrompt(hits) {
+  return (hits || [])
+    .slice(0, 18)
+    .map(
+      (h, i) =>
+        `${i + 1}. ${h.title}\n${h.url}\n${h.description}${h.imageUrl ? `\nimage:${h.imageUrl}` : ''}`
+    )
+    .join('\n\n')
+}
+
+/** Round C: judge search hits into high-accuracy candidates. */
+async function openaiJudgeHits(env, { seeds, normalized, hits, round }) {
+  const parsed = await openaiJson(env, {
+    system:
+      'You are a CRM research agent judging web/image search hits. Accuracy over recall: leave fields empty rather than guess. Prefer official company domains and linkedin.com/in for the same person+company. Reject logos-as-faces, LinkedIn aero sprites, icons, stock photos of wrong people. Require evidence in the hits. Never invent URLs. Reply JSON only.',
+    user: `${seedsBlock(seeds)}
+
+Normalized (from prior pass):
+${JSON.stringify(normalized || {})}
+
+Search hits (round ${round}):
+${formatHitsForPrompt(hits) || '(none)'}
+
+Return JSON:
+{"confidence":0-1,"linkedin":"","website":"","photo":"","title":"","about":"","location":"","domain":"","canonicalCompany":"","needMoreSearch":false,"followUpQueries":{"web":[],"images":[]},"rejectPhotoReason":"","notes":""}
+photo must be an image URL from hits. about max 160 chars. Set needMoreSearch true only if critical fields are missing and specific follow-up queries would help.`,
+    maxTokens: 900
+  })
+  if (!parsed || typeof parsed !== 'object') {
+    return {
+      confidence: 0,
+      fields: {},
+      needMoreSearch: false,
+      followUpQueries: { web: [], images: [] },
+      notes: ''
+    }
+  }
+  const photo = String(parsed.photo || '').trim()
+  const follow = parsed.followUpQueries && typeof parsed.followUpQueries === 'object'
+    ? parsed.followUpQueries
+    : {}
+  return {
+    confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0)),
+    fields: {
+      linkedin: String(parsed.linkedin || '').trim(),
+      website: String(parsed.website || '').trim(),
+      photo: photo && !isJunkImageUrl(photo) && !isSvgSource(photo) ? photo : '',
+      title: String(parsed.title || '').trim(),
+      about: clipAbout(String(parsed.about || '').trim()),
+      location: String(parsed.location || '').trim(),
+      domain: String(parsed.domain || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^www\./, ''),
+      canonicalCompany: String(parsed.canonicalCompany || '').trim()
+    },
+    needMoreSearch: parsed.needMoreSearch === true,
+    followUpQueries: {
+      web: clipQueryList(follow.web, 6),
+      images: clipQueryList(follow.images, 6)
+    },
+    rejectPhotoReason: String(parsed.rejectPhotoReason || '').trim(),
+    notes: String(parsed.notes || '').trim()
+  }
+}
+
+async function runQueryBatch(env, queries, { preferBrave = true } = {}) {
+  const hits = []
+  const webQs = clipQueryList(queries?.web, 6)
+  const imageQs = clipQueryList(queries?.images, 6)
+  for (const q of webQs) {
+    let batch = preferBrave ? await braveSearch(env, q, { limit: 8, type: 'web' }) : []
+    if (!batch.length) batch = await webSearch(env, q, 6)
+    hits.push(...batch)
+  }
+  for (const q of imageQs) {
+    let batch = preferBrave ? await braveSearch(env, q, { limit: 8, type: 'images' }) : []
+    if (!batch.length) {
+      // CF websearch may still return thumbnails
+      batch = await webSearch(env, q, 5)
+    }
+    hits.push(...batch)
+  }
+  const seen = new Set()
+  return hits.filter((h) => {
+    const key = `${h.url}|${h.imageUrl}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+function applyMatchedFields(enrichment, fields, source, minConfidence = 0.55) {
   if (!fields) return
   const conf = Math.max(minConfidence, 0.55)
-  if (fields.linkedin && !enrichment.linkedin?.value) {
+  if (fields.linkedin) {
     enrichment.linkedin = candidate(fields.linkedin, conf, source)
   }
   if (fields.website && (!enrichment.website || enrichment.website.source !== 'user')) {
     enrichment.website = candidate(fields.website, conf, source)
   }
-  if (fields.photo && !enrichment.photo?.value) {
+  if (fields.photo) {
     enrichment.photo = candidate(fields.photo, conf, source)
   }
   if (fields.title && (!enrichment.title || enrichment.title.source !== 'user')) {
@@ -977,18 +1113,10 @@ function applyMatchedFields(enrichment, fields, source, minConfidence = 0.45) {
   if (fields.about && (!enrichment.about || enrichment.about.source !== 'user')) {
     enrichment.about = candidate(clipAbout(fields.about), conf, source)
   }
-  if (fields.location && !enrichment.location?.value) {
+  if (fields.location && (!enrichment.location || enrichment.location.source !== 'user')) {
     enrichment.location = candidate(fields.location, conf, source)
   }
   if (fields.canonicalCompany) enrichment.suggestedCompany = fields.canonicalCompany
-}
-
-function missingRequiredFields(enrichment) {
-  return !(
-    enrichment.linkedin?.value &&
-    enrichment.website?.value &&
-    (enrichment.photo?.value || enrichment.title?.value || enrichment.about?.value)
-  )
 }
 
 export async function runContactEnrichment(
@@ -1000,11 +1128,13 @@ export async function runContactEnrichment(
     name,
     company,
     email,
+    phone = '',
     country,
     title: knownTitle = '',
     about: knownAbout = '',
     location: knownLocation = '',
-    website: knownWebsite = ''
+    website: knownWebsite = '',
+    ocrRaw = ''
   }
 ) {
   const enrichment = {
@@ -1018,18 +1148,30 @@ export async function runContactEnrichment(
     about: knownAbout ? candidate(clipAbout(knownAbout), 1, 'user') : null,
     location: knownLocation ? candidate(knownLocation, 1, 'user') : null,
     suggestedCompany: '',
+    ocrRaw: String(ocrRaw || '').slice(0, 8000),
     stage: 'Starting…'
   }
 
   const countryLabel = countryLabelOf(country)
-  const fromEmail = emailDomain(email)
+  const seeds = {
+    name,
+    company,
+    title: knownTitle,
+    email,
+    phone,
+    website: knownWebsite,
+    location: knownLocation,
+    country: countryLabel,
+    ocrRaw: enrichment.ocrRaw
+  }
   let companyRow = null
-  const deadline = Date.now() + 28000
+  const deadline = Date.now() + 45000
   const hasTime = (needMs = 2500) => Date.now() + needMs < deadline
 
   const finish = async (status = 'ready', error = '') => {
     enrichment.stage = ''
     enrichment.banner = null
+    delete enrichment.ocrRaw
     const logo = enrichment.logo?.value || ''
     await patchContact(sb, env, contactId, profileId, {
       status,
@@ -1047,109 +1189,120 @@ export async function runContactEnrichment(
   }
 
   try {
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Starting…')
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Planning search…')
+
+    const plan = await openaiPlanResearch(env, seeds)
+    const normalized = plan.normalized
+    // Soft-correct display seeds when OpenAI is confident (never invent email/phone)
+    if (plan.confidence >= 0.55) {
+      if (normalized.title && (!enrichment.title || enrichment.title.source !== 'user')) {
+        enrichment.title = candidate(normalized.title, plan.confidence, 'openai.normalize')
+      }
+      if (normalized.location && (!enrichment.location || enrichment.location.source !== 'user')) {
+        enrichment.location = candidate(normalized.location, plan.confidence, 'openai.normalize')
+      }
+      if (normalized.website && (!enrichment.website || enrichment.website.source !== 'user')) {
+        enrichment.website = candidate(normalized.website, plan.confidence, 'openai.normalize')
+      }
+      if (normalized.company) enrichment.suggestedCompany = normalized.company
+    }
 
     let hits = []
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Searching Brave…')
-    const braveQueries = [
-      `${quote(name)} ${quote(company)} ${countryLabel}`.replace(/\s+/g, ' ').trim(),
-      `site:linkedin.com/in ${name} ${company}`.replace(/\s+/g, ' ').trim(),
-      websiteQuery(company, countryLabel),
-      photoQuery(name, company)
-    ].filter(Boolean)
-    for (const q of braveQueries) {
-      if (!hasTime(2000)) break
-      hits.push(...(await braveSearch(env, q, { limit: 8, type: 'web' })))
-    }
-    if (hasTime(2000)) {
-      hits.push(
-        ...(await braveSearch(env, photoQuery(name, company), { limit: 10, type: 'images' }))
-      )
-      hits.push(
-        ...(await braveSearch(env, `${company} ${countryLabel} logo`, { limit: 6, type: 'images' }))
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Researching…')
+    hits = await runQueryBatch(env, plan.queries, { preferBrave: true })
+    if (!hits.length && hasTime(4000)) {
+      hits = await runQueryBatch(
+        env,
+        {
+          web: plan.queries.web.length
+            ? plan.queries.web
+            : [
+                `${quote(normalized.name || name)} ${quote(normalized.company || company)} ${countryLabel}`,
+                `site:linkedin.com/in ${normalized.name || name} ${normalized.company || company}`,
+                websiteQuery(normalized.company || company, countryLabel)
+              ],
+          images: plan.queries.images.length
+            ? plan.queries.images
+            : [photoQuery(normalized.name || name, normalized.company || company)]
+        },
+        { preferBrave: false }
       )
     }
 
-    // Deduplicate by url+image
-    const seen = new Set()
-    hits = hits.filter((h) => {
-      const key = `${h.url}|${h.imageUrl}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Verifying…')
+    let judgment = await openaiJudgeHits(env, {
+      seeds,
+      normalized,
+      hits,
+      round: 1
     })
 
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Matching with OpenAI…')
-    let match = await openaiMatchContact(env, {
-      name,
-      company,
-      country: countryLabel,
-      email,
-      hits
-    })
-    if (match.confidence >= 0.35) {
-      applyMatchedFields(enrichment, match.fields, 'brave+openai', match.confidence)
+    // One follow-up research round when the brain asks for more evidence
+    if (
+      judgment.needMoreSearch &&
+      hasTime(8000) &&
+      (judgment.followUpQueries.web.length || judgment.followUpQueries.images.length)
+    ) {
+      await patchStage(sb, env, contactId, profileId, enrichment, 'Researching more…')
+      const more = await runQueryBatch(env, judgment.followUpQueries, {
+        preferBrave: Boolean(braveKey(env))
+      })
+      if (!more.length) {
+        hits = [
+          ...hits,
+          ...(await runQueryBatch(env, judgment.followUpQueries, { preferBrave: false }))
+        ]
+      } else {
+        hits = [...hits, ...more]
+      }
+      const seen = new Set()
+      hits = hits.filter((h) => {
+        const key = `${h.url}|${h.imageUrl}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      judgment = await openaiJudgeHits(env, {
+        seeds,
+        normalized,
+        hits,
+        round: 2
+      })
+    }
+
+    if (judgment.confidence >= 0.45) {
+      applyMatchedFields(enrichment, judgment.fields, 'openai.research', judgment.confidence)
+      await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+    } else if (hits.length) {
+      // Low confidence: only take LinkedIn / photo heuristics, leave rest empty
+      const personName = normalized.name || name
+      const linkedinHits = collectLinkedinHits(hits)
+      const heuristic = pickBestLinkedin(personName, linkedinHits)
+      if (heuristic?.hit?.url) {
+        enrichment.linkedin = candidate(heuristic.hit.url, 0.5, 'web_search')
+      }
+      const photoHit = headshotFromHits(hits, personName)
+      if (photoHit) enrichment.photo = photoHit
       await persistLiveMedia(sb, env, contactId, profileId, enrichment)
     }
 
-    const needsFallback =
-      match.confidence < 0.6 || missingRequiredFields(enrichment) || !braveKey(env)
-    if (needsFallback && hasTime(4000)) {
-      await patchStage(sb, env, contactId, profileId, enrichment, 'Cloudflare web search…')
-      const cfHits = [
-        ...(await webSearch(env, linkedinQuery(name, company, country), 6)),
-        ...(await webSearch(env, websiteQuery(company, countryLabel), 5)),
-        ...(await webSearch(env, aboutPersonQuery(name, company), 4)),
-        ...(await webSearch(env, photoQuery(name, company), 5))
-      ]
-      hits = [...hits, ...cfHits]
-      const again = await openaiMatchContact(env, {
-        name,
-        company,
-        country: countryLabel,
-        email,
-        hits
-      })
-      if (again.confidence >= 0.35) {
-        applyMatchedFields(enrichment, again.fields, 'web_search+openai', again.confidence)
-        match = again
-        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
-      } else {
-        // Heuristic LinkedIn / photo from combined hits when OpenAI is weak
-        const linkedinHits = collectLinkedinHits(hits)
-        const heuristic = pickBestLinkedin(name, linkedinHits)
-        if (heuristic?.hit?.url && !enrichment.linkedin?.value) {
-          enrichment.linkedin = candidate(heuristic.hit.url, 0.55, 'web_search')
-          const facts = factsFromPersonHit(heuristic.hit)
-          if (facts.title && (!enrichment.title || enrichment.title.source !== 'user')) {
-            enrichment.title = candidate(facts.title, 0.65, 'linkedin_snippet')
-          }
-          if (facts.about && (!enrichment.about || enrichment.about.source !== 'user')) {
-            enrichment.about = candidate(facts.about, 0.6, 'linkedin_snippet')
-          }
-          if (facts.location && !enrichment.location?.value) {
-            enrichment.location = candidate(facts.location, 0.65, 'linkedin_snippet')
-          }
-        }
-        const photoHit = headshotFromHits(hits, name)
-        if (photoHit && !enrichment.photo?.value) enrichment.photo = photoHit
-        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
-      }
-    }
-
+    const fromEmail = emailDomain(normalized.email || email)
     let domain =
-      match.fields?.domain ||
+      (judgment.confidence >= 0.7 && judgment.fields?.domain) ||
       fromEmail ||
-      normalizeDomain(enrichment.website?.value || knownWebsite) ||
-      domainFromUrl(enrichment.website?.value || '') ||
+      normalizeDomain(enrichment.website?.value || normalized.website || knownWebsite) ||
+      domainFromUrl(enrichment.website?.value || normalized.website || '') ||
       ''
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Verifying company…')
     const seededWebsite =
-      enrichment.website?.value || knownWebsite || (fromEmail ? `https://${fromEmail}` : '') ||
+      enrichment.website?.value ||
+      normalized.website ||
+      knownWebsite ||
+      (fromEmail ? `https://${fromEmail}` : '') ||
       (domain ? `https://${domain}` : '')
     companyRow = await resolveCompany(env, sb, {
-      name: enrichment.suggestedCompany || company,
+      name: enrichment.suggestedCompany || normalized.company || company,
       website: seededWebsite,
       cacheLogo: true
     })
@@ -1161,7 +1314,8 @@ export async function runContactEnrichment(
           logoUrl: displayLogoUrl(companyRow)
         })
       ]
-      enrichment.suggestedCompany = companyRow.name || enrichment.suggestedCompany || company
+      enrichment.suggestedCompany =
+        companyRow.name || enrichment.suggestedCompany || normalized.company || company
       if (!enrichment.website?.value) {
         enrichment.website = candidate(`https://${companyRow.domain}`, 0.85, 'companies')
       }
@@ -1172,7 +1326,7 @@ export async function runContactEnrichment(
     }
 
     // Logo.dev only after a trusted domain
-    if (domain) {
+    if (domain && (judgment.confidence >= 0.7 || fromEmail || companyRow?.domain)) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
       const logoDisplay = displayLogoUrl(companyRow) || logoCdnUrl(env, domain)
       if (logoDisplay) {
@@ -1215,7 +1369,14 @@ export async function runContactEnrichment(
     } else if (domain && hasTime(3000)) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
       try {
-        const staff = await findStaffPhoto(env, domain, name, company, country, deadline)
+        const staff = await findStaffPhoto(
+          env,
+          domain,
+          normalized.name || name,
+          normalized.company || company,
+          country,
+          deadline
+        )
         if (staff?.value && !isJunkImageUrl(staff.value) && !isSvgSource(staff.value)) {
           const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
           if (stored) {
