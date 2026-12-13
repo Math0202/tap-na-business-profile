@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:tap_na/core/add_tag_dialog.dart';
@@ -58,6 +59,8 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   final Set<String> _userEdited = {};
   Timer? _enrichPoll;
   final _api = ContactsApi();
+  final _picker = ImagePicker();
+  bool _pickingMedia = false;
 
   CountryDialCode _country = countryByIso2('NA');
   bool _showEmail = false;
@@ -68,6 +71,17 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   bool _showAbout = false;
   bool _showNote = false;
   bool _showLinkedIn = false;
+
+  void _revealAllOptionalFields() {
+    _showEmail = true;
+    _showTitle = true;
+    _showAddress = true;
+    _showPhone = true;
+    _showWebsite = true;
+    _showAbout = true;
+    _showNote = true;
+    _showLinkedIn = true;
+  }
 
   @override
   void initState() {
@@ -114,7 +128,11 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
 
   void _applyEnrichmentToForm(SavedContact contact, {bool onlyEmpty = false}) {
     final e = contact.enrichment;
-    if (!onlyEmpty) _fillControllers(contact);
+    if (!onlyEmpty) {
+      _fillControllers(contact);
+      // Review (and first merge) shows every field so users can edit freely.
+      _revealAllOptionalFields();
+    }
 
     void applyAi(
       String key,
@@ -140,8 +158,12 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     applyAi('location', _location, e.location, () => _showAddress = true);
     applyAi('website', _website, e.website, () => _showWebsite = true);
     applyAi('linkedin', _linkedin, e.linkedin, () => _showLinkedIn = true);
-    if (_isAiCandidate(e.photo)) _aiFields.add('photo');
-    if (_isAiCandidate(e.logo)) _aiFields.add('logo');
+    if (_isAiCandidate(e.photo) && !_userEdited.contains('photo')) {
+      _aiFields.add('photo');
+    }
+    if (_isAiCandidate(e.logo) && !_userEdited.contains('logo')) {
+      _aiFields.add('logo');
+    }
   }
 
   void _startEnrichmentPolling() {
@@ -378,14 +400,26 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
           _linkedin.text,
           'linkedin',
         ),
-        photo: contact.enrichment.photo?.copyWith(
-          accepted: _aiFields.contains('photo') ||
-              (contact.enrichment.photo?.accepted ?? false),
-        ),
-        logo: contact.enrichment.logo?.copyWith(
-          accepted: _aiFields.contains('logo') ||
-              (contact.enrichment.logo?.accepted ?? false),
-        ),
+        photo: _userEdited.contains('photo')
+            ? (contact.enrichment.photo ?? const EnrichmentCandidate()).copyWith(
+                value: '',
+                accepted: false,
+                source: 'user',
+              )
+            : contact.enrichment.photo?.copyWith(
+                accepted: _aiFields.contains('photo') ||
+                    (contact.enrichment.photo?.accepted ?? false),
+              ),
+        logo: _userEdited.contains('logo')
+            ? (contact.enrichment.logo ?? const EnrichmentCandidate()).copyWith(
+                value: '',
+                accepted: false,
+                source: 'user',
+              )
+            : contact.enrichment.logo?.copyWith(
+                accepted: _aiFields.contains('logo') ||
+                    (contact.enrichment.logo?.accepted ?? false),
+              ),
       );
       final body = {
         'linkedin': draft.linkedin?.toJson(),
@@ -397,10 +431,12 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
         'location': draft.location?.toJson(),
       };
       final snap = await _api.confirm(id: contact.id, body: body);
-      final acceptedPhoto = draft.photo?.accepted == true
+      final userPhoto = _userEdited.contains('photo');
+      final userLogo = _userEdited.contains('logo');
+      final acceptedPhoto = !userPhoto && draft.photo?.accepted == true
           ? (snap.photoUrl.isNotEmpty ? snap.photoUrl : draft.photo!.value)
           : '';
-      final acceptedLogo = draft.logo?.accepted == true
+      final acceptedLogo = !userLogo && draft.logo?.accepted == true
           ? (snap.logoUrl.isNotEmpty ? snap.logoUrl : draft.logo!.value)
           : '';
       String? localPhoto = contact.photoPath;
@@ -408,7 +444,9 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
         localPhoto = null;
       }
       String? localLogo = contact.logoPath;
-      if (acceptedPhoto.isNotEmpty && !isJunkPhotoUrl(acceptedPhoto)) {
+      if (!userPhoto &&
+          acceptedPhoto.isNotEmpty &&
+          !isJunkPhotoUrl(acceptedPhoto)) {
         localPhoto =
             await ContactStore.instance.cacheRemoteImage(
               contactId: contact.id,
@@ -417,7 +455,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
             ) ??
             localPhoto;
       }
-      if (acceptedLogo.isNotEmpty) {
+      if (!userLogo && acceptedLogo.isNotEmpty) {
         localLogo =
             await ContactStore.instance.cacheRemoteImage(
               contactId: contact.id,
@@ -441,11 +479,14 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
         enrichmentStatus: 'confirmed',
         enrichmentStage: '',
         enrichment: draft,
-        photoUrl: acceptedPhoto,
-        logoUrl: acceptedLogo,
-        bannerUrl: acceptedLogo,
+        photoUrl: userPhoto ? '' : acceptedPhoto,
+        logoUrl: userLogo ? '' : acceptedLogo,
+        bannerUrl: userLogo ? '' : acceptedLogo,
         photoPath: localPhoto,
         logoPath: localLogo,
+        clearPhotoUrl: userPhoto,
+        clearLogoUrl: userLogo,
+        clearBannerUrl: userLogo,
       );
       await ContactStore.instance.update(next);
       if (!mounted) return;
@@ -567,6 +608,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   Future<void> _clearAsset(String kind) async {
     final contact = _contact;
     if (contact == null) return;
+    _markUserEdited(kind);
     final SavedContact next = switch (kind) {
       'photo' => contact.copyWith(clearPhoto: true, clearPhotoUrl: true),
       'logo' => contact.copyWith(clearLogo: true, clearLogoUrl: true),
@@ -577,6 +619,49 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     await ContactStore.instance.update(next);
     if (!mounted) return;
     setState(() => _contact = next);
+  }
+
+  Future<void> _pickAsset(String kind) async {
+    if (_pickingMedia || (kind != 'photo' && kind != 'logo')) return;
+    final contact = _contact;
+    if (contact == null) return;
+    setState(() => _pickingMedia = true);
+    try {
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: kind == 'logo' ? 1024 : 1280,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final local = await ContactStore.instance.attachLocalImage(
+        contactId: contact.id,
+        kind: kind,
+        sourcePath: picked.path,
+      );
+      if (local == null || !mounted) return;
+      _markUserEdited(kind);
+      final next = kind == 'photo'
+          ? contact.copyWith(
+              photoPath: local,
+              clearPhotoUrl: true,
+            )
+          : contact.copyWith(
+              logoPath: local,
+              clearLogoUrl: true,
+              clearBannerUrl: true,
+              bannerUrl: '',
+            );
+      await ContactStore.instance.update(next);
+      if (!mounted) return;
+      setState(() => _contact = next);
+    } on PlatformException catch (err) {
+      if (!mounted || err.code == 'already_active') return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the gallery.')),
+      );
+    } finally {
+      if (mounted) setState(() => _pickingMedia = false);
+    }
   }
 
   @override
@@ -636,6 +721,9 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                                     setState(() {
                                       _editing = true;
                                       _fillControllers(contact);
+                                      if (_reviewMode) {
+                                        _revealAllOptionalFields();
+                                      }
                                     });
                                   }
                                 },
@@ -1432,42 +1520,72 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                   children: [
                     Stack(
                       children: [
-                        Container(
-                          width: 88,
-                          height: 88,
-                          decoration: BoxDecoration(
-                            color: bg,
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: _pickingMedia
+                                ? null
+                                : () => _pickAsset(item.kind),
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppConstants.borderColor(context),
+                            child: Ink(
+                              width: 88,
+                              height: 88,
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppConstants.borderColor(context),
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: item.image == null
+                                    ? Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.add_a_photo_outlined,
+                                            size: 22,
+                                            color: AppConstants.textMutedColor(
+                                              context,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            item.label,
+                                            style: TextStyle(
+                                              color:
+                                                  AppConstants.textMutedColor(
+                                                context,
+                                              ),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : SizedBox.expand(
+                                        child: Image(
+                                          image: item.image!,
+                                          fit: fit,
+                                          errorBuilder: (_, _, _) => Center(
+                                            child: Text(
+                                              item.label,
+                                              style: TextStyle(
+                                                color:
+                                                    AppConstants.textMutedColor(
+                                                  context,
+                                                ),
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                              ),
                             ),
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          alignment: Alignment.center,
-                          child: item.image == null
-                              ? Text(
-                                  item.label,
-                                  style: TextStyle(
-                                    color: AppConstants.textMutedColor(context),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                )
-                              : SizedBox.expand(
-                                  child: Image(
-                                    image: item.image!,
-                                    fit: fit,
-                                    errorBuilder: (_, _, _) => Text(
-                                      item.label,
-                                      style: TextStyle(
-                                        color: AppConstants.textMutedColor(
-                                          context,
-                                        ),
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                ),
                         ),
                         if (hasAsset)
                           Positioned(
@@ -1478,10 +1596,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                               shape: const CircleBorder(),
                               child: InkWell(
                                 customBorder: const CircleBorder(),
-                                onTap: () {
-                                  _aiFields.remove(item.kind);
-                                  _clearAsset(item.kind);
-                                },
+                                onTap: () => _clearAsset(item.kind),
                                 child: const Padding(
                                   padding: EdgeInsets.all(4),
                                   child: Icon(

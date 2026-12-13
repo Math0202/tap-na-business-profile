@@ -183,6 +183,16 @@ class ContactStore extends ChangeNotifier {
     return next;
   }
 
+  /// Copy a picked gallery/camera file into local contact media (photo/logo).
+  Future<String?> attachLocalImage({
+    required String contactId,
+    required String kind,
+    required String sourcePath,
+  }) async {
+    final safeKind = kind == 'logo' ? 'logo' : 'photo';
+    return _copyMedia(sourcePath, '${safeKind}_$contactId');
+  }
+
   /// Download a remote image into local contact media (photo/logo/banner).
   Future<String?> cacheRemoteImage({
     required String contactId,
