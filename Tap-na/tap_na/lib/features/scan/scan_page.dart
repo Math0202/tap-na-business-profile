@@ -44,6 +44,7 @@ class _ScanPageState extends State<ScanPage> {
   bool _picking = false;
   bool _torch = false;
   String? _error;
+  String? _scanPreviewPath;
 
   @override
   void initState() {
@@ -106,9 +107,12 @@ class _ScanPageState extends State<ScanPage> {
     final badgeFullBleed = _mode == ScanMode.badge;
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        bottom: !badgeFullBleed,
-        child: badgeFullBleed
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          SafeArea(
+            bottom: !badgeFullBleed,
+            child: badgeFullBleed
             ? Stack(
                 fit: StackFit.expand,
                 children: [
@@ -140,20 +144,6 @@ class _ScanPageState extends State<ScanPage> {
                               child: const Text('Try again'),
                             ),
                           ],
-                        ),
-                      ),
-                    ),
-                  if (_busy)
-                    const Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: EdgeInsets.only(bottom: 88),
-                        child: Text(
-                          'Reading card…',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
                         ),
                       ),
                     ),
@@ -202,26 +192,18 @@ class _ScanPageState extends State<ScanPage> {
                               ),
                             ),
                           ),
-                        if (_busy)
-                          const Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Padding(
-                              padding: EdgeInsets.only(bottom: 16),
-                              child: Text(
-                                'Reading card…',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
                       ],
                     ),
                   ),
                   _controlsBar(overlay: false),
                 ],
               ),
+          ),
+          if (_busy && _scanPreviewPath != null)
+            Positioned.fill(
+              child: _ScanningCardView(path: _scanPreviewPath!),
+            ),
+        ],
       ),
     );
   }
@@ -414,7 +396,10 @@ class _ScanPageState extends State<ScanPage> {
 
   Future<void> _readCardPhoto(String path) async {
     final badge = _mode == ScanMode.badge;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _scanPreviewPath = path;
+    });
     var fields = const CardScanFields();
     String? hint;
     try {
@@ -431,7 +416,10 @@ class _ScanPageState extends State<ScanPage> {
           : 'Type name and company from the photo.';
     }
     if (!mounted) return;
-    setState(() => _busy = false);
+    setState(() {
+      _busy = false;
+      _scanPreviewPath = null;
+    });
     await showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1102,6 +1090,58 @@ class _QrResultSheet extends StatelessWidget {
               if (context.mounted) Navigator.pop(context);
             },
             child: const Text('Save to Contacts'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScanningCardView extends StatelessWidget {
+  const _ScanningCardView({required this.path});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.file(File(path), fit: BoxFit.contain),
+          const ColoredBox(color: Color(0x99000000)),
+          const SafeArea(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 3,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: 16),
+                  Text(
+                    'Scanning card',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Reading name, company, and contact details…',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Color(0xFFD4D4D8)),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),

@@ -1,43 +1,21 @@
 /**
- * Parse a photographed business card / event badge with Workers AI vision.
+ * Parse a photographed business card / event badge with OpenAI vision.
+ * Secret: OPENAI_BUSINESS_CARD_OCR_KEY
  */
 
 const MAX_BYTES = 1.5 * 1024 * 1024
-const VISION_MODEL = '@cf/meta/llama-3.2-11b-vision-instruct'
+const OPENAI_MODEL = 'gpt-4o-mini'
 
-let llamaVisionReady = false
+function openaiKey(env) {
+  return String(
+    env.OPENAI_BUSINESS_CARD_OCR_KEY || env.openai_business_card_ocr_key || ''
+  ).trim()
+}
 
 function errorText(err) {
   if (!err) return ''
   if (typeof err === 'string') return err
   return String(err.message || err.error || err.statusText || err)
-}
-
-function isLicenseError(err) {
-  return /license|acceptable use|terms of (use|service)|must agree|please agree/i.test(
-    errorText(err)
-  )
-}
-
-async function ensureLlamaVisionLicense(env) {
-  if (llamaVisionReady) return
-  try {
-    await env.AI.run(VISION_MODEL, { prompt: 'agree' })
-    llamaVisionReady = true
-  } catch (err) {
-    if (isLicenseError(err)) {
-      try {
-        await env.AI.run(VISION_MODEL, { prompt: 'agree' })
-        llamaVisionReady = true
-      } catch (retryErr) {
-        const wrapped = new Error(
-          'Cloudflare still needs the Meta Llama vision license accepted. Open Workers AI in the dashboard, run this model once with prompt "agree", then scan again.'
-        )
-        wrapped.status = 403
-        throw wrapped
-      }
-    }
-  }
 }
 
 function clip(value, max = 160) {
@@ -149,40 +127,6 @@ function fieldsFromProse(text) {
   }
 }
 
-const CARD_SCHEMA = {
-  type: 'json_schema',
-  json_schema: {
-    name: 'business_card',
-    strict: true,
-    schema: {
-      type: 'object',
-      additionalProperties: false,
-      required: [
-        'firstName',
-        'lastName',
-        'name',
-        'company',
-        'title',
-        'phone',
-        'email',
-        'website',
-        'location'
-      ],
-      properties: {
-        firstName: { type: 'string' },
-        lastName: { type: 'string' },
-        name: { type: 'string' },
-        company: { type: 'string' },
-        title: { type: 'string' },
-        phone: { type: 'string' },
-        email: { type: 'string' },
-        website: { type: 'string' },
-        location: { type: 'string' }
-      }
-    }
-  }
-}
-
 function stripDataUrl(input) {
   const raw = String(input || '').trim()
   const m = raw.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/)
@@ -212,75 +156,59 @@ function fieldsFromModel(raw) {
   })
 }
 
-async function runVision(env, prompt, image) {
-  const payloads = [
-    { prompt, image, max_tokens: 600, temperature: 0 },
-    {
-      messages: [
-        { role: 'system', content: 'Read printed text from the attached photo. Reply with JSON only.' },
-        { role: 'user', content: prompt }
-      ],
-      image,
-      max_tokens: 600,
-      temperature: 0
+async function runOpenAiVision(env, prompt, image) {
+  const key = openaiKey(env)
+  if (!key) {
+    const err = new Error(
+      'OpenAI card scan key is not configured. Run wrangler secret put OPENAI_BUSINESS_CARD_OCR_KEY'
+    )
+    err.status = 503
+    throw err
+  }
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json'
     },
-    {
+    body: JSON.stringify({
+      model: OPENAI_MODEL,
+      temperature: 0,
+      max_tokens: 700,
+      response_format: { type: 'json_object' },
       messages: [
+        {
+          role: 'system',
+          content:
+            'You extract contact details from photos of printed business cards and event badges. Copy visible text exactly. Reply with JSON only.'
+        },
         {
           role: 'user',
           content: [
             { type: 'text', text: prompt },
-            { type: 'image_url', image_url: { url: image } }
+            { type: 'image_url', image_url: { url: image, detail: 'high' } }
           ]
         }
-      ],
-      max_tokens: 600,
-      temperature: 0,
-      response_format: CARD_SCHEMA
-    }
-  ]
-  let lastErr = null
-  for (const payload of payloads) {
-    try {
-      const out = await env.AI.run(VISION_MODEL, payload)
-      const raw = modelText(out)
-      if (raw) return raw
-    } catch (err) {
-      lastErr = err
-      if (isLicenseError(err)) throw err
-    }
+      ]
+    })
+  })
+  let payload = null
+  try {
+    payload = await res.json()
+  } catch {
+    payload = {}
   }
-  if (lastErr) throw lastErr
-  return ''
-}
-
-function modelText(out) {
-  if (!out) return ''
-  if (typeof out === 'string') return out
-  const choice = out.choices?.[0] || out.result?.choices?.[0]
-  const content = choice?.message?.content
-  const fromContent = Array.isArray(content)
-    ? content.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('\n')
-    : content
-  const result = out.result
-  return String(
-    out.response ||
-      (typeof result === 'string' ? result : '') ||
-      result?.response ||
-      fromContent ||
-      choice?.text ||
-      out.description ||
-      out.text ||
-      ''
-  ).trim()
+  if (!res.ok) {
+    const err = new Error(
+      payload?.error?.message || `OpenAI could not read this photo (HTTP ${res.status})`
+    )
+    err.status = res.status === 401 || res.status === 403 ? 503 : 502
+    throw err
+  }
+  return String(payload?.choices?.[0]?.message?.content || '').trim()
 }
 
 export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
-  if (!env.AI?.run) {
-    const err = new Error('Card scanning is not configured')
-    err.status = 503
-    throw err
-  }
   const clean = stripDataUrl(imageBase64)
   if (!clean) {
     const err = new Error('imageBase64 is required')
@@ -296,24 +224,13 @@ export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
 
   const image = dataUrl(clean, mimeType)
   const prompt = promptForKind(kind === 'event_badge' ? 'event_badge' : 'business_card')
-
-  await ensureLlamaVisionLicense(env)
-
   let raw = ''
   try {
-    raw = await runVision(env, prompt, image)
+    raw = await runOpenAiVision(env, prompt, image)
   } catch (err) {
-    if (isLicenseError(err)) {
-      llamaVisionReady = false
-      await ensureLlamaVisionLicense(env)
-      raw = await runVision(env, prompt, image)
-    } else {
-      const wrapped = new Error(
-        errorText(err) || 'Could not read this photo. Try again.'
-      )
-      wrapped.status = 502
-      throw wrapped
-    }
+    const wrapped = new Error(errorText(err) || 'Could not read this photo. Try again.')
+    wrapped.status = err?.status || 502
+    throw wrapped
   }
 
   const fields = fieldsFromModel(raw)
