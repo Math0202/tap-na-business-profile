@@ -1,6 +1,6 @@
 /**
- * Shared company records: Logo.dev Search for discovery, CDN for display,
- * optional self-host via GET /v2/brands/logo (not CDN scrape).
+ * Shared company records: domain from enrichment web search, CDN for display.
+ * Logo.dev Search kept for optional migration backfill only.
  */
 
 function uid(prefix = 'co') {
@@ -194,76 +194,32 @@ function preferLocalDomain(hits, preferNa = true) {
 }
 
 /**
- * Resolve company once: reuse DB row; Search API only on miss.
- * Does not call Brand API. Sets CDN URL; optionally caches via Logo API.
- * When preferNa, Logo.dev Search prefers .na domains over international twins.
+ * Upsert company by known domain (from web search / website / email).
+ * Sets Logo.dev CDN URL for display. Domain discovery is owned by enrichment
+ * (Cloudflare AI web search) — not Logo.dev Search.
  */
-export async function resolveCompany(
-  env,
-  sb,
-  { name = '', website = '', cacheLogo = false, preferNa = true } = {}
-) {
-  let domain = normalizeDomain(website)
-  let companyName = String(name || '').trim()
-  let source = 'website'
-
-  if (domain) {
-    const existing = await findCompanyByDomain(sb, env, domain)
-    if (existing) {
-      if (cacheLogo && !existing.logo_cached_url) {
-        const cached = await cacheCompanyLogoFromApi(env, domain)
-        if (cached.url) {
-          return upsertCompany(sb, env, {
-            name: existing.name || companyName,
-            domain,
-            source: existing.source || source,
-            cachedUrl: cached.url,
-            etag: cached.etag
-          })
-        }
-      }
-      return existing
-    }
-  }
-
-  if (!domain && companyName) {
-    // Search Namibia / Windhoek first — bare names often hit the wrong country.
-    const queries = preferNa
-      ? [
-          `${companyName} Namibia`,
-          `${companyName} Windhoek Namibia`,
-          companyName
-        ]
-      : [companyName]
-    let pick = null
-    for (const q of queries) {
-      const hits = await logoDevSearch(env, q)
-      pick = preferLocalDomain(hits, preferNa)
-      if (pick?.domain) break
-    }
-    if (pick?.domain) {
-      domain = normalizeDomain(pick.domain)
-      if (!companyName) companyName = pick.name
-      source = 'logo.dev.search'
-    }
-  }
-
+export async function resolveCompany(env, sb, { name = '', website = '' } = {}) {
+  const domain = normalizeDomain(website)
+  const companyName = String(name || '').trim()
   if (!domain) return null
 
-  let cachedUrl = ''
-  let etag = ''
-  if (cacheLogo) {
-    const cached = await cacheCompanyLogoFromApi(env, domain)
-    cachedUrl = cached.url
-    etag = cached.etag
+  const existing = await findCompanyByDomain(sb, env, domain)
+  if (existing) {
+    const cdn = logoCdnUrl(env, domain)
+    if (cdn && !existing.logo_cdn_url) {
+      return upsertCompany(sb, env, {
+        name: existing.name || companyName,
+        domain,
+        source: existing.source || 'web_search'
+      })
+    }
+    return existing
   }
 
   return upsertCompany(sb, env, {
-    name: companyName,
+    name: companyName || domain,
     domain,
-    source,
-    cachedUrl,
-    etag
+    source: 'web_search'
   })
 }
 

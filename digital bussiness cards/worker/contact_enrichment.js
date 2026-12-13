@@ -1,6 +1,6 @@
 /**
- * Contact enrichment: Web Search + Logo.dev company resolve (Search once) + public site fetch.
- * Logos: companies table CDN URL (display) / optional Logo API self-host — never scrape img.logo.dev.
+ * Contact enrichment: Cloudflare AI web search finds company domain first,
+ * then Logo.dev CDN for logos. Person photos via Brave Images.
  * No LinkedIn HTML scraping. Person photos/banners stored in contact-media.
  */
 
@@ -618,57 +618,58 @@ export async function runContactEnrichment(
     await patchStage(sb, env, contactId, profileId, enrichment, 'Starting…')
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company…')
-    const seededWebsite = knownWebsite || (fromEmail ? `https://${fromEmail}` : '')
-    const preferNa = !country || country === 'NA'
-    companyRow = await resolveCompany(env, sb, {
-      name: company,
-      website: seededWebsite,
-      cacheLogo: true,
-      preferNa
-    })
-    if (companyRow?.domain) {
-      enrichment.companyCandidates = [
-        candidate(companyRow.domain, 0.9, companyRow.source || 'logo.dev', {
-          name: companyRow.name,
-          logoUrl: displayLogoUrl(companyRow)
-        })
-      ]
-      enrichment.suggestedCompany = companyRow.name || company
-      if (!enrichment.website?.value) {
-        enrichment.website = candidate(`https://${companyRow.domain}`, 0.85, 'companies')
-      }
-      await patchContact(sb, env, contactId, profileId, {
-        company_id: companyRow.id,
-        enrichment
-      })
-    }
-
-    let domain = companyRow?.domain || fromEmail || normalizeDomain(knownWebsite) || ''
-    if (!domain) {
+    // Domain first: known website / email, else Cloudflare AI web search → rank.
+    let domain = normalizeDomain(knownWebsite) || fromEmail || ''
+    if (!domain && company) {
       const websiteHits = [
         ...(await webSearch(env, websiteQuery(company, countryLabel), 5)),
         ...(await webSearch(env, aboutCompanyQuery(company, countryLabel), 3))
       ]
       const websiteRank = await rankWithAi(
         env,
-        `Pick the official company website for "${company}" in ${countryLabel}. Prefer .na / Namibia-local sites over international brand domains with the same name.`,
+        `Pick the official company website for "${company}" in ${countryLabel}. Prefer .na / Namibia-local sites over international brand domains with the same name. Return the company domain when clear (e.g. tapnam.com).`,
         websiteHits
       )
       if (websiteRank.pick && websiteRank.confidence >= 0.4) {
         enrichment.website = candidate(websiteRank.pick.url, websiteRank.confidence, 'web_search')
-        domain = domain || domainFromUrl(websiteRank.pick.url)
+        domain =
+          normalizeDomain(websiteRank.domain) ||
+          domainFromUrl(websiteRank.pick.url) ||
+          ''
+      } else if (websiteRank.domain) {
+        domain = normalizeDomain(websiteRank.domain)
       }
-      if (websiteRank.canonicalCompany) enrichment.suggestedCompany = websiteRank.canonicalCompany
-      if (domain) {
-        companyRow = await resolveCompany(env, sb, {
-          name: enrichment.suggestedCompany || company,
-          website: `https://${domain}`,
-          cacheLogo: true,
-          preferNa
-        })
-        if (companyRow?.id) {
-          await patchContact(sb, env, contactId, profileId, { company_id: companyRow.id })
+      if (websiteRank.canonicalCompany) {
+        enrichment.suggestedCompany = websiteRank.canonicalCompany
+      }
+    }
+
+    if (domain) {
+      companyRow = await resolveCompany(env, sb, {
+        name: enrichment.suggestedCompany || company,
+        website: `https://${domain}`
+      })
+      if (companyRow?.domain) {
+        domain = companyRow.domain
+        enrichment.companyCandidates = [
+          candidate(companyRow.domain, 0.9, companyRow.source || 'web_search', {
+            name: companyRow.name,
+            logoUrl: logoCdnUrl(env, companyRow.domain) || displayLogoUrl(companyRow, env)
+          })
+        ]
+        enrichment.suggestedCompany =
+          enrichment.suggestedCompany || companyRow.name || company
+        if (!enrichment.website?.value) {
+          enrichment.website = candidate(
+            `https://${companyRow.domain}`,
+            0.85,
+            'web_search'
+          )
         }
+        await patchContact(sb, env, contactId, profileId, {
+          company_id: companyRow.id,
+          enrichment
+        })
       }
     }
 
@@ -692,7 +693,8 @@ export async function runContactEnrichment(
     }
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
-    const logoDisplay = displayLogoUrl(companyRow) || logoCdnUrl(env, domain)
+    // Logo.dev CDN only — domain already discovered via web search.
+    const logoDisplay = logoCdnUrl(env, domain) || displayLogoUrl(companyRow, env)
     if (logoDisplay) {
       enrichment.logo = candidate(logoDisplay, 0.95, 'logo.dev.cdn')
     }
@@ -800,7 +802,8 @@ export async function runContactEnrichment(
 
     if (!enrichment.logo) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
-      const fallbackLogo = displayLogoUrl(companyRow) || logoCdnUrl(env, domain) || faviconUrl(domain)
+      const fallbackLogo =
+        logoCdnUrl(env, domain) || displayLogoUrl(companyRow, env) || faviconUrl(domain)
       if (fallbackLogo) {
         enrichment.logo = candidate(fallbackLogo, 0.8, 'logo.dev.cdn')
       }
