@@ -1,6 +1,7 @@
 /**
- * Contact enrichment: OpenAI research brain (plan → Brave/CF search → judge) → Logo.dev.
+ * Contact enrichment: OpenAI research brain (plan → CF websearch → Brave fallback → judge) → Logo.dev.
  * Feeds OCR raw + seeds into OpenAI for typo correction and query invention.
+ * Cloudflare AI websearch is primary (better profile photos); Brave is fallback.
  * Logos: companies table CDN URL (display) / optional Logo API self-host — never scrape img.logo.dev.
  * No LinkedIn HTML scraping. No brand/OG banner fetch — banner_url mirrors logo only.
  */
@@ -1069,22 +1070,41 @@ photo must be an image URL from hits. about max 160 chars. Set needMoreSearch tr
   }
 }
 
-async function runQueryBatch(env, queries, { preferBrave = true } = {}) {
+async function runQueryBatch(env, queries, { preferCloudflare = true } = {}) {
   const hits = []
   const webQs = clipQueryList(queries?.web, 6)
   const imageQs = clipQueryList(queries?.images, 6)
-  for (const q of webQs) {
-    let batch = preferBrave ? await braveSearch(env, q, { limit: 8, type: 'web' }) : []
+
+  async function searchWeb(q) {
+    if (preferCloudflare) {
+      let batch = await webSearch(env, q, 6)
+      if (!batch.length) batch = await braveSearch(env, q, { limit: 8, type: 'web' })
+      return batch
+    }
+    let batch = await braveSearch(env, q, { limit: 8, type: 'web' })
     if (!batch.length) batch = await webSearch(env, q, 6)
-    hits.push(...batch)
+    return batch
+  }
+
+  async function searchImages(q) {
+    // Profile photos: Cloudflare first — Brave image search is weaker for headshots.
+    if (preferCloudflare) {
+      let batch = await webSearch(env, q, 6)
+      if (!batch.length) {
+        batch = await braveSearch(env, q, { limit: 8, type: 'images' })
+      }
+      return batch
+    }
+    let batch = await braveSearch(env, q, { limit: 8, type: 'images' })
+    if (!batch.length) batch = await webSearch(env, q, 5)
+    return batch
+  }
+
+  for (const q of webQs) {
+    hits.push(...(await searchWeb(q)))
   }
   for (const q of imageQs) {
-    let batch = preferBrave ? await braveSearch(env, q, { limit: 8, type: 'images' }) : []
-    if (!batch.length) {
-      // CF websearch may still return thumbnails
-      batch = await webSearch(env, q, 5)
-    }
-    hits.push(...batch)
+    hits.push(...(await searchImages(q)))
   }
   const seen = new Set()
   return hits.filter((h) => {
@@ -1209,8 +1229,9 @@ export async function runContactEnrichment(
 
     let hits = []
     await patchStage(sb, env, contactId, profileId, enrichment, 'Researching…')
-    hits = await runQueryBatch(env, plan.queries, { preferBrave: true })
-    if (!hits.length && hasTime(4000)) {
+    // Cloudflare primary (photos); Brave only if CF returns nothing.
+    hits = await runQueryBatch(env, plan.queries, { preferCloudflare: true })
+    if (!hits.length && hasTime(4000) && braveKey(env)) {
       hits = await runQueryBatch(
         env,
         {
@@ -1225,7 +1246,7 @@ export async function runContactEnrichment(
             ? plan.queries.images
             : [photoQuery(normalized.name || name, normalized.company || company)]
         },
-        { preferBrave: false }
+        { preferCloudflare: false }
       )
     }
 
@@ -1245,12 +1266,14 @@ export async function runContactEnrichment(
     ) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Researching more…')
       const more = await runQueryBatch(env, judgment.followUpQueries, {
-        preferBrave: Boolean(braveKey(env))
+        preferCloudflare: true
       })
-      if (!more.length) {
+      if (!more.length && braveKey(env)) {
         hits = [
           ...hits,
-          ...(await runQueryBatch(env, judgment.followUpQueries, { preferBrave: false }))
+          ...(await runQueryBatch(env, judgment.followUpQueries, {
+            preferCloudflare: false
+          }))
         ]
       } else {
         hits = [...hits, ...more]
