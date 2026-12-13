@@ -7,7 +7,7 @@ import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
 import '../contacts/contacts_page.dart';
-import '../home/owner_home.dart';
+import '../home/cards_page.dart';
 import '../notes/note_recording_session.dart';
 import '../notes/notes_page.dart';
 import '../notes/record_note_page.dart';
@@ -177,6 +177,7 @@ class _AppShellState extends State<AppShell> {
           ? _FixedGlassHeader(
               iconColor: iconColor,
               onNotifications: _showNotifications,
+              title: _index == 0 ? 'Cards' : null,
               search: _index == 2
                   ? _noteSearch
                   : (_index == 3 ? _contactSearch : null),
@@ -187,7 +188,7 @@ class _AppShellState extends State<AppShell> {
         children: [
           Positioned.fill(
             child: switch (_index) {
-              0 => OwnerHome(
+              0 => CardsPage(
                 profile: widget.profile,
                 errorMessage: widget.errorMessage,
                 offline: widget.offline,
@@ -235,7 +236,7 @@ class _NavDestination {
 }
 
 const _destinations = <_NavDestination>[
-  _NavDestination(lucide.home, 'Home'),
+  _NavDestination(lucide.id_card, 'Cards'),
   _NavDestination(lucide.scan_text, 'Scan'),
   _NavDestination(lucide.mic, 'AI Notetaker'),
   _NavDestination(lucide.users, 'Contacts'),
@@ -393,12 +394,14 @@ class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
     required this.onNotifications,
     this.search,
     this.searchHint = 'Find my ai note',
+    this.title,
   });
 
   final Color iconColor;
   final VoidCallback onNotifications;
   final TextEditingController? search;
   final String searchHint;
+  final String? title;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -432,11 +435,21 @@ class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
                       ),
                     ),
                     Expanded(
-                      child: search == null
-                          ? const SizedBox.shrink()
-                          : _HeaderSearchField(
+                      child: search != null
+                          ? _HeaderSearchField(
                               controller: search!,
                               hintText: searchHint,
+                            )
+                          : (title == null || title!.isEmpty)
+                          ? const SizedBox.shrink()
+                          : Text(
+                              title!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: iconColor,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                     ),
                     IconButton(

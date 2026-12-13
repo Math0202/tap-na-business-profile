@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tap_na/core/app_constants.dart';
 import 'package:tap_na/core/models/profile_data.dart';
+import 'package:tap_na/features/home/cards_page.dart';
 import 'package:tap_na/features/home/owner_home.dart';
 import 'package:tap_na/features/scan/scan_page.dart';
 
 void main() {
-  testWidgets('home displays iOS share icon and save contact button', (tester) async {
+  testWidgets('full profile view still shows share and save contact', (tester) async {
     final profile = ProfileData.fromApi({
       'publicProfileUrl': 'https://tapnam.com/c/ada',
       'profile': {
@@ -27,6 +28,31 @@ void main() {
 
     expect(find.byIcon(Icons.ios_share), findsOneWidget);
     expect(find.text('Save Contact'), findsOneWidget);
+  });
+
+  testWidgets('cards page shows stacked digital card with preview', (tester) async {
+    final profile = ProfileData.fromApi({
+      'publicProfileUrl': 'https://tapnam.com/c/ada',
+      'shareSlug': 'ada',
+      'name': 'Ada Lovelace',
+      'title': 'Director',
+      'company': 'Tap Na',
+      'cards': [
+        {'slug': 'ada', 'kind': 'personal', 'status': 'linked'},
+      ],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CardsPage(profile: profile),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Ada Lovelace'), findsWidgets);
+    expect(find.text('Preview'), findsWidgets);
+    expect(find.text('Director'), findsWidgets);
+    expect(find.text('Tap Na'), findsWidgets);
   });
 
   testWidgets('scan page renders mode toggle chips and business card frame', (tester) async {

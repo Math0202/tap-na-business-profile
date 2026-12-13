@@ -19,7 +19,7 @@ import 'connect_sheet.dart';
 import 'meeting_sheet.dart';
 import 'share_profile_sheet.dart';
 
-class OwnerHome extends StatefulWidget {
+class OwnerHome extends StatelessWidget {
   const OwnerHome({
     super.key,
     required this.profile,
@@ -32,16 +32,46 @@ class OwnerHome extends StatefulWidget {
   final bool offline;
 
   @override
-  State<OwnerHome> createState() => _OwnerHomeState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppConstants.backgroundColor(context),
+      body: SafeArea(
+        child: OwnerProfileView(
+          profile: profile,
+          errorMessage: errorMessage,
+          offline: offline,
+        ),
+      ),
+    );
+  }
 }
 
-class _OwnerHomeState extends State<OwnerHome> {
+/// Full digital profile body — used on legacy home and Cards Preview sheet.
+class OwnerProfileView extends StatefulWidget {
+  const OwnerProfileView({
+    super.key,
+    required this.profile,
+    this.errorMessage,
+    this.offline = false,
+    this.padding = const EdgeInsets.fromLTRB(0, 0, 0, 24),
+  });
+
+  final ProfileData profile;
+  final String? errorMessage;
+  final bool offline;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<OwnerProfileView> createState() => _OwnerProfileViewState();
+}
+
+class _OwnerProfileViewState extends State<OwnerProfileView> {
   bool _saving = false;
 
   @override
   Widget build(BuildContext context) {
     final profile = widget.profile;
-    final banner = _bannerUrl(profile);
+    final banner = profileBannerUrl(profile);
     final socials = _socialLinks(profile);
     final website = _websiteLink(profile);
     final location = _locationLink(profile);
@@ -50,11 +80,8 @@ class _OwnerHomeState extends State<OwnerHome> {
     final ownerPhone = _ownerPhone(profile);
     final message = widget.errorMessage;
 
-    return Scaffold(
-      backgroundColor: AppConstants.backgroundColor(context),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
+    return ListView(
+          padding: widget.padding,
           children: [
             if (widget.offline || (message != null && message.isNotEmpty))
               Padding(
@@ -326,8 +353,6 @@ class _OwnerHomeState extends State<OwnerHome> {
                 ),
               ),
           ],
-        ),
-      ),
     );
   }
 
@@ -975,7 +1000,8 @@ String? _hrefFor(String key, String value) {
   return 'https://$trimmed';
 }
 
-String? _bannerUrl(ProfileData profile) {
+/// Banner URL for profile home / digital card faces.
+String? profileBannerUrl(ProfileData profile) {
   for (final key in ['banner', 'bannerUrl', 'cover', 'coverImage']) {
     final value = profile.raw[key];
     if (value is! String) continue;

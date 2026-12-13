@@ -39,6 +39,10 @@ class ProfileData {
   String get phone => _fieldOrLink('phone');
   String get email => _fieldOrLink('email');
 
+  /// Digital card faces for the Cards tab (personal / table linked NFC cards).
+  List<BusinessCardFace> get businessCardFaces =>
+      BusinessCardFace.facesFor(this);
+
   String get profileId {
     for (final key in ['id', 'remoteProfileId']) {
       final value = raw[key];
@@ -189,6 +193,79 @@ class ProfileLink {
       label: (json['label'] as String? ?? '').trim(),
       url: (json['url'] as String? ?? '').trim(),
     );
+  }
+}
+
+/// Compact face shown in the Cards stack (one per linked personal/table card).
+class BusinessCardFace {
+  const BusinessCardFace({
+    required this.id,
+    required this.kind,
+    required this.label,
+    required this.publicUrl,
+    required this.shareSlug,
+  });
+
+  final String id;
+  final String kind;
+  final String label;
+  final String publicUrl;
+  final String shareSlug;
+
+  bool get isTable => kind == 'table';
+
+  static List<BusinessCardFace> facesFor(ProfileData profile) {
+    final rawCards = profile.raw['cards'];
+    final faces = <BusinessCardFace>[];
+    final seenKinds = <String>{};
+
+    if (rawCards is List) {
+      for (final item in rawCards) {
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
+        final status = (map['status'] as String? ?? '').trim();
+        if (status.isNotEmpty && status != 'linked') continue;
+        final kind = (map['kind'] as String? ?? '').trim() == 'table'
+            ? 'table'
+            : 'personal';
+        if (seenKinds.contains(kind)) continue;
+        final slug = (map['slug'] as String? ?? '').trim();
+        if (slug.isEmpty) continue;
+        seenKinds.add(kind);
+        faces.add(
+          BusinessCardFace(
+            id: '$kind:$slug',
+            kind: kind,
+            label: kind == 'table' ? 'Table card' : 'Business card',
+            shareSlug: slug,
+            publicUrl: '${AppConstants.baseUrl}/c/$slug',
+          ),
+        );
+      }
+    }
+
+    if (faces.isEmpty) {
+      final slug = profile.shareSlug.trim();
+      final url = profile.publicProfileUrl.trim().isNotEmpty
+          ? profile.publicProfileUrl.trim()
+          : (slug.isEmpty ? '' : '${AppConstants.baseUrl}/c/$slug');
+      faces.add(
+        BusinessCardFace(
+          id: 'profile:${profile.profileId.isEmpty ? 'me' : profile.profileId}',
+          kind: profile.isVenue ? 'table' : 'personal',
+          label: profile.isVenue ? 'Table card' : 'Business card',
+          shareSlug: slug,
+          publicUrl: url,
+        ),
+      );
+    }
+
+    // Prefer personal first, then table.
+    faces.sort((a, b) {
+      if (a.kind == b.kind) return 0;
+      return a.kind == 'personal' ? -1 : 1;
+    });
+    return faces;
   }
 }
 

@@ -113,7 +113,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Cards'), findsWidgets);
     expect(find.text('Scan'), findsOneWidget);
     expect(find.text('AI Notetaker'), findsOneWidget);
     expect(find.text('Contacts'), findsOneWidget);
