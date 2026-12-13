@@ -1,6 +1,6 @@
 /**
- * Shared company records: domain from enrichment web search, CDN for display.
- * Logo.dev Search kept for optional migration backfill only.
+ * Shared company records: Logo.dev Search for discovery, CDN for display,
+ * optional self-host via GET /v2/brands/logo (not CDN scrape).
  */
 
 function uid(prefix = 'co') {
@@ -23,19 +23,11 @@ export function normalizeDomain(input) {
   }
 }
 
-export function logoCdnUrl(env, domain, { theme = '', size = 128 } = {}) {
+export function logoCdnUrl(env, domain) {
   const host = normalizeDomain(domain)
   const pk = String(env.LOGO_DEV_PUBLISHABLE_KEY || '').trim()
   if (!host || !pk) return ''
-  const params = new URLSearchParams({
-    token: pk,
-    format: 'png',
-    size: String(size),
-    retina: 'true',
-    fallback: '404'
-  })
-  if (theme === 'dark' || theme === 'light') params.set('theme', theme)
-  return `https://img.logo.dev/${encodeURIComponent(host)}?${params.toString()}`
+  return `https://img.logo.dev/${encodeURIComponent(host)}?token=${encodeURIComponent(pk)}&format=png&size=128`
 }
 
 export function faviconUrl(domain) {
@@ -181,45 +173,59 @@ export async function upsertCompany(sb, env, { name, domain, source = 'logo.dev.
   return row
 }
 
-function preferLocalDomain(hits, preferNa = true) {
-  const rows = Array.isArray(hits) ? hits : []
-  if (!rows.length) return null
-  if (preferNa) {
-    const na = rows.find((h) => /\.na$/i.test(String(h.domain || '')))
-    if (na) return na
-    const africa = rows.find((h) => /\.(za|bw|zw|zm|ao|mz)$/i.test(String(h.domain || '')))
-    if (africa) return africa
-  }
-  return rows[0]
-}
-
 /**
- * Upsert company by known domain (from web search / website / email).
- * Sets Logo.dev CDN URL for display. Domain discovery is owned by enrichment
- * (Cloudflare AI web search) — not Logo.dev Search.
+ * Resolve company once: reuse DB row; Search API only on miss.
+ * Does not call Brand API. Sets CDN URL; optionally caches via Logo API.
  */
-export async function resolveCompany(env, sb, { name = '', website = '' } = {}) {
-  const domain = normalizeDomain(website)
-  const companyName = String(name || '').trim()
+export async function resolveCompany(env, sb, { name = '', website = '', cacheLogo = false } = {}) {
+  let domain = normalizeDomain(website)
+  let companyName = String(name || '').trim()
+  let source = 'website'
+
+  if (domain) {
+    const existing = await findCompanyByDomain(sb, env, domain)
+    if (existing) {
+      if (cacheLogo && !existing.logo_cached_url) {
+        const cached = await cacheCompanyLogoFromApi(env, domain)
+        if (cached.url) {
+          return upsertCompany(sb, env, {
+            name: existing.name || companyName,
+            domain,
+            source: existing.source || source,
+            cachedUrl: cached.url,
+            etag: cached.etag
+          })
+        }
+      }
+      return existing
+    }
+  }
+
+  if (!domain && companyName) {
+    const hits = await logoDevSearch(env, companyName)
+    if (hits[0]?.domain) {
+      domain = normalizeDomain(hits[0].domain)
+      if (!companyName) companyName = hits[0].name
+      source = 'logo.dev.search'
+    }
+  }
+
   if (!domain) return null
 
-  const existing = await findCompanyByDomain(sb, env, domain)
-  if (existing) {
-    const cdn = logoCdnUrl(env, domain)
-    if (cdn && !existing.logo_cdn_url) {
-      return upsertCompany(sb, env, {
-        name: existing.name || companyName,
-        domain,
-        source: existing.source || 'web_search'
-      })
-    }
-    return existing
+  let cachedUrl = ''
+  let etag = ''
+  if (cacheLogo) {
+    const cached = await cacheCompanyLogoFromApi(env, domain)
+    cachedUrl = cached.url
+    etag = cached.etag
   }
 
   return upsertCompany(sb, env, {
-    name: companyName || domain,
+    name: companyName,
     domain,
-    source: 'web_search'
+    source,
+    cachedUrl,
+    etag
   })
 }
 
@@ -235,13 +241,8 @@ export async function migrateCompaniesFromContacts(env, sb) {
     if (!domain && !row.company) continue
     let resolvedDomain = domain
     if (!resolvedDomain && row.company) {
-      let hits = await logoDevSearch(env, `${row.company} Namibia`)
-      let local = preferLocalDomain(hits, true)
-      if (!local?.domain) {
-        hits = await logoDevSearch(env, row.company)
-        local = preferLocalDomain(hits, true)
-      }
-      resolvedDomain = local?.domain || hits[0]?.domain || ''
+      const hits = await logoDevSearch(env, row.company)
+      resolvedDomain = hits[0]?.domain || ''
     }
     if (!resolvedDomain) continue
     const cached =
