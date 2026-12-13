@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -10,8 +13,10 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
+import '../../core/app_overlays.dart';
 import '../../core/tap_icon.dart';
 import '../contacts/contact_store.dart';
+import '../contacts/contacts_api.dart';
 import '../contacts/saved_contact.dart';
 
 enum ScanMode { qr, card, badge }
@@ -63,8 +68,8 @@ class _ScanPageState extends State<ScanPage> {
             children: [
               _RoundControl(
                 iconData: Icons.photo_library_rounded,
-                enabled: _mode != ScanMode.qr,
-                onPressed: _mode == ScanMode.qr ? null : _pickGallery,
+                enabled: _mode != ScanMode.qr && !_busy,
+                onPressed: _mode == ScanMode.qr || _busy ? null : _pickGallery,
               ),
               _Shutter(
                 busy: _busy,
@@ -125,6 +130,20 @@ class _ScanPageState extends State<ScanPage> {
                         ),
                       ),
                     ),
+                  if (_busy)
+                    const Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 88),
+                        child: Text(
+                          'Reading card…',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     left: 0,
                     right: 0,
@@ -167,6 +186,20 @@ class _ScanPageState extends State<ScanPage> {
                                     child: const Text('Try again'),
                                   ),
                                 ],
+                              ),
+                            ),
+                          ),
+                        if (_busy)
+                          const Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                              padding: EdgeInsets.only(bottom: 16),
+                              child: Text(
+                                'Reading card…',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
@@ -332,33 +365,83 @@ class _ScanPageState extends State<ScanPage> {
     }
   }
 
+  Future<({String base64, String mime})> _encodeScanImage(String path) async {
+    var bytes = await File(path).readAsBytes();
+    var mime = 'image/jpeg';
+    if (bytes.lengthInBytes > 900 * 1024) {
+      final codec = await instantiateImageCodec(bytes, targetWidth: 1280);
+      final frame = await codec.getNextFrame();
+      final png = await frame.image.toByteData(format: ImageByteFormat.png);
+      frame.image.dispose();
+      if (png != null) {
+        bytes = png.buffer.asUint8List();
+        mime = 'image/png';
+      }
+    }
+    if (bytes.lengthInBytes > 1500 * 1024) {
+      throw ContactsApiException(
+        'Photo is too large. Try a closer shot of the card.',
+      );
+    }
+    return (base64: base64Encode(bytes), mime: mime);
+  }
+
+  Future<void> _readCardPhoto(String path) async {
+    final badge = _mode == ScanMode.badge;
+    setState(() => _busy = true);
+    try {
+      final encoded = await _encodeScanImage(path);
+      final fields = await ContactsApi().scanCard(
+        imageBase64: encoded.base64,
+        mimeType: encoded.mime,
+        kind: badge ? 'event_badge' : 'business_card',
+      );
+      if (!mounted) return;
+      await showAppModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppConstants.card,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (context) => _CardResultSheet(
+          photoPath: path,
+          fields: fields,
+          source: badge ? 'event_badge' : 'business_card',
+        ),
+      );
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppConstants.card,
+          content: Text(
+            err is ContactsApiException
+                ? err.message
+                : 'Could not read this photo. Try again.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _capture() async {
     final camera = _camera;
     if (_busy || camera == null || !camera.value.isInitialized) return;
-    setState(() => _busy = true);
     try {
       final shot = await camera.takePicture();
-      await ContactStore.instance.create(
-        source: _mode == ScanMode.card ? 'business_card' : 'event_badge',
-        photoPath: shot.path,
-      );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppConstants.card,
-          content: Text('Saved to Contacts. Add the name there.'),
-        ),
-      );
+      await _readCardPhoto(shot.path);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           backgroundColor: AppConstants.card,
-          content: Text('Could not save the photo.'),
+          content: Text('Could not capture the photo.'),
         ),
       );
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -369,25 +452,14 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   Future<void> _pickGallery() async {
-    if (_mode == ScanMode.qr) return;
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (_busy || _mode == ScanMode.qr) return;
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1280,
+      imageQuality: 72,
+    );
     if (picked == null) return;
-    final badge = _mode == ScanMode.badge;
-    await ContactStore.instance.create(
-      source: badge ? 'event_badge' : 'business_card',
-      photoPath: picked.path,
-    );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppConstants.card,
-        content: Text(
-          badge
-              ? 'Badge photo saved to Contacts.'
-              : 'Card photo saved to Contacts.',
-        ),
-      ),
-    );
+    await _readCardPhoto(picked.path);
   }
 
   Future<void> _toggleTorch() async {
@@ -980,6 +1052,243 @@ class _QrResultSheet extends StatelessWidget {
             child: const Text('Save to Contacts'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CardResultSheet extends StatefulWidget {
+  const _CardResultSheet({
+    required this.photoPath,
+    required this.fields,
+    required this.source,
+  });
+
+  final String photoPath;
+  final CardScanFields fields;
+  final String source;
+
+  @override
+  State<_CardResultSheet> createState() => _CardResultSheetState();
+}
+
+class _CardResultSheetState extends State<_CardResultSheet> {
+  late final TextEditingController _name;
+  late final TextEditingController _company;
+  late final TextEditingController _title;
+  late final TextEditingController _phone;
+  late final TextEditingController _email;
+  late final TextEditingController _website;
+  late final TextEditingController _location;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final fields = widget.fields;
+    _name = TextEditingController(text: fields.name);
+    _company = TextEditingController(text: fields.company);
+    _title = TextEditingController(text: fields.title);
+    _phone = TextEditingController(text: fields.phone);
+    _email = TextEditingController(text: fields.email);
+    _website = TextEditingController(text: fields.website);
+    _location = TextEditingController(text: fields.location);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _company.dispose();
+    _title.dispose();
+    _phone.dispose();
+    _email.dispose();
+    _website.dispose();
+    _location.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    final name = _name.text.trim();
+    final company = _company.text.trim();
+    if (name.isEmpty || company.isEmpty) {
+      setState(() => _error = 'Name and company are required.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final contact = await ContactStore.instance.create(
+        source: widget.source,
+        name: name,
+        company: company,
+        title: _title.text.trim(),
+        phone: _phone.text.trim(),
+        email: _email.text.trim(),
+        website: _website.text.trim(),
+        location: _location.text.trim(),
+        photoPath: widget.photoPath,
+        enrichmentStatus: 'enriching',
+        enrichmentStage: 'Starting…',
+      );
+      unawaited(() async {
+        try {
+          final snap = await ContactsApi().enrich(
+            id: contact.id,
+            name: contact.name,
+            company: contact.company,
+            phone: contact.phone,
+            email: contact.email,
+            country: contact.country,
+            title: contact.title,
+            about: contact.about,
+            location: contact.location,
+            website: contact.website,
+          );
+          final latest = ContactStore.instance.find(contact.id) ?? contact;
+          await ContactStore.instance.update(
+            latest.copyWith(
+              enrichmentStatus: snap.status,
+              enrichmentStage: snap.enrichmentStage,
+              enrichment: snap.enrichment,
+              website: snap.website.isNotEmpty ? snap.website : latest.website,
+              linkedinUrl: snap.linkedinUrl.isNotEmpty
+                  ? snap.linkedinUrl
+                  : latest.linkedinUrl,
+              logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
+              bannerUrl: snap.bannerUrl.isNotEmpty
+                  ? snap.bannerUrl
+                  : latest.bannerUrl,
+              photoUrl: snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
+            ),
+          );
+        } catch (_) {}
+      }());
+      if (mounted) Navigator.of(context).pop();
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = err.toString();
+      });
+    }
+  }
+
+  InputDecoration _decoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: AppConstants.textMuted),
+      filled: true,
+      fillColor: const Color(0xFF1F1F1F),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + inset),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.source == 'event_badge'
+                  ? 'Confirm badge details'
+                  : 'Confirm card details',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.file(
+                File(widget.photoPath),
+                height: 88,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _name,
+              style: const TextStyle(color: Colors.white),
+              textCapitalization: TextCapitalization.words,
+              decoration: _decoration('Name'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _company,
+              style: const TextStyle(color: Colors.white),
+              textCapitalization: TextCapitalization.words,
+              decoration: _decoration('Company'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _title,
+              style: const TextStyle(color: Colors.white),
+              decoration: _decoration('Title'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _phone,
+              style: const TextStyle(color: Colors.white),
+              keyboardType: TextInputType.phone,
+              decoration: _decoration('Phone'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _email,
+              style: const TextStyle(color: Colors.white),
+              keyboardType: TextInputType.emailAddress,
+              decoration: _decoration('Email'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _website,
+              style: const TextStyle(color: Colors.white),
+              keyboardType: TextInputType.url,
+              decoration: _decoration('Website'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _location,
+              style: const TextStyle(color: Colors.white),
+              decoration: _decoration('Address'),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: const TextStyle(color: Color(0xFFFCA5A5))),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: _saving ? null : _confirm,
+              child: _saving
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Save to Contacts'),
+            ),
+          ],
+        ),
       ),
     );
   }

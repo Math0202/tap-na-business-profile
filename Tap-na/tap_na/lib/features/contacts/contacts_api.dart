@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -68,6 +69,32 @@ class ContactsApi {
     return ContactEnrichmentSnapshot.fromJson(
       Map<String, dynamic>.from(json['contact'] as Map? ?? {}),
     );
+  }
+
+  Future<CardScanFields> scanCard({
+    required String imageBase64,
+    String mimeType = 'image/jpeg',
+    String kind = 'business_card',
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('${AppConstants.baseUrl}/api/app/contacts/scan-card'),
+            headers: await _headers(),
+            body: jsonEncode({
+              'imageBase64': imageBase64,
+              'mimeType': mimeType,
+              'kind': kind,
+            }),
+          )
+          .timeout(const Duration(seconds: 45));
+      final json = _decode(response);
+      return CardScanFields.fromJson(
+        Map<String, dynamic>.from(json['fields'] as Map? ?? {}),
+      );
+    } on TimeoutException {
+      throw ContactsApiException('Reading the card timed out. Try again.');
+    }
   }
 
   Future<void> delete(String id) async {
@@ -215,6 +242,50 @@ class ContactEnrichmentSnapshot {
           : stageFromEnrichment,
       enrichment: ContactEnrichment.fromJson(enrichmentMap),
       error: (json['error'] as String? ?? '').trim(),
+    );
+  }
+}
+
+class CardScanFields {
+  const CardScanFields({
+    this.firstName = '',
+    this.lastName = '',
+    this.name = '',
+    this.company = '',
+    this.title = '',
+    this.phone = '',
+    this.email = '',
+    this.website = '',
+    this.location = '',
+  });
+
+  final String firstName;
+  final String lastName;
+  final String name;
+  final String company;
+  final String title;
+  final String phone;
+  final String email;
+  final String website;
+  final String location;
+
+  factory CardScanFields.fromJson(Map<String, dynamic> json) {
+    final first = (json['firstName'] as String? ?? '').trim();
+    final last = (json['lastName'] as String? ?? '').trim();
+    var name = (json['name'] as String? ?? '').trim();
+    if (name.isEmpty) {
+      name = [first, last].where((p) => p.isNotEmpty).join(' ');
+    }
+    return CardScanFields(
+      firstName: first,
+      lastName: last,
+      name: name,
+      company: (json['company'] as String? ?? '').trim(),
+      title: (json['title'] as String? ?? '').trim(),
+      phone: (json['phone'] as String? ?? '').trim(),
+      email: (json['email'] as String? ?? '').trim(),
+      website: (json['website'] as String? ?? '').trim(),
+      location: (json['location'] as String? ?? '').trim(),
     );
   }
 }

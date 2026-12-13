@@ -11,6 +11,7 @@ import {
   probeWebSearch,
   maybeFinalizeStaleEnrichment
 } from './contact_enrichment.js'
+import { parseCardImage } from './card_scan.js'
 import {
   importBrandKit,
   serializeBrandKit,
@@ -9819,6 +9820,23 @@ async function handleApi(request, env, url, ctx) {
     const limit = Math.min(10, Math.max(1, Number(url.searchParams.get('limit')) || 5))
     const result = await probeWebSearch(env, q, limit)
     return json(result)
+  }
+
+  if (pathname === '/api/app/contacts/scan-card' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const imageBase64 = String(body?.imageBase64 || body?.image || '').trim()
+    const mimeType = String(body?.mimeType || 'image/jpeg').trim() || 'image/jpeg'
+    const kind =
+      String(body?.kind || '').trim() === 'event_badge' ? 'event_badge' : 'business_card'
+    if (!imageBase64) return bad('imageBase64 is required')
+    try {
+      const result = await parseCardImage(env, { imageBase64, mimeType, kind })
+      return json({ ok: true, fields: result.fields, raw: result.raw })
+    } catch (err) {
+      return bad(err?.message || 'Could not read this photo', err?.status || 500)
+    }
   }
 
   if (pathname === '/api/app/contacts/enrich' && method === 'POST') {
