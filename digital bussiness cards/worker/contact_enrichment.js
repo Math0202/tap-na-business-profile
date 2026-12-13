@@ -1,7 +1,7 @@
 /**
- * Contact enrichment: Web Search + Logo.dev company resolve (Search once) + public site fetch.
+ * Contact enrichment: Brave Search → OpenAI match → Cloudflare websearch fallback → Logo.dev.
  * Logos: companies table CDN URL (display) / optional Logo API self-host — never scrape img.logo.dev.
- * No LinkedIn HTML scraping. Person photos/banners stored in contact-media.
+ * No LinkedIn HTML scraping. No brand/OG banner fetch — banner_url mirrors logo only.
  */
 
 import {
@@ -803,15 +803,192 @@ async function patchStage(sb, env, contactId, profileId, enrichment, stage) {
 
 async function persistLiveMedia(sb, env, contactId, profileId, enrichment) {
   const photo = enrichment.photo?.value || ''
+  const logo = enrichment.logo?.value || ''
   await patchContact(sb, env, contactId, profileId, {
     status: 'enriching',
     enrichment,
-    logo_url: enrichment.logo?.value || '',
+    logo_url: logo,
     photo_url: photo,
-    banner_url: enrichment.logo?.value || photo || enrichment.banner?.value || '',
+    // banner_url is logo-only for clients that still read it as header media
+    banner_url: logo,
     website: enrichment.website?.value || '',
     linkedin_url: enrichment.linkedin?.value || ''
   })
+}
+
+function openaiEnrichKey(env) {
+  return String(
+    env.OPENAI_BUSINESS_CARD_OCR_KEY ||
+      env.openai_business_card_ocr_key ||
+      env.OPENAI_API_KEY ||
+      ''
+  )
+    .trim()
+    .replace(/^["']|["']$/g, '')
+}
+
+function braveKey(env) {
+  return String(env.BRAVE_SEARCH_API_KEY || env.brave_search_api_key || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+}
+
+function normalizeBraveWeb(payload) {
+  const rows = payload?.web?.results || payload?.results || []
+  return (Array.isArray(rows) ? rows : [])
+    .map((item) => ({
+      title: String(item.title || '').trim(),
+      url: String(item.url || item.link || '').trim(),
+      description: String(item.description || item.snippet || '').trim(),
+      imageUrl: String(
+        item.thumbnail?.src || item.thumbnail || item.image || item.meta_url?.favicon || ''
+      ).trim()
+    }))
+    .filter((item) => item.url)
+}
+
+function normalizeBraveImages(payload) {
+  const rows = payload?.results || payload?.images?.results || []
+  return (Array.isArray(rows) ? rows : [])
+    .map((item) => ({
+      title: String(item.title || '').trim(),
+      url: String(item.url || item.source || item.page_url || '').trim(),
+      description: String(item.description || '').trim(),
+      imageUrl: String(
+        item.properties?.url || item.thumbnail?.src || item.thumbnail || item.src || ''
+      ).trim()
+    }))
+    .filter((item) => item.imageUrl && !isJunkImageUrl(item.imageUrl) && !isSvgSource(item.imageUrl))
+}
+
+async function braveSearch(env, query, { limit = 8, type = 'web' } = {}) {
+  const key = braveKey(env)
+  const q = String(query || '').trim().slice(0, 400)
+  if (!key || !q) return []
+  const endpoint =
+    type === 'images'
+      ? 'https://api.search.brave.com/res/v1/images/search'
+      : 'https://api.search.brave.com/res/v1/web/search'
+  try {
+    const url = new URL(endpoint)
+    url.searchParams.set('q', q)
+    url.searchParams.set('count', String(Math.min(20, Math.max(1, limit))))
+    if (type === 'web') url.searchParams.set('text_decorations', 'false')
+    const res = await fetch(url.toString(), {
+      headers: {
+        Accept: 'application/json',
+        'X-Subscription-Token': key
+      },
+      signal: AbortSignal.timeout(10000)
+    })
+    if (!res.ok) return []
+    const payload = await res.json()
+    return type === 'images' ? normalizeBraveImages(payload) : normalizeBraveWeb(payload)
+  } catch {
+    return []
+  }
+}
+
+async function openaiMatchContact(env, { name, company, country, email, hits }) {
+  const key = openaiEnrichKey(env)
+  if (!key || !(hits || []).length) {
+    return { confidence: 0, fields: {} }
+  }
+  const evidence = (hits || [])
+    .slice(0, 16)
+    .map(
+      (h, i) =>
+        `${i + 1}. ${h.title}\n${h.url}\n${h.description}${h.imageUrl ? `\nimage:${h.imageUrl}` : ''}`
+    )
+    .join('\n\n')
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        temperature: 0,
+        max_tokens: 700,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You match web/image search hits to a CRM contact. Prefer official company sites, linkedin.com/in profiles, and real headshots. Reject logos-as-faces, LinkedIn aero sprites, icons, and unrelated people. Never invent URLs or facts. Reply JSON only.'
+          },
+          {
+            role: 'user',
+            content: `Contact: name="${name}", company="${company}", country="${country}", email="${email || ''}"
+
+Hits:
+${evidence}
+
+Return JSON:
+{"confidence":0-1,"linkedin":"","website":"","photo":"","title":"","about":"","location":"","domain":"","canonicalCompany":"","rejectPhotoReason":""}
+Use only values present in the hits (photo must be an image: URL from hits). about max 160 chars.`
+          }
+        ]
+      }),
+      signal: AbortSignal.timeout(20000)
+    })
+    if (!res.ok) return { confidence: 0, fields: {} }
+    const payload = await res.json()
+    const text = String(payload?.choices?.[0]?.message?.content || '').trim()
+    const match = text.match(/\{[\s\S]*\}/)
+    if (!match) return { confidence: 0, fields: {} }
+    const parsed = JSON.parse(match[0])
+    const photo = String(parsed.photo || '').trim()
+    return {
+      confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0)),
+      fields: {
+        linkedin: String(parsed.linkedin || '').trim(),
+        website: String(parsed.website || '').trim(),
+        photo: photo && !isJunkImageUrl(photo) && !isSvgSource(photo) ? photo : '',
+        title: String(parsed.title || '').trim(),
+        about: clipAbout(String(parsed.about || '').trim()),
+        location: String(parsed.location || '').trim(),
+        domain: String(parsed.domain || '').trim().toLowerCase().replace(/^www\./, ''),
+        canonicalCompany: String(parsed.canonicalCompany || '').trim()
+      }
+    }
+  } catch {
+    return { confidence: 0, fields: {} }
+  }
+}
+
+function applyMatchedFields(enrichment, fields, source, minConfidence = 0.45) {
+  if (!fields) return
+  const conf = Math.max(minConfidence, 0.55)
+  if (fields.linkedin && !enrichment.linkedin?.value) {
+    enrichment.linkedin = candidate(fields.linkedin, conf, source)
+  }
+  if (fields.website && (!enrichment.website || enrichment.website.source !== 'user')) {
+    enrichment.website = candidate(fields.website, conf, source)
+  }
+  if (fields.photo && !enrichment.photo?.value) {
+    enrichment.photo = candidate(fields.photo, conf, source)
+  }
+  if (fields.title && (!enrichment.title || enrichment.title.source !== 'user')) {
+    enrichment.title = candidate(fields.title, conf, source)
+  }
+  if (fields.about && (!enrichment.about || enrichment.about.source !== 'user')) {
+    enrichment.about = candidate(clipAbout(fields.about), conf, source)
+  }
+  if (fields.location && !enrichment.location?.value) {
+    enrichment.location = candidate(fields.location, conf, source)
+  }
+  if (fields.canonicalCompany) enrichment.suggestedCompany = fields.canonicalCompany
+}
+
+function missingRequiredFields(enrichment) {
+  return !(
+    enrichment.linkedin?.value &&
+    enrichment.website?.value &&
+    (enrichment.photo?.value || enrichment.title?.value || enrichment.about?.value)
+  )
 }
 
 export async function runContactEnrichment(
@@ -847,24 +1024,22 @@ export async function runContactEnrichment(
   const countryLabel = countryLabelOf(country)
   const fromEmail = emailDomain(email)
   let companyRow = null
-  const deadline = Date.now() + 22000
-  const hasTime = (needMs = 3000) => Date.now() + needMs < deadline
+  const deadline = Date.now() + 28000
+  const hasTime = (needMs = 2500) => Date.now() + needMs < deadline
 
   const finish = async (status = 'ready', error = '') => {
     enrichment.stage = ''
+    enrichment.banner = null
+    const logo = enrichment.logo?.value || ''
     await patchContact(sb, env, contactId, profileId, {
       status,
       enrichment,
       enrichment_stage: '',
       website: enrichment.website?.value || '',
       linkedin_url: enrichment.linkedin?.value || '',
-      logo_url: enrichment.logo?.value || '',
+      logo_url: logo,
       photo_url: enrichment.photo?.value || '',
-      banner_url:
-        enrichment.logo?.value ||
-        enrichment.photo?.value ||
-        enrichment.banner?.value ||
-        '',
+      banner_url: logo,
       about: enrichment.about?.value || knownAbout || '',
       location: enrichment.location?.value || knownLocation || '',
       error
@@ -874,39 +1049,119 @@ export async function runContactEnrichment(
   try {
     await patchStage(sb, env, contactId, profileId, enrichment, 'Starting…')
 
-    const webProbe = await probeWebSearch(
-      env,
-      `${name} ${company} ${countryLabel}`.replace(/\s+/g, ' ').trim(),
-      2
-    )
-    let webSearchWarning = ''
-    if (!webProbe.ok) {
-      if (webProbe.error?.includes('402')) {
-        webSearchWarning =
-          'LinkedIn, photos, and address need Cloudflare AI Gateway web search. Add gateway credits or Ceramic/Exa/Linkup API keys on the default gateway.'
-      } else if (webProbe.error?.includes('binding missing')) {
-        webSearchWarning = 'Web search binding is missing on this Worker deployment.'
-      }
-      if (webSearchWarning) {
-        await patchContact(sb, env, contactId, profileId, { error: webSearchWarning })
+    let hits = []
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Searching Brave…')
+    const braveQueries = [
+      `${quote(name)} ${quote(company)} ${countryLabel}`.replace(/\s+/g, ' ').trim(),
+      `site:linkedin.com/in ${name} ${company}`.replace(/\s+/g, ' ').trim(),
+      websiteQuery(company, countryLabel),
+      photoQuery(name, company)
+    ].filter(Boolean)
+    for (const q of braveQueries) {
+      if (!hasTime(2000)) break
+      hits.push(...(await braveSearch(env, q, { limit: 8, type: 'web' })))
+    }
+    if (hasTime(2000)) {
+      hits.push(
+        ...(await braveSearch(env, photoQuery(name, company), { limit: 10, type: 'images' }))
+      )
+      hits.push(
+        ...(await braveSearch(env, `${company} ${countryLabel} logo`, { limit: 6, type: 'images' }))
+      )
+    }
+
+    // Deduplicate by url+image
+    const seen = new Set()
+    hits = hits.filter((h) => {
+      const key = `${h.url}|${h.imageUrl}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Matching with OpenAI…')
+    let match = await openaiMatchContact(env, {
+      name,
+      company,
+      country: countryLabel,
+      email,
+      hits
+    })
+    if (match.confidence >= 0.35) {
+      applyMatchedFields(enrichment, match.fields, 'brave+openai', match.confidence)
+      await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+    }
+
+    const needsFallback =
+      match.confidence < 0.6 || missingRequiredFields(enrichment) || !braveKey(env)
+    if (needsFallback && hasTime(4000)) {
+      await patchStage(sb, env, contactId, profileId, enrichment, 'Cloudflare web search…')
+      const cfHits = [
+        ...(await webSearch(env, linkedinQuery(name, company, country), 6)),
+        ...(await webSearch(env, websiteQuery(company, countryLabel), 5)),
+        ...(await webSearch(env, aboutPersonQuery(name, company), 4)),
+        ...(await webSearch(env, photoQuery(name, company), 5))
+      ]
+      hits = [...hits, ...cfHits]
+      const again = await openaiMatchContact(env, {
+        name,
+        company,
+        country: countryLabel,
+        email,
+        hits
+      })
+      if (again.confidence >= 0.35) {
+        applyMatchedFields(enrichment, again.fields, 'web_search+openai', again.confidence)
+        match = again
+        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+      } else {
+        // Heuristic LinkedIn / photo from combined hits when OpenAI is weak
+        const linkedinHits = collectLinkedinHits(hits)
+        const heuristic = pickBestLinkedin(name, linkedinHits)
+        if (heuristic?.hit?.url && !enrichment.linkedin?.value) {
+          enrichment.linkedin = candidate(heuristic.hit.url, 0.55, 'web_search')
+          const facts = factsFromPersonHit(heuristic.hit)
+          if (facts.title && (!enrichment.title || enrichment.title.source !== 'user')) {
+            enrichment.title = candidate(facts.title, 0.65, 'linkedin_snippet')
+          }
+          if (facts.about && (!enrichment.about || enrichment.about.source !== 'user')) {
+            enrichment.about = candidate(facts.about, 0.6, 'linkedin_snippet')
+          }
+          if (facts.location && !enrichment.location?.value) {
+            enrichment.location = candidate(facts.location, 0.65, 'linkedin_snippet')
+          }
+        }
+        const photoHit = headshotFromHits(hits, name)
+        if (photoHit && !enrichment.photo?.value) enrichment.photo = photoHit
+        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
       }
     }
 
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company…')
-    const seededWebsite = knownWebsite || (fromEmail ? `https://${fromEmail}` : '')
+    let domain =
+      match.fields?.domain ||
+      fromEmail ||
+      normalizeDomain(enrichment.website?.value || knownWebsite) ||
+      domainFromUrl(enrichment.website?.value || '') ||
+      ''
+
+    await patchStage(sb, env, contactId, profileId, enrichment, 'Verifying company…')
+    const seededWebsite =
+      enrichment.website?.value || knownWebsite || (fromEmail ? `https://${fromEmail}` : '') ||
+      (domain ? `https://${domain}` : '')
     companyRow = await resolveCompany(env, sb, {
-      name: company,
+      name: enrichment.suggestedCompany || company,
       website: seededWebsite,
       cacheLogo: true
     })
     if (companyRow?.domain) {
+      domain = companyRow.domain
       enrichment.companyCandidates = [
         candidate(companyRow.domain, 0.9, companyRow.source || 'logo.dev', {
           name: companyRow.name,
           logoUrl: displayLogoUrl(companyRow)
         })
       ]
-      enrichment.suggestedCompany = companyRow.name || company
+      enrichment.suggestedCompany = companyRow.name || enrichment.suggestedCompany || company
       if (!enrichment.website?.value) {
         enrichment.website = candidate(`https://${companyRow.domain}`, 0.85, 'companies')
       }
@@ -916,180 +1171,25 @@ export async function runContactEnrichment(
       })
     }
 
-    let domain = companyRow?.domain || fromEmail || normalizeDomain(knownWebsite) || ''
-    if (!domain) {
-      const websiteHits = [
-        ...(await webSearch(env, websiteQuery(company, countryLabel), 5)),
-        ...(await webSearch(env, aboutCompanyQuery(company, countryLabel), 3))
-      ]
-      const websiteRank = await rankWithAi(
-        env,
-        `Pick the official company website for "${company}" in ${countryLabel}.`,
-        websiteHits
-      )
-      if (websiteRank.pick && websiteRank.confidence >= 0.4) {
-        enrichment.website = candidate(websiteRank.pick.url, websiteRank.confidence, 'web_search')
-        domain = domain || domainFromUrl(websiteRank.pick.url)
-      }
-      if (websiteRank.canonicalCompany) enrichment.suggestedCompany = websiteRank.canonicalCompany
-      if (domain) {
-        companyRow = await resolveCompany(env, sb, {
-          name: enrichment.suggestedCompany || company,
-          website: `https://${domain}`,
-          cacheLogo: true
-        })
-        if (companyRow?.id) {
-          await patchContact(sb, env, contactId, profileId, { company_id: companyRow.id })
-        }
-      }
-    }
-
-    // Brand API only when we still need about/banner extras — not for logo display.
-    const brand = domain ? await fetchBrand(env, domain) : null
-    if (brand) {
-      if (!enrichment.suggestedCompany && brand.name) enrichment.suggestedCompany = brand.name
-      if (!enrichment.about?.value && brand.description) {
-        enrichment.about = candidate(clipAbout(brand.description), 0.9, 'logo.dev.brand')
-      }
-      if (!enrichment.website?.value && brand.domain) {
-        enrichment.website = candidate(`https://${brand.domain}`, 0.75, 'logo.dev.brand')
-      }
-    }
-
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
-    const logoDisplay = displayLogoUrl(companyRow) || logoCdnUrl(env, domain)
-    if (logoDisplay) {
-      enrichment.logo = candidate(logoDisplay, 0.95, 'logo.dev.cdn')
-      await persistLiveMedia(sb, env, contactId, profileId, enrichment)
-    }
-
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding LinkedIn…')
-    const linkedinQueries = [
-      `site:linkedin.com/in ${name} ${company}`.replace(/\s+/g, ' ').trim(),
-      `${name} ${company} ${countryLabel} LinkedIn profile`.replace(/\s+/g, ' ').trim()
-    ]
-    let linkedinHits = []
-    for (const q of linkedinQueries) {
-      linkedinHits.push(...(await webSearch(env, q, 6)))
-      if (collectLinkedinHits(linkedinHits).length) break
-    }
-    linkedinHits = collectLinkedinHits(linkedinHits)
-    const linkedinRank = linkedinHits.length
-      ? await rankWithAi(
-          env,
-          `Pick the best LinkedIn profile URL for person "${name}" at "${company}" in ${countryLabel}. Only linkedin.com/in links.`,
-          linkedinHits
-        )
-      : { pick: null, confidence: 0 }
-    const heuristic = pickBestLinkedin(name, linkedinHits)
-    const chosen =
-      linkedinRank.pick && linkedinRank.confidence >= 0.3
-        ? linkedinRank.pick
-        : heuristic?.hit
-    if (chosen?.url) {
-      enrichment.linkedin = candidate(
-        chosen.url,
-        Math.max(linkedinRank.confidence || 0, heuristic?.score ? 0.7 : 0.55),
-        'web_search'
-      )
-      const facts = factsFromPersonHit(chosen)
-      if (facts.title && (!enrichment.title || enrichment.title.source !== 'user')) {
-        enrichment.title = candidate(facts.title, 0.7, 'linkedin_snippet')
-      }
-      if (facts.about && (!enrichment.about || enrichment.about.source !== 'user')) {
-        enrichment.about = candidate(facts.about, 0.68, 'linkedin_snippet')
-      }
-      if (facts.location && !enrichment.location?.value) {
-        enrichment.location = candidate(facts.location, 0.7, 'linkedin_snippet')
-      }
-      const photoHit = headshotFromHits(linkedinHits, name)
-      if (photoHit && !enrichment.photo?.value) {
-        enrichment.photo = photoHit
-        await persistLiveMedia(sb, env, contactId, profileId, enrichment)
-      }
-    }
-
-    if (hasTime() && (!enrichment.title || enrichment.title.source !== 'user')) {
-      await patchStage(sb, env, contactId, profileId, enrichment, 'Finding job title…')
-      const titleHits = await webSearch(env, titleQuery(name, company, knownTitle), 5)
-      const titleEvidence = titleHits
-        .slice(0, 5)
-        .map((h) => `${h.title}\n${h.description}`)
-        .join('\n\n')
-      const titleExtract = await extractWithAi(
-        env,
-        `Extract the job title/position for "${name}" at "${company}". Return only the title string.`,
-        titleEvidence
-      )
-      if (titleExtract.value && (!enrichment.title || enrichment.title.source !== 'user')) {
-        enrichment.title = candidate(titleExtract.value, titleExtract.confidence, 'web_search')
-      } else if (titleExtract.value && knownTitle && titleExtract.confidence >= 0.7) {
-        enrichment.title = candidate(titleExtract.value, titleExtract.confidence, 'web_search')
-      }
-    }
-
-    if (hasTime() && (!enrichment.about || enrichment.about.source !== 'user')) {
-      await patchStage(sb, env, contactId, profileId, enrichment, 'Finding about…')
-      const aboutHits = await webSearch(env, aboutPersonQuery(name, company), 5)
-      const aboutEvidence = [
-        ...aboutHits.slice(0, 4).map((h) => `${h.title}\n${h.description}`),
-        brand?.description || ''
-      ]
-        .filter(Boolean)
-        .join('\n\n')
-      const aboutExtract = await extractWithAi(
-        env,
-        `Write one short About blurb (max 160 chars) for "${name}" at "${company}" using only evidence. Prefer person facts; else company description.`,
-        aboutEvidence
-      )
-      if (aboutExtract.value) {
-        enrichment.about = candidate(clipAbout(aboutExtract.value), aboutExtract.confidence, 'web_search')
-      } else if (brand?.description) {
-        enrichment.about = candidate(clipAbout(brand.description), 0.7, 'logo.dev.brand')
-      }
-    }
-
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding company address…')
-    if (!enrichment.location?.value) {
-      const fromBrand = brandAddress(brand)
-      if (fromBrand) {
-        enrichment.location = candidate(fromBrand, 0.8, 'logo.dev.brand')
-      }
-    }
-    if (hasTime() && !enrichment.location?.value) {
-      const addressHits = await webSearch(
-        env,
-        companyAddressQuery(company, countryLabel, domain),
-        5
-      )
-      const contactHits = await webSearch(
-        env,
-        `${quote(company)} ${countryLabel} contact address office`.replace(/\s+/g, ' ').trim(),
-        4
-      )
-      const addressEvidence = [
-        ...addressHits.slice(0, 5).map((h) => `${h.title}\n${h.url}\n${h.description}`),
-        ...contactHits.slice(0, 3).map((h) => `${h.title}\n${h.url}\n${h.description}`),
-        brand?.description || ''
-      ]
-        .filter(Boolean)
-        .join('\n\n')
-      const loc = await extractWithAi(
-        env,
-        `Extract the company office / physical address for "${company}" in ${countryLabel}. Prefer a full street address. If only city/region is stated, return that. Never invent an address.`,
-        addressEvidence
-      )
-      if (loc.value && loc.confidence >= 0.35) {
-        enrichment.location = candidate(loc.value, loc.confidence, 'web_search')
-      }
-    }
-
-    if (!enrichment.logo) {
+    // Logo.dev only after a trusted domain
+    if (domain) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding logo…')
-      const fallbackLogo = displayLogoUrl(companyRow) || logoCdnUrl(env, domain) || faviconUrl(domain)
-      if (fallbackLogo) {
-        enrichment.logo = candidate(fallbackLogo, 0.8, 'logo.dev.cdn')
+      const logoDisplay = displayLogoUrl(companyRow) || logoCdnUrl(env, domain)
+      if (logoDisplay) {
+        enrichment.logo = candidate(logoDisplay, 0.95, 'logo.dev.cdn')
+        enrichment.banner = null
         await persistLiveMedia(sb, env, contactId, profileId, enrichment)
+      }
+      const brand = await fetchBrand(env, domain)
+      if (brand) {
+        if (!enrichment.suggestedCompany && brand.name) enrichment.suggestedCompany = brand.name
+        if (!enrichment.about?.value && brand.description) {
+          enrichment.about = candidate(clipAbout(brand.description), 0.75, 'logo.dev.brand')
+        }
+        if (!enrichment.location?.value) {
+          const fromBrand = brandAddress(brand)
+          if (fromBrand) enrichment.location = candidate(fromBrand, 0.75, 'logo.dev.brand')
+        }
       }
     }
 
@@ -1106,17 +1206,13 @@ export async function runContactEnrichment(
           enrichment.photo.value
         )
         if (stored) {
-          enrichment.photo = {
-            ...enrichment.photo,
-            value: stored
-          }
+          enrichment.photo = { ...enrichment.photo, value: stored }
         } else if (/licdn\.com|linkedin\.com/i.test(enrichment.photo.value)) {
-          // LinkedIn CDN URLs often are not fetchable/decodable — never leave them as photo_url.
           enrichment.photo = null
         }
         await persistLiveMedia(sb, env, contactId, profileId, enrichment)
       }
-    } else if (hasTime()) {
+    } else if (domain && hasTime(3000)) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
       try {
         const staff = await findStaffPhoto(env, domain, name, company, country, deadline)
@@ -1126,19 +1222,19 @@ export async function runContactEnrichment(
             enrichment.photo = candidate(stored, staff.confidence, staff.source, {
               pageUrl: staff.pageUrl
             })
-            await persistLiveMedia(sb, env, contactId, profileId, enrichment)
           } else if (!/licdn\.com|linkedin\.com/i.test(staff.value)) {
             enrichment.photo = candidate(staff.value, staff.confidence, staff.source, {
               pageUrl: staff.pageUrl
             })
-            await persistLiveMedia(sb, env, contactId, profileId, enrichment)
           }
+          await persistLiveMedia(sb, env, contactId, profileId, enrichment)
         }
       } catch {
-        /* leave photo empty — never stick on Finding photo… */
+        /* leave photo empty */
       }
     }
 
+    enrichment.banner = null
     await finish('ready')
   } catch (err) {
     try {
@@ -1167,14 +1263,7 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
         linkedin_url: enrichment.linkedin?.value || row.linkedin_url || '',
         logo_url: enrichment.logo?.value || row.logo_url || '',
         photo_url: enrichment.photo?.value || row.photo_url || '',
-        banner_url:
-          enrichment.logo?.value ||
-          row.logo_url ||
-          enrichment.photo?.value ||
-          row.photo_url ||
-          enrichment.banner?.value ||
-          row.banner_url ||
-          '',
+        banner_url: enrichment.logo?.value || row.logo_url || '',
         about: enrichment.about?.value || row.about || '',
         location: enrichment.location?.value || row.location || '',
         updated_at: new Date().toISOString()
@@ -1191,14 +1280,7 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
     linkedin_url: enrichment.linkedin?.value || row.linkedin_url || '',
     photo_url: enrichment.photo?.value || row.photo_url || '',
     logo_url: enrichment.logo?.value || row.logo_url || '',
-    banner_url:
-      enrichment.logo?.value ||
-      row.logo_url ||
-      enrichment.photo?.value ||
-      row.photo_url ||
-      enrichment.banner?.value ||
-      row.banner_url ||
-      '',
+    banner_url: enrichment.logo?.value || row.logo_url || '',
     about: enrichment.about?.value || row.about || '',
     location: enrichment.location?.value || row.location || ''
   }
@@ -1224,7 +1306,7 @@ export function serializeContactRow(row, env = null) {
     linkedinUrl: row.linkedin_url || '',
     photoUrl: row.photo_url || '',
     logoUrl: logoFromCompany || row.logo_url || '',
-    bannerUrl: logoFromCompany || row.logo_url || row.photo_url || row.banner_url || '',
+    bannerUrl: logoFromCompany || row.logo_url || '',
     status: row.status || 'enriching',
     enrichmentStage: row.enrichment_stage || enrichment.stage || '',
     enrichment,

@@ -255,11 +255,7 @@ class _AddContactPageState extends State<AddContactPage> {
                   snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
               bannerUrl: resolvedContactBannerUrl(
                 logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
-                photoUrl:
-                    snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
-                fallback: snap.bannerUrl.isNotEmpty
-                    ? snap.bannerUrl
-                    : latest.bannerUrl,
+                photoUrl: '',
               ),
             ),
           );

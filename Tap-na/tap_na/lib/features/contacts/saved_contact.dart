@@ -449,25 +449,63 @@ class QrPayload {
     required this.raw,
     required this.isVcard,
     required this.isUrl,
+    required this.isLaunchable,
     required this.name,
     required this.phone,
     required this.email,
     required this.company,
     required this.title,
     required this.note,
+    this.launchUri,
   });
 
   final String raw;
   final bool isVcard;
   final bool isUrl;
+  final bool isLaunchable;
   final String name;
   final String phone;
   final String email;
   final String company;
   final String title;
   final String note;
+  final Uri? launchUri;
 
-  Uri? get uri => isUrl ? Uri.tryParse(raw.trim()) : null;
+  Uri? get uri => launchUri;
+}
+
+const _kLaunchableSchemes = {
+  'http',
+  'https',
+  'mailto',
+  'tel',
+  'sms',
+  'smsto',
+  'geo',
+  'whatsapp',
+  'intent',
+};
+
+Uri? _normalizeLaunchUri(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return null;
+  final parsed = Uri.tryParse(trimmed);
+  if (parsed != null &&
+      parsed.hasScheme &&
+      _kLaunchableSchemes.contains(parsed.scheme.toLowerCase())) {
+    return parsed;
+  }
+  // Bare domain / www host → https
+  final bare = RegExp(
+    r'^(?:www\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?:[/?#].*)?$',
+    caseSensitive: false,
+  );
+  if (bare.hasMatch(trimmed) && !trimmed.contains(' ')) {
+    return Uri.tryParse(
+      trimmed.toLowerCase().startsWith('http') ? trimmed : 'https://$trimmed',
+    );
+  }
+  return null;
 }
 
 QrPayload parseQrPayload(String raw) {
@@ -485,30 +523,48 @@ QrPayload parseQrPayload(String raw) {
           .trim();
       fields.putIfAbsent(key, () => value);
     }
+    final phone = fields['TEL'] ?? '';
+    final email = fields['EMAIL'] ?? '';
+    final launch = phone.trim().isNotEmpty
+        ? Uri.tryParse(
+            phone.trim().toLowerCase().startsWith('tel:')
+                ? phone.trim()
+                : 'tel:${phone.trim()}',
+          )
+        : (email.trim().isNotEmpty
+              ? Uri.tryParse(
+                  email.trim().toLowerCase().startsWith('mailto:')
+                      ? email.trim()
+                      : 'mailto:${email.trim()}',
+                )
+              : null);
     return QrPayload(
       raw: text,
       isVcard: true,
       isUrl: false,
+      isLaunchable: launch != null,
+      launchUri: launch,
       name: fields['FN'] ?? '',
-      phone: fields['TEL'] ?? '',
-      email: fields['EMAIL'] ?? '',
+      phone: phone,
+      email: email,
       company: fields['ORG'] ?? '',
       title: fields['TITLE'] ?? '',
       note: '',
     );
   }
 
-  final uri = Uri.tryParse(text);
+  final launch = _normalizeLaunchUri(text);
   final isUrl =
-      uri != null &&
-      uri.hasScheme &&
-      (uri.scheme == 'http' || uri.scheme == 'https');
+      launch != null &&
+      (launch.scheme == 'http' || launch.scheme == 'https');
   final firstLine = text.split(RegExp(r'\r?\n')).first.trim();
   return QrPayload(
     raw: text,
     isVcard: false,
     isUrl: isUrl,
-    name: isUrl ? '' : firstLine,
+    isLaunchable: launch != null,
+    launchUri: launch,
+    name: isUrl || launch != null ? '' : firstLine,
     phone: '',
     email: '',
     company: '',

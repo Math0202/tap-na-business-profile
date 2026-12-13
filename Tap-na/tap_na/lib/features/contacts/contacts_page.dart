@@ -11,7 +11,6 @@ import 'contact_media.dart';
 import 'contact_store.dart';
 import 'contact_time.dart';
 import 'contacts_api.dart';
-import 'enrichment_review_page.dart';
 import 'saved_contact.dart';
 
 class ContactsPage extends StatefulWidget {
@@ -91,12 +90,9 @@ class _ContactsPageState extends State<ContactsPage> {
                   ? (isJunkPhotoUrl(snap.photoUrl) ? '' : snap.photoUrl)
                   : (isJunkPhotoUrl(contact.photoUrl) ? '' : contact.photoUrl),
               bannerUrl: resolvedContactBannerUrl(
-                logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
-                photoUrl:
-                    snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
-                fallback: snap.bannerUrl.isNotEmpty
-                    ? snap.bannerUrl
-                    : contact.bannerUrl,
+                logoUrl:
+                    snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
+                photoUrl: '',
               ),
               title: snap.title.isNotEmpty ? snap.title : contact.title,
               about: snap.about.isNotEmpty ? snap.about : contact.about,
@@ -138,7 +134,7 @@ class _ContactsPageState extends State<ContactsPage> {
             linkedinUrl: snap.linkedinUrl,
             country: snap.country.isEmpty ? 'NA' : snap.country,
             logoUrl: snap.logoUrl,
-            bannerUrl: snap.bannerUrl,
+            bannerUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : '',
             photoUrl: snap.photoUrl,
             photoPath: existing?.photoPath,
             cardImagePath: existing?.cardImagePath,
@@ -274,7 +270,7 @@ class _ContactsPageState extends State<ContactsPage> {
                       padding: const EdgeInsets.all(32),
                       child: Text(
                         query.isEmpty
-                            ? 'Add a contact to build a rich profile with photo, banner, and company details.'
+                            ? 'Add a contact to build a rich profile with photo, logo, and company details.'
                             : 'No contacts match your search.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -417,8 +413,9 @@ class _ContactTile extends StatelessWidget {
                       : () {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) => EnrichmentReviewPage(
+                              builder: (_) => ContactDetailPage(
                                 contactId: contact.id,
+                                startInReview: true,
                               ),
                             ),
                           );

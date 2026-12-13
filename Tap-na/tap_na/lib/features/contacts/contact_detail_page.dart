@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -16,14 +17,19 @@ import '../notes/record_note_page.dart';
 import '../notes/saved_note.dart';
 import 'contact_media.dart';
 import 'contact_store.dart';
+import 'contacts_api.dart';
 import 'country_dial_codes.dart';
-import 'enrichment_review_page.dart';
 import 'saved_contact.dart';
 
 class ContactDetailPage extends StatefulWidget {
-  const ContactDetailPage({super.key, required this.contactId});
+  const ContactDetailPage({
+    super.key,
+    required this.contactId,
+    this.startInReview = false,
+  });
 
   final String contactId;
+  final bool startInReview;
 
   @override
   State<ContactDetailPage> createState() => _ContactDetailPageState();
@@ -46,6 +52,12 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   bool _ready = false;
   bool _playing = false;
   bool _editing = false;
+  bool _reviewMode = false;
+  bool _savingReview = false;
+  final Set<String> _aiFields = {};
+  final Set<String> _userEdited = {};
+  Timer? _enrichPoll;
+  final _api = ContactsApi();
 
   CountryDialCode _country = countryByIso2('NA');
   bool _showEmail = false;
@@ -60,6 +72,8 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   @override
   void initState() {
     super.initState();
+    _reviewMode = widget.startInReview;
+    _editing = widget.startInReview;
     _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playing = false);
     });
@@ -78,8 +92,97 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() => _contact = contact);
-      if (!_editing) _fillControllers(contact);
+      if (_reviewMode) {
+        _applyEnrichmentToForm(contact, onlyEmpty: true);
+      } else if (!_editing) {
+        _fillControllers(contact);
+      }
     });
+  }
+
+  bool _isAiCandidate(EnrichmentCandidate? c) {
+    if (c == null || c.value.trim().isEmpty) return false;
+    final source = c.source.trim().toLowerCase();
+    if (source == 'user' || source == 'saved') return false;
+    return c.accepted || source.isNotEmpty;
+  }
+
+  void _markUserEdited(String key) {
+    _userEdited.add(key);
+    _aiFields.remove(key);
+  }
+
+  void _applyEnrichmentToForm(SavedContact contact, {bool onlyEmpty = false}) {
+    final e = contact.enrichment;
+    if (!onlyEmpty) _fillControllers(contact);
+
+    void applyAi(
+      String key,
+      TextEditingController controller,
+      EnrichmentCandidate? candidate,
+      void Function() reveal,
+    ) {
+      if (!_isAiCandidate(candidate) || _userEdited.contains(key)) return;
+      final value = candidate!.value.trim();
+      if (value.isEmpty) return;
+      if (onlyEmpty &&
+          controller.text.trim().isNotEmpty &&
+          !_aiFields.contains(key)) {
+        return;
+      }
+      controller.text = value;
+      reveal();
+      _aiFields.add(key);
+    }
+
+    applyAi('title', _title, e.title, () => _showTitle = true);
+    applyAi('about', _about, e.about, () => _showAbout = true);
+    applyAi('location', _location, e.location, () => _showAddress = true);
+    applyAi('website', _website, e.website, () => _showWebsite = true);
+    applyAi('linkedin', _linkedin, e.linkedin, () => _showLinkedIn = true);
+    if (_isAiCandidate(e.photo)) _aiFields.add('photo');
+    if (_isAiCandidate(e.logo)) _aiFields.add('logo');
+  }
+
+  void _startEnrichmentPolling() {
+    _enrichPoll?.cancel();
+    if (!_reviewMode) return;
+    _enrichPoll = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_pollEnrichment());
+    });
+  }
+
+  Future<void> _pollEnrichment() async {
+    final contact = ContactStore.instance.find(widget.contactId);
+    if (contact == null || contact.enrichmentStatus != 'enriching') {
+      _enrichPoll?.cancel();
+      _enrichPoll = null;
+      return;
+    }
+    try {
+      final snap = await _api.fetchEnrichment(contact.id);
+      final latest = ContactStore.instance.find(contact.id) ?? contact;
+      await ContactStore.instance.update(
+        latest.copyWith(
+          enrichmentStatus: snap.status,
+          enrichmentStage: snap.enrichmentStage,
+          enrichment: snap.enrichment,
+          website: snap.website.isNotEmpty ? snap.website : latest.website,
+          linkedinUrl: snap.linkedinUrl.isNotEmpty
+              ? snap.linkedinUrl
+              : latest.linkedinUrl,
+          logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
+          photoUrl: snap.photoUrl.isNotEmpty && !isJunkPhotoUrl(snap.photoUrl)
+              ? snap.photoUrl
+              : latest.photoUrl,
+          bannerUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
+          title: snap.title.isNotEmpty ? snap.title : latest.title,
+          about: snap.about.isNotEmpty ? snap.about : latest.about,
+          location: snap.location.isNotEmpty ? snap.location : latest.location,
+          company: snap.company.isNotEmpty ? snap.company : latest.company,
+        ),
+      );
+    } catch (_) {}
   }
 
   void _splitName(String name) {
@@ -150,12 +253,22 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     final contact = ContactStore.instance.find(widget.contactId);
     if (!mounted) return;
     _contact = contact;
-    if (contact != null) _fillControllers(contact);
+    if (contact != null) {
+      if (_reviewMode || contact.needsEnrichmentReview && widget.startInReview) {
+        _reviewMode = true;
+        _editing = true;
+        _applyEnrichmentToForm(contact);
+        _startEnrichmentPolling();
+      } else {
+        _fillControllers(contact);
+      }
+    }
     setState(() => _ready = true);
   }
 
   @override
   void dispose() {
+    _enrichPoll?.cancel();
     ContactStore.instance.removeListener(_syncFromStore);
     NoteStore.instance.removeListener(_onNotesChanged);
     _firstName.dispose();
@@ -188,6 +301,10 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   Future<void> _save() async {
     final contact = _contact;
     if (contact == null) return;
+    if (_reviewMode) {
+      await _confirmReview(contact);
+      return;
+    }
     final about = _about.text.trim();
     final next = contact.copyWith(
       name: _fullName,
@@ -211,6 +328,146 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('Contact saved')));
+  }
+
+  EnrichmentCandidate _fieldCandidate(
+    EnrichmentCandidate? existing,
+    String value,
+    String key,
+  ) {
+    final text = value.trim();
+    if (text.isEmpty) {
+      return (existing ?? const EnrichmentCandidate()).copyWith(
+        value: '',
+        accepted: false,
+      );
+    }
+    final fromAi = _aiFields.contains(key) && !_userEdited.contains(key);
+    return (existing ?? const EnrichmentCandidate()).copyWith(
+      value: text,
+      accepted: true,
+      source: fromAi
+          ? (existing?.source.isNotEmpty == true ? existing!.source : 'openai')
+          : 'user',
+      confidence: fromAi ? (existing?.confidence ?? 0.7) : 1,
+    );
+  }
+
+  Future<void> _confirmReview(SavedContact contact) async {
+    if (_savingReview) return;
+    setState(() => _savingReview = true);
+    try {
+      final about = _about.text.trim();
+      final aboutClipped =
+          about.length > 160 ? '${about.substring(0, 157)}…' : about;
+      final draft = contact.enrichment.copyWith(
+        title: _fieldCandidate(contact.enrichment.title, _title.text, 'title'),
+        about: _fieldCandidate(contact.enrichment.about, aboutClipped, 'about'),
+        location: _fieldCandidate(
+          contact.enrichment.location,
+          _location.text,
+          'location',
+        ),
+        website: _fieldCandidate(
+          contact.enrichment.website,
+          _website.text,
+          'website',
+        ),
+        linkedin: _fieldCandidate(
+          contact.enrichment.linkedin,
+          _linkedin.text,
+          'linkedin',
+        ),
+        photo: contact.enrichment.photo?.copyWith(
+          accepted: _aiFields.contains('photo') ||
+              (contact.enrichment.photo?.accepted ?? false),
+        ),
+        logo: contact.enrichment.logo?.copyWith(
+          accepted: _aiFields.contains('logo') ||
+              (contact.enrichment.logo?.accepted ?? false),
+        ),
+      );
+      final body = {
+        'linkedin': draft.linkedin?.toJson(),
+        'website': draft.website?.toJson(),
+        'photo': draft.photo?.toJson(),
+        'logo': draft.logo?.toJson(),
+        'title': draft.title?.toJson(),
+        'about': draft.about?.toJson(),
+        'location': draft.location?.toJson(),
+      };
+      final snap = await _api.confirm(id: contact.id, body: body);
+      final acceptedPhoto = draft.photo?.accepted == true
+          ? (snap.photoUrl.isNotEmpty ? snap.photoUrl : draft.photo!.value)
+          : '';
+      final acceptedLogo = draft.logo?.accepted == true
+          ? (snap.logoUrl.isNotEmpty ? snap.logoUrl : draft.logo!.value)
+          : '';
+      String? localPhoto = contact.photoPath;
+      if (localPhoto != null && localPhoto == contact.cardImagePath) {
+        localPhoto = null;
+      }
+      String? localLogo = contact.logoPath;
+      if (acceptedPhoto.isNotEmpty && !isJunkPhotoUrl(acceptedPhoto)) {
+        localPhoto =
+            await ContactStore.instance.cacheRemoteImage(
+              contactId: contact.id,
+              kind: 'photo',
+              url: acceptedPhoto,
+            ) ??
+            localPhoto;
+      }
+      if (acceptedLogo.isNotEmpty) {
+        localLogo =
+            await ContactStore.instance.cacheRemoteImage(
+              contactId: contact.id,
+              kind: 'logo',
+              url: acceptedLogo,
+            ) ??
+            localLogo;
+      }
+      final next = contact.copyWith(
+        name: _fullName,
+        phone: _fullPhone,
+        email: _email.text.trim(),
+        company: _company.text.trim(),
+        title: _title.text.trim(),
+        about: aboutClipped,
+        location: _location.text.trim(),
+        note: _note.text.trim(),
+        website: _website.text.trim(),
+        linkedinUrl: _linkedin.text.trim(),
+        country: _country.iso2,
+        enrichmentStatus: 'confirmed',
+        enrichmentStage: '',
+        enrichment: draft,
+        photoUrl: acceptedPhoto,
+        logoUrl: acceptedLogo,
+        bannerUrl: acceptedLogo,
+        photoPath: localPhoto,
+        logoPath: localLogo,
+      );
+      await ContactStore.instance.update(next);
+      if (!mounted) return;
+      setState(() {
+        _contact = next;
+        _editing = false;
+        _reviewMode = false;
+        _savingReview = false;
+        _aiFields.clear();
+      });
+      _enrichPoll?.cancel();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Profile confirmed')));
+      Navigator.of(context).pop();
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => _savingReview = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(err.toString())));
+    }
   }
 
   Future<void> _open(Uri uri) async {
@@ -345,19 +602,50 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                           onPressed: () => Navigator.of(context).pop(),
                           icon: Icon(Icons.arrow_back, color: text),
                         ),
-                        const Spacer(),
+                        if (_reviewMode)
+                          Expanded(
+                            child: Text(
+                              contact.enrichmentStatus == 'enriching'
+                                  ? (contact.enrichmentStage.trim().isNotEmpty
+                                        ? contact.enrichmentStage
+                                        : 'Finding details…')
+                                  : 'Review profile',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppConstants.textSecondaryColor(context),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          )
+                        else
+                          const Spacer(),
+                        if (_reviewMode)
+                          TextButton(
+                            onPressed: _savingReview
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                            child: const Text('Later'),
+                          ),
                         TextButton(
-                          onPressed: () {
-                            if (_editing) {
-                              _save();
-                            } else {
-                              setState(() {
-                                _editing = true;
-                                _fillControllers(contact);
-                              });
-                            }
-                          },
-                          child: Text(_editing ? 'Save' : 'Edit'),
+                          onPressed: _savingReview
+                              ? null
+                              : () {
+                                  if (_editing) {
+                                    _save();
+                                  } else {
+                                    setState(() {
+                                      _editing = true;
+                                      _fillControllers(contact);
+                                    });
+                                  }
+                                },
+                          child: Text(
+                            _savingReview
+                                ? 'Saving…'
+                                : (_reviewMode
+                                      ? 'Confirm'
+                                      : (_editing ? 'Save' : 'Edit')),
+                          ),
                         ),
                       ],
                     ),
@@ -622,12 +910,12 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
             child: OutlinedButton(
               onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        EnrichmentReviewPage(contactId: contact.id),
-                  ),
-                );
+                setState(() {
+                  _reviewMode = true;
+                  _editing = true;
+                  _applyEnrichmentToForm(contact);
+                  _startEnrichmentPolling();
+                });
               },
               child: Text(
                 contact.enrichmentStatus == 'enriching'
@@ -999,6 +1287,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
           if (_showTitle)
             _expandableField(
               label: 'Job Title',
+              aiKey: 'title',
               onRemove: () => setState(() {
                 _showTitle = false;
                 _title.clear();
@@ -1008,11 +1297,13 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                 textCapitalization: TextCapitalization.words,
                 style: TextStyle(color: text),
                 decoration: _decoration(context, 'Audit Partner'),
+                onChanged: (_) => _markUserEdited('title'),
               ),
             ),
           if (_showAddress)
             _expandableField(
               label: 'Address',
+              aiKey: 'location',
               onRemove: () => setState(() {
                 _showAddress = false;
                 _location.clear();
@@ -1022,11 +1313,13 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                 textCapitalization: TextCapitalization.words,
                 style: TextStyle(color: text),
                 decoration: _decoration(context, 'Windhoek, Namibia'),
+                onChanged: (_) => _markUserEdited('location'),
               ),
             ),
           if (_showWebsite)
             _expandableField(
               label: 'Website',
+              aiKey: 'website',
               onRemove: () => setState(() {
                 _showWebsite = false;
                 _website.clear();
@@ -1036,11 +1329,13 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                 keyboardType: TextInputType.url,
                 style: TextStyle(color: text),
                 decoration: _decoration(context, 'company.com'),
+                onChanged: (_) => _markUserEdited('website'),
               ),
             ),
           if (_showLinkedIn)
             _expandableField(
               label: 'LinkedIn',
+              aiKey: 'linkedin',
               onRemove: () => setState(() {
                 _showLinkedIn = false;
                 _linkedin.clear();
@@ -1050,11 +1345,13 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                 keyboardType: TextInputType.url,
                 style: TextStyle(color: text),
                 decoration: _decoration(context, 'linkedin.com/in/…'),
+                onChanged: (_) => _markUserEdited('linkedin'),
               ),
             ),
           if (_showAbout)
             _expandableField(
               label: 'About',
+              aiKey: 'about',
               onRemove: () => setState(() {
                 _showAbout = false;
                 _about.clear();
@@ -1066,6 +1363,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                 textCapitalization: TextCapitalization.sentences,
                 style: TextStyle(color: text),
                 decoration: _decoration(context, 'Short bio'),
+                onChanged: (_) => _markUserEdited('about'),
               ),
             ),
           if (_showNote)
@@ -1092,17 +1390,14 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
       (
         kind: 'photo',
         label: 'Photo',
-        image: contactHasPhoto(contact) ? contactAvatarProvider(contact) : null,
+        image: contactHasPhoto(contact)
+            ? contactHeadshotProvider(contact)
+            : null,
       ),
       (
         kind: 'logo',
         label: 'Logo',
         image: contactLogoProvider(contact),
-      ),
-      (
-        kind: 'banner',
-        label: 'Banner',
-        image: contactBannerProvider(contact),
       ),
     ];
     return Column(
@@ -1117,7 +1412,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 88,
+          height: 112,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: items.length,
@@ -1125,68 +1420,113 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
             itemBuilder: (context, index) {
               final item = items[index];
               final hasAsset = item.image != null;
-              final fit = switch (item.kind) {
-                'logo' => BoxFit.fitHeight,
-                'banner' => BoxFit.fitWidth,
-                _ => BoxFit.cover,
-              };
+              final fit = item.kind == 'logo' ? BoxFit.fitHeight : BoxFit.cover;
+              final aiMarked = _aiFields.contains(item.kind);
               final bg = item.kind == 'logo'
                   ? contactLogoPlateColor(context)
                   : AppConstants.elevatedColor(context);
-              return Stack(
-                children: [
-                  Container(
-                    width: 88,
-                    height: 88,
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppConstants.borderColor(context),
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    alignment: Alignment.center,
-                    child: item.image == null
-                        ? Text(
-                            item.label,
-                            style: TextStyle(
-                              color: AppConstants.textMutedColor(context),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          )
-                        : SizedBox.expand(
-                            child: Image(image: item.image!, fit: fit),
-                          ),
-                  ),
-                  if (hasAsset)
-                    Positioned(
-                      top: 4,
-                      right: 4,
-                      child: Material(
-                        color: Colors.black54,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => _clearAsset(item.kind),
-                          child: const Padding(
-                            padding: EdgeInsets.all(4),
-                            child: Icon(
-                              Icons.close,
-                              size: 14,
-                              color: Colors.white,
+              return SizedBox(
+                width: 88,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Stack(
+                      children: [
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            color: bg,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppConstants.borderColor(context),
                             ),
                           ),
+                          clipBehavior: Clip.antiAlias,
+                          alignment: Alignment.center,
+                          child: item.image == null
+                              ? Text(
+                                  item.label,
+                                  style: TextStyle(
+                                    color: AppConstants.textMutedColor(context),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                )
+                              : SizedBox.expand(
+                                  child: Image(
+                                    image: item.image!,
+                                    fit: fit,
+                                    errorBuilder: (_, _, _) => Text(
+                                      item.label,
+                                      style: TextStyle(
+                                        color: AppConstants.textMutedColor(
+                                          context,
+                                        ),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                         ),
-                      ),
+                        if (hasAsset)
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: Material(
+                              color: Colors.black54,
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () {
+                                  _aiFields.remove(item.kind);
+                                  _clearAsset(item.kind);
+                                },
+                                child: const Padding(
+                                  padding: EdgeInsets.all(4),
+                                  child: Icon(
+                                    Icons.close,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                ],
+                    if (aiMarked) _aiMarker(),
+                  ],
+                ),
               );
             },
           ),
         ),
       ],
+    );
+  }
+
+  Widget _aiMarker() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Icon(
+            Icons.auto_awesome,
+            size: 14,
+            color: AppConstants.textMutedColor(context),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'AI',
+            style: TextStyle(
+              color: AppConstants.textMutedColor(context),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1208,7 +1548,9 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     required String label,
     required Widget child,
     required VoidCallback onRemove,
+    String? aiKey,
   }) {
+    final marked = aiKey != null && _aiFields.contains(aiKey);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -1227,7 +1569,10 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
               ),
               IconButton(
                 tooltip: 'Remove',
-                onPressed: onRemove,
+                onPressed: () {
+                  if (aiKey != null) _aiFields.remove(aiKey);
+                  onRemove();
+                },
                 icon: Icon(
                   Icons.close,
                   size: 18,
@@ -1237,6 +1582,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
             ],
           ),
           child,
+          if (marked) _aiMarker(),
         ],
       ),
     );

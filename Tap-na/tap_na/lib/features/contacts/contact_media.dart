@@ -123,18 +123,19 @@ ImageProvider? contactAvatarProvider(SavedContact contact) {
   return contactHeadshotProvider(contact) ?? contactLogoProvider(contact);
 }
 
+/// Header background uses logo only (never headshot / brand banner assets).
 ImageProvider? contactBannerProvider(SavedContact contact) {
-  return contactLogoProvider(contact) ?? contactHeadshotProvider(contact);
+  return contactLogoProvider(contact);
 }
 
+/// Prefer logo for header compatibility field `bannerUrl`; never use photo.
 String resolvedContactBannerUrl({
   required String logoUrl,
   required String photoUrl,
   String fallback = '',
 }) {
   if (logoUrl.trim().isNotEmpty) return logoUrl.trim();
-  if (photoUrl.trim().isNotEmpty) return photoUrl.trim();
-  return fallback.trim();
+  return '';
 }
 
 ImageProvider? contactLogoProvider(SavedContact contact) {

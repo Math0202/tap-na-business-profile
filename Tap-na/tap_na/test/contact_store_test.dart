@@ -41,6 +41,19 @@ void main() {
 
     final url = parseQrPayload('https://tapnam.com/c/ada');
     expect(url.isUrl, isTrue);
+    expect(url.isLaunchable, isTrue);
     expect(url.uri.toString(), 'https://tapnam.com/c/ada');
+
+    final tel = parseQrPayload('tel:+264811234567');
+    expect(tel.isLaunchable, isTrue);
+    expect(tel.uri?.scheme, 'tel');
+
+    final mail = parseQrPayload('mailto:ada@tapnam.com');
+    expect(mail.isLaunchable, isTrue);
+    expect(mail.uri?.scheme, 'mailto');
+
+    final bare = parseQrPayload('tapnam.com');
+    expect(bare.isLaunchable, isTrue);
+    expect(bare.uri?.scheme, 'https');
   });
 }

@@ -1014,14 +1014,50 @@ class _FramePainter extends CustomPainter {
   }
 }
 
-class _QrResultSheet extends StatelessWidget {
+class _QrResultSheet extends StatefulWidget {
   const _QrResultSheet({required this.raw});
 
   final String raw;
 
   @override
+  State<_QrResultSheet> createState() => _QrResultSheetState();
+}
+
+class _QrResultSheetState extends State<_QrResultSheet> {
+  bool _opened = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybeAutoOpen());
+    });
+  }
+
+  Future<void> _maybeAutoOpen() async {
+    final payload = parseQrPayload(widget.raw);
+    if (!payload.isLaunchable || payload.uri == null || _opened) return;
+    // Auto-open launchable non-vCard payloads in the matching app.
+    if (payload.isVcard) return;
+    _opened = true;
+    try {
+      if (await canLaunchUrl(payload.uri!)) {
+        await launchUrl(payload.uri!, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _open(Uri uri) async {
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {}
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final payload = parseQrPayload(raw);
+    final payload = parseQrPayload(widget.raw);
     final summary = payload.isVcard
         ? [
             if (payload.name.isNotEmpty) payload.name,
@@ -1031,6 +1067,9 @@ class _QrResultSheet extends StatelessWidget {
             if (payload.email.isNotEmpty) payload.email,
           ].join('\n')
         : payload.raw;
+    final showSave = payload.isVcard ||
+        (!payload.isLaunchable && payload.raw.trim().isNotEmpty) ||
+        payload.name.trim().isNotEmpty;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
@@ -1057,45 +1096,42 @@ class _QrResultSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          if (payload.isUrl && payload.uri != null)
+          if (payload.isLaunchable && payload.uri != null)
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: AppConstants.btnSecondary,
                 foregroundColor: Colors.white,
                 shape: const StadiumBorder(),
               ),
-              onPressed: () async {
-                await launchUrl(
-                  payload.uri!,
-                  mode: LaunchMode.externalApplication,
-                );
-              },
+              onPressed: () => _open(payload.uri!),
               child: const Text('Open'),
             ),
-          const SizedBox(height: 8),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: Colors.black,
-              shape: const StadiumBorder(),
+          if (showSave) ...[
+            const SizedBox(height: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () async {
+                final name = payload.name.trim().isEmpty
+                    ? 'Scanned QR'
+                    : payload.name.trim();
+                await ContactStore.instance.create(
+                  source: 'qr',
+                  name: name,
+                  phone: payload.phone,
+                  email: payload.email,
+                  company: payload.company,
+                  title: payload.title,
+                  note: payload.isVcard ? '' : payload.note,
+                );
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save to Contacts'),
             ),
-            onPressed: () async {
-              final name = payload.name.trim().isEmpty
-                  ? 'Scanned QR'
-                  : payload.name.trim();
-              await ContactStore.instance.create(
-                source: 'qr',
-                name: name,
-                phone: payload.phone,
-                email: payload.email,
-                company: payload.company,
-                title: payload.title,
-                note: payload.isVcard ? '' : payload.note,
-              );
-              if (context.mounted) Navigator.pop(context);
-            },
-            child: const Text('Save to Contacts'),
-          ),
+          ],
         ],
       ),
     );
@@ -1261,11 +1297,7 @@ class _CardResultSheetState extends State<_CardResultSheet> {
               photoUrl: snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
               bannerUrl: resolvedContactBannerUrl(
                 logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
-                photoUrl:
-                    snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
-                fallback: snap.bannerUrl.isNotEmpty
-                    ? snap.bannerUrl
-                    : latest.bannerUrl,
+                photoUrl: '',
               ),
             ),
           );
