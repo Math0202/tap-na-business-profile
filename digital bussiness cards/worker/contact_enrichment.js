@@ -32,6 +32,19 @@ function countryLabelOf(country) {
   return country === 'NA' || !country ? 'Namibia' : String(country).trim()
 }
 
+/** Append Namibia (and Windhoek for NA) so logo/photo search hits the local entity. */
+export function withNamibiaPlace(query, country = 'NA') {
+  const text = String(query || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return ''
+  const preferNa = !country || country === 'NA'
+  if (!preferNa) return text
+  if (/\bnambia\b/i.test(text)) return text
+  if (/\bwindhoek\b/i.test(text)) return `${text} Namibia`
+  return `${text} Windhoek Namibia`
+}
+
 export function linkedinQuery(name, company, country) {
   return `${quote(name)} ${quote(company)} ${countryLabelOf(country)} LinkedIn`.replace(/\s+/g, ' ').trim()
 }
@@ -47,12 +60,12 @@ export function titleQuery(name, company, title = '') {
   return `${quote(name)} ${quote(company)} director`.replace(/\s+/g, ' ').trim()
 }
 
-export function photoQuery(name, company) {
-  return `${quote(name)} ${quote(company)} photo`.replace(/\s+/g, ' ').trim()
+export function photoQuery(name, company, country = 'NA') {
+  return withNamibiaPlace(`${quote(name)} ${quote(company)} photo`, country)
 }
 
-/** Profile photo search: "{domain} {person name}" e.g. "ol.na Theresa Weitz". */
-export function personPhotoQuery(domain, name) {
+/** Profile photo search: "{domain} {person name} Windhoek Namibia". */
+export function personPhotoQuery(domain, name, country = 'NA') {
   const host = String(domain || '')
     .trim()
     .replace(/^https?:\/\//i, '')
@@ -60,7 +73,7 @@ export function personPhotoQuery(domain, name) {
     .split('/')[0]
   const person = String(name || '').trim()
   if (!host || !person) return ''
-  return `${host} ${person}`.replace(/\s+/g, ' ').trim()
+  return withNamibiaPlace(`${host} ${person}`, country)
 }
 
 export function aboutPersonQuery(name, company) {
@@ -120,8 +133,8 @@ function brandAddress(brand) {
   return [...new Set(parts)].join(', ').replace(/\s+,/g, ',').trim()
 }
 
-export function staffQuery(domain, name) {
-  return personPhotoQuery(domain, name)
+export function staffQuery(domain, name, country = 'NA') {
+  return personPhotoQuery(domain, name, country)
 }
 
 export function bannerQuery(company, country) {
@@ -488,6 +501,7 @@ function pickBraveStaffImage(images, { name, domain, preferNa = true }) {
     else score += 1
     if (host && (row.source.includes(host) || hay.includes(host))) score += 5
     if (preferNa && (/\.na\b/i.test(hay) || /\bnambia\b/i.test(hay))) score += 4
+    if (preferNa && /\bwindhoek\b/i.test(hay)) score += 2
     if (nameParts.length && nameParts.every((p) => hay.includes(p))) score += 4
     else if (nameParts.some((p) => hay.includes(p))) score += 1
     if (row.width >= 120 && row.height >= 120) score += 1
@@ -509,14 +523,12 @@ function pickBraveStaffImage(images, { name, domain, preferNa = true }) {
 
 async function findStaffPhoto(env, domain, name, company, country = 'NA') {
   const preferNa = !country || country === 'NA'
-  // Brave only (max 2 attempts) — HTML scrape fallback hung Worker isolates on "Finding photo…".
+  // Brave only (max 2 attempts) — always bias queries to Windhoek / Namibia.
   const braveQueries = [
-    personPhotoQuery(domain, name),
+    personPhotoQuery(domain, name, country),
     name && company
-      ? `${name} ${company}${preferNa ? ' Namibia' : ''} photo`
-      : domain && name && preferNa
-        ? `${domain} ${name} Namibia`
-        : ''
+      ? withNamibiaPlace(`${name} ${company} photo`, country)
+      : withNamibiaPlace(`${name} photo`, country)
   ].filter(Boolean).slice(0, 2)
   for (const query of braveQueries) {
     const images = await braveImageSearch(env, query, {

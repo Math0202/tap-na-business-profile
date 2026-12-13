@@ -227,8 +227,13 @@ export async function resolveCompany(
   }
 
   if (!domain && companyName) {
+    // Search Namibia / Windhoek first — bare names often hit the wrong country.
     const queries = preferNa
-      ? [companyName, `${companyName} Namibia`]
+      ? [
+          `${companyName} Namibia`,
+          `${companyName} Windhoek Namibia`,
+          companyName
+        ]
       : [companyName]
     let pick = null
     for (const q of queries) {
@@ -274,8 +279,13 @@ export async function migrateCompaniesFromContacts(env, sb) {
     if (!domain && !row.company) continue
     let resolvedDomain = domain
     if (!resolvedDomain && row.company) {
-      const hits = await logoDevSearch(env, row.company)
-      resolvedDomain = hits[0]?.domain || ''
+      let hits = await logoDevSearch(env, `${row.company} Namibia`)
+      let local = preferLocalDomain(hits, true)
+      if (!local?.domain) {
+        hits = await logoDevSearch(env, row.company)
+        local = preferLocalDomain(hits, true)
+      }
+      resolvedDomain = local?.domain || hits[0]?.domain || ''
     }
     if (!resolvedDomain) continue
     const cached =
