@@ -6,6 +6,7 @@ import 'dart:ui';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -31,12 +32,16 @@ class ScanPage extends StatefulWidget {
 }
 
 class _ScanPageState extends State<ScanPage> {
+  static final _picker = ImagePicker();
+
   ScanMode _mode = ScanMode.qr;
   MobileScannerController? _scanner;
   CameraController? _camera;
   int _ticket = 0;
   bool _handling = false;
   bool _busy = false;
+  bool _switching = false;
+  bool _picking = false;
   bool _torch = false;
   String? _error;
 
@@ -61,20 +66,28 @@ class _ScanPageState extends State<ScanPage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _ModeToggle(mode: _mode, onChanged: _setMode),
+          _ModeToggle(
+            mode: _mode,
+            enabled: !_busy && !_picking,
+            onChanged: _setMode,
+          ),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               _RoundControl(
                 iconData: Icons.photo_library_rounded,
-                enabled: _mode != ScanMode.qr && !_busy,
-                onPressed: _mode == ScanMode.qr || _busy ? null : _pickGallery,
+                enabled: _mode != ScanMode.qr && !_busy && !_picking && !_switching,
+                onPressed: _mode == ScanMode.qr || _busy || _picking || _switching
+                    ? null
+                    : _pickGallery,
               ),
               _Shutter(
-                busy: _busy,
-                enabled: _mode != ScanMode.qr,
-                onPressed: _mode == ScanMode.qr ? null : _capture,
+                busy: _busy || _switching,
+                enabled: _mode != ScanMode.qr && !_picking && !_switching,
+                onPressed: _mode == ScanMode.qr || _picking || _switching
+                    ? null
+                    : _capture,
               ),
               _RoundControl(
                 lucideIcon: _torch ? lucide.zap : lucide.zap_off,
@@ -214,6 +227,7 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   Widget _preview() {
+    if (_switching) return const ColoredBox(color: Colors.black);
     final scanner = _scanner;
     final camera = _camera;
     final cameraReady = camera != null && camera.value.isInitialized;
@@ -223,15 +237,11 @@ class _ScanPageState extends State<ScanPage> {
     if (_mode != ScanMode.qr && cameraReady) {
       return CameraPreview(camera);
     }
-    if (scanner != null) {
-      return MobileScanner(controller: scanner, onDetect: _onDetect);
-    }
-    if (cameraReady) return CameraPreview(camera);
     return const ColoredBox(color: Colors.black);
   }
 
-  void _setMode(ScanMode mode) {
-    if (_mode == mode || _busy) return;
+  Future<void> _setMode(ScanMode mode) async {
+    if (_mode == mode || _busy || _picking) return;
     final previous = _mode;
     setState(() {
       _mode = mode;
@@ -241,30 +251,48 @@ class _ScanPageState extends State<ScanPage> {
     final stayOnCamera = previous != ScanMode.qr && mode != ScanMode.qr;
     final cameraLive = _camera != null && _camera!.value.isInitialized;
     if (stayOnCamera && cameraLive) {
-      _camera!.setFlashMode(FlashMode.off).then((_) {}, onError: (_) {});
+      try {
+        await _camera!.setFlashMode(FlashMode.off);
+      } catch (_) {}
       return;
     }
-    final keepPreview = _scanner != null || cameraLive;
-    _openCamera(replaceQuietly: keepPreview);
+    await _openCamera();
   }
 
-  Future<void> _openCamera({bool replaceQuietly = false}) async {
+  Future<void> _openCamera() async {
     final ticket = ++_ticket;
     final previousScanner = _scanner;
     final previousCamera = _camera;
-    if (!replaceQuietly) {
+    if (mounted) {
+      setState(() {
+        _switching = true;
+        _scanner = null;
+        _camera = null;
+        _error = null;
+      });
+    } else {
       _scanner = null;
       _camera = null;
-      await previousScanner?.dispose();
-      await previousCamera?.dispose();
-      if (!mounted || ticket != _ticket) return;
-      setState(() => _error = null);
     }
+    try {
+      await previousScanner?.stop();
+    } catch (_) {}
+    try {
+      await previousScanner?.dispose();
+    } catch (_) {}
+    try {
+      await previousCamera?.dispose();
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    if (!mounted || ticket != _ticket) return;
 
     final permission = await Permission.camera.request();
     if (!mounted || ticket != _ticket) return;
     if (!permission.isGranted) {
-      setState(() => _error = 'Allow camera access to scan.');
+      setState(() {
+        _error = 'Allow camera access to scan.';
+        _switching = false;
+      });
       return;
     }
 
@@ -281,22 +309,18 @@ class _ScanPageState extends State<ScanPage> {
         setState(() {
           _scanner = scanner;
           _error = null;
+          _switching = false;
         });
-        if (replaceQuietly) {
-          await previousCamera?.dispose();
-          if (mounted &&
-              ticket == _ticket &&
-              identical(_camera, previousCamera)) {
-            setState(() => _camera = null);
-          }
-        }
         return;
       }
 
       final cameras = await availableCameras();
       if (!mounted || ticket != _ticket) return;
       if (cameras.isEmpty) {
-        setState(() => _error = 'No camera found on this device.');
+        setState(() {
+          _error = 'No camera found on this device.';
+          _switching = false;
+        });
         return;
       }
       final back = cameras.cast<CameraDescription?>().firstWhere(
@@ -304,7 +328,10 @@ class _ScanPageState extends State<ScanPage> {
         orElse: () => cameras.first,
       );
       if (back == null) {
-        setState(() => _error = 'No camera found on this device.');
+        setState(() {
+          _error = 'No camera found on this device.';
+          _switching = false;
+        });
         return;
       }
       final controller = CameraController(
@@ -320,18 +347,14 @@ class _ScanPageState extends State<ScanPage> {
       setState(() {
         _camera = controller;
         _error = null;
+        _switching = false;
       });
-      if (replaceQuietly) {
-        await previousScanner?.dispose();
-        if (mounted &&
-            ticket == _ticket &&
-            identical(_scanner, previousScanner)) {
-          setState(() => _scanner = null);
-        }
-      }
     } catch (_) {
       if (!mounted || ticket != _ticket) return;
-      setState(() => _error = 'Could not open the camera.');
+      setState(() {
+        _error = 'Could not open the camera.';
+        _switching = false;
+      });
     }
   }
 
@@ -452,14 +475,41 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   Future<void> _pickGallery() async {
-    if (_busy || _mode == ScanMode.qr) return;
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1280,
-      imageQuality: 72,
-    );
-    if (picked == null) return;
-    await _readCardPhoto(picked.path);
+    if (_busy || _picking || _switching || _mode == ScanMode.qr) return;
+    setState(() => _picking = true);
+    try {
+      try {
+        await _camera?.pausePreview();
+      } catch (_) {}
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1280,
+        imageQuality: 72,
+      );
+      if (picked == null || !mounted) return;
+      await _readCardPhoto(picked.path);
+    } on PlatformException catch (err) {
+      if (!mounted || err.code == 'already_active') return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppConstants.card,
+          content: Text('Could not open the gallery.'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppConstants.card,
+          content: Text('Could not open the gallery.'),
+        ),
+      );
+    } finally {
+      try {
+        await _camera?.resumePreview();
+      } catch (_) {}
+      if (mounted) setState(() => _picking = false);
+    }
   }
 
   Future<void> _toggleTorch() async {
@@ -480,10 +530,15 @@ class _ScanPageState extends State<ScanPage> {
 }
 
 class _ModeToggle extends StatelessWidget {
-  const _ModeToggle({required this.mode, required this.onChanged});
+  const _ModeToggle({
+    required this.mode,
+    required this.onChanged,
+    this.enabled = true,
+  });
 
   final ScanMode mode;
   final ValueChanged<ScanMode> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -543,7 +598,7 @@ class _ModeToggle extends StatelessWidget {
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => onChanged(value),
+        onTap: enabled ? () => onChanged(value) : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
@@ -558,7 +613,6 @@ class _ModeToggle extends StatelessWidget {
                 icon,
                 size: 18,
                 color: color,
-                onTap: () => onChanged(value),
               ),
               const SizedBox(height: 2),
               Text(

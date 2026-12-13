@@ -3,6 +3,42 @@
  */
 
 const MAX_BYTES = 1.5 * 1024 * 1024
+const VISION_MODEL = '@cf/meta/llama-3.2-11b-vision-instruct'
+
+let llamaVisionReady = false
+
+function errorText(err) {
+  if (!err) return ''
+  if (typeof err === 'string') return err
+  return String(err.message || err.error || err.statusText || err)
+}
+
+function isLicenseError(err) {
+  return /license|acceptable use|terms of (use|service)|must agree|please agree/i.test(
+    errorText(err)
+  )
+}
+
+async function ensureLlamaVisionLicense(env) {
+  if (llamaVisionReady) return
+  try {
+    await env.AI.run(VISION_MODEL, { prompt: 'agree' })
+    llamaVisionReady = true
+  } catch (err) {
+    if (isLicenseError(err)) {
+      try {
+        await env.AI.run(VISION_MODEL, { prompt: 'agree' })
+        llamaVisionReady = true
+      } catch (retryErr) {
+        const wrapped = new Error(
+          'Cloudflare still needs the Meta Llama vision license accepted. Open Workers AI in the dashboard, run this model once with prompt "agree", then scan again.'
+        )
+        wrapped.status = 403
+        throw wrapped
+      }
+    }
+  }
+}
 
 function clip(value, max = 160) {
   return String(value || '')
@@ -117,7 +153,7 @@ export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
 
   const image = dataUrl(clean, mimeType)
   const prompt = promptForKind(kind === 'event_badge' ? 'event_badge' : 'business_card')
-  const out = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+  const payload = {
     messages: [
       {
         role: 'system',
@@ -134,7 +170,25 @@ export async function parseCardImage(env, { imageBase64, mimeType, kind }) {
     ],
     max_tokens: 400,
     temperature: 0.1
-  })
+  }
+
+  await ensureLlamaVisionLicense(env)
+
+  let out
+  try {
+    out = await env.AI.run(VISION_MODEL, payload)
+  } catch (err) {
+    if (!isLicenseError(err)) {
+      const wrapped = new Error(
+        errorText(err) || 'Could not read this photo. Try again.'
+      )
+      wrapped.status = 502
+      throw wrapped
+    }
+    llamaVisionReady = false
+    await ensureLlamaVisionLicense(env)
+    out = await env.AI.run(VISION_MODEL, payload)
+  }
 
   const raw = modelText(out)
   const parsed = parseJsonObject(raw)
