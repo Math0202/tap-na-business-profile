@@ -141,9 +141,30 @@ function normalizeSearchItems(payload) {
     .map((item) => ({
       title: String(item.title || item.name || '').trim(),
       url: String(item.url || item.link || '').trim(),
-      description: String(item.description || item.snippet || item.content || '').trim()
+      description: String(item.description || item.snippet || item.content || '').trim(),
+      imageUrl: String(
+        item.imageUrl || item.image_url || item.thumbnail || item.image || ''
+      ).trim()
     }))
     .filter((item) => item.url)
+}
+
+function isLinkedinIntent(query) {
+  return /linkedin/i.test(String(query || ''))
+}
+
+function hasLinkedinProfile(items) {
+  return (items || []).some(
+    (item) =>
+      /linkedin\.com\/in\//i.test(item.url || '') ||
+      /linkedin\.com\/in\//i.test(`${item.title || ''} ${item.description || ''}`)
+  )
+}
+
+function providersForQuery(query) {
+  return isLinkedinIntent(query)
+    ? ['exa', 'linkup', 'ceramic']
+    : WEB_SEARCH_PROVIDERS
 }
 
 /** Session-gated diagnostics from `/api/app/contacts/websearch-test`. */
@@ -158,7 +179,8 @@ export async function probeWebSearch(env, query, limit = 5) {
   }
   const cap = Math.min(10, Math.max(1, limit))
   const attempts = []
-  for (const provider of WEB_SEARCH_PROVIDERS) {
+  let leftover = []
+  for (const provider of providersForQuery(q)) {
     try {
       const response = await env.AI.websearch({
         gatewayId: 'default',
@@ -183,11 +205,24 @@ export async function probeWebSearch(env, query, limit = 5) {
           `HTTP ${status}`
       }
       attempts.push(attempt)
-      if (response.ok && items.length) {
-        return { ok: true, query: q, provider, status, items, attempts }
+      if (!response.ok || !items.length) continue
+      if (isLinkedinIntent(q) && !hasLinkedinProfile(items)) {
+        leftover = leftover.concat(items)
+        continue
       }
+      return { ok: true, query: q, provider, status, items, attempts }
     } catch (err) {
       attempts.push({ provider, error: err?.message || String(err) })
+    }
+  }
+  if (leftover.length) {
+    return {
+      ok: true,
+      query: q,
+      provider: leftover.length ? 'mixed' : '',
+      status: 200,
+      items: leftover,
+      attempts
     }
   }
   const all402 =
@@ -238,14 +273,15 @@ function collectLinkedinHits(hits) {
   const out = []
   const seen = new Set()
   const inUrl =
-    /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[a-zA-Z0-9_%./-]+/gi
-  const push = (title, url, description) => {
+    /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[a-zA-Z0-9_%./-]+/gi
+  const push = (title, url, description, imageUrl = '') => {
     let link = String(url || '').trim()
-    if (!/\/linkedin\.com\/in\//i.test(link)) {
+    if (!/linkedin\.com\/in\//i.test(link)) {
       const m = `${title} ${description}`.match(inUrl)
       link = m?.[0] || ''
     }
-    if (!/\/linkedin\.com\/in\//i.test(link)) return
+    if (!/linkedin\.com\/in\//i.test(link)) return
+    if (!/^https?:\/\//i.test(link)) link = `https://${link}`
     try {
       const u = new URL(link.split('?')[0])
       const key = u.toString().toLowerCase()
@@ -254,20 +290,83 @@ function collectLinkedinHits(hits) {
       out.push({
         title: String(title || 'LinkedIn').trim(),
         url: u.toString(),
-        description: String(description || '').trim()
+        description: String(description || '').trim(),
+        imageUrl: String(imageUrl || '').trim()
       })
     } catch {
       /* skip */
     }
   }
   for (const h of hits || []) {
-    push(h.title, h.url, h.description)
+    push(h.title, h.url, h.description, h.imageUrl)
     const hay = `${h.title} ${h.description} ${h.url}`
     for (const m of hay.matchAll(inUrl)) {
-      push(h.title, m[0], h.description)
+      push(h.title, m[0], h.description, h.imageUrl)
     }
   }
   return out
+}
+
+function pickBestLinkedin(name, hits) {
+  const parts = namePartsOf(name)
+  let best = null
+  for (const hit of hits || []) {
+    const hay = `${hit.title} ${hit.url} ${hit.description}`.toLowerCase()
+    let score = nameHitScore(hay, parts)
+    if (/linkedin\.com\/in\//i.test(hit.url)) score += 1
+    if (hit.imageUrl) score += 0.4
+    if (!best || score > best.score) best = { hit, score }
+  }
+  return best && best.score >= 1 ? best : null
+}
+
+function factsFromPersonHit(hit) {
+  const description = String(hit?.description || '')
+  const lines = description
+    .split(/\n+/)
+    .map((line) => line.replace(/^#+\s*/, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+  const locMatch = description.match(
+    /([A-Za-z][A-Za-z .'-]*,\s*[A-Za-z .'-]*,\s*Namibia)(?:\s*\([A-Z]{2}\))?/i
+  )
+  const location = locMatch ? locMatch[1].trim() : ''
+  let about = ''
+  const aboutIdx = lines.findIndex((line) => /^about$/i.test(line))
+  if (aboutIdx >= 0 && lines[aboutIdx + 1]) about = clipAbout(lines[aboutIdx + 1])
+  let title = ''
+  for (const line of lines.slice(0, 8)) {
+    if (/^(about|experience|education|linkedin)$/i.test(line)) continue
+    if (location && line.includes(location.split(',')[0])) continue
+    if (
+      line.length < 90 &&
+      /director|founder|manager|engineer|developer|officer|consultant|lead|ceo|cto|owner|specialist|analyst|partner/i.test(
+        line
+      )
+    ) {
+      title = line.split(/[•·]/)[0].trim()
+      break
+    }
+  }
+  return { title, about, location }
+}
+
+function headshotFromHits(hits, name) {
+  const parts = namePartsOf(name)
+  for (const hit of hits || []) {
+    const img = String(hit.imageUrl || '').trim()
+    if (!img || isJunkImageUrl(img) || isSvgSource(img)) continue
+    const hay = `${hit.title} ${hit.url} ${hit.description}`.toLowerCase()
+    const named = nameHitScore(hay, parts) >= 2
+    const linkedinFace =
+      /licdn\.com|profile-displayphoto|media\.licdn/i.test(img) &&
+      /linkedin\.com\/in\//i.test(hit.url || '')
+    if (named || linkedinFace) {
+      return candidate(img, linkedinFace ? 0.86 : 0.72, 'web_search.image', {
+        pageUrl: hit.url
+      })
+    }
+  }
+  return null
 }
 
 async function rankWithAi(env, task, items) {
@@ -609,11 +708,17 @@ function generalHeadshotQueries(name, company, country = 'NA') {
   return [...queries].filter(Boolean).slice(0, 5)
 }
 
-async function findStaffPhoto(env, domain, name, company, country = 'NA') {
-  const queries = generalHeadshotQueries(name, company, country)
+async function findStaffPhoto(env, domain, name, company, country = 'NA', deadline = 0) {
+  const queries = generalHeadshotQueries(name, company, country).slice(0, 2)
   let best = null
   for (const query of queries) {
-    const hits = await webSearch(env, query, 8)
+    if (deadline && Date.now() + 4000 > deadline) break
+    const hits = await webSearch(env, query, 5)
+    const fromSearch = headshotFromHits(hits, name)
+    if (fromSearch && (!best || fromSearch.confidence > best.confidence)) {
+      best = fromSearch
+      if (best.confidence >= 0.8) return best
+    }
     const pages = (hits || []).filter(
       (h) =>
         h?.url &&
@@ -626,16 +731,17 @@ async function findStaffPhoto(env, domain, name, company, country = 'NA') {
       `Pick the best web page likely to show a profile photo or headshot of "${name}"${
         company ? ` (${company}, ${countryLabelOf(country)})` : ''
       }. Prefer official bios, news profiles, company people pages, or speaker listings that include a face photo. Reject social networks and pure logo/icon pages.`,
-      pages
+      pages.slice(0, 5)
     )
 
     const toTry = []
     if (ranked.pick?.url) toTry.push(ranked.pick)
-    for (const hit of pages.slice(0, 5)) {
+    for (const hit of pages.slice(0, 2)) {
       if (!toTry.some((item) => item.url === hit.url)) toTry.push(hit)
     }
 
     for (const page of toTry) {
+      if (deadline && Date.now() + 3000 > deadline) break
       const found = await scrapeHeadshotFromPage(page.url, name, domain)
       if (!found?.value) continue
       const boosted = {
@@ -721,6 +827,25 @@ export async function runContactEnrichment(
   const countryLabel = countryLabelOf(country)
   const fromEmail = emailDomain(email)
   let companyRow = null
+  const deadline = Date.now() + 22000
+  const hasTime = (needMs = 3000) => Date.now() + needMs < deadline
+
+  const finish = async (status = 'ready', error = '') => {
+    enrichment.stage = ''
+    await patchContact(sb, env, contactId, profileId, {
+      status,
+      enrichment,
+      enrichment_stage: '',
+      website: enrichment.website?.value || '',
+      linkedin_url: enrichment.linkedin?.value || '',
+      logo_url: enrichment.logo?.value || '',
+      banner_url: enrichment.banner?.value || '',
+      photo_url: enrichment.photo?.value || '',
+      about: enrichment.about?.value || knownAbout || '',
+      location: enrichment.location?.value || knownLocation || '',
+      error
+    })
+  }
 
   try {
     await patchStage(sb, env, contactId, profileId, enrichment, 'Starting…')
@@ -821,53 +946,77 @@ export async function runContactEnrichment(
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding LinkedIn…')
     const linkedinQueries = [
-      linkedinQuery(name, company, countryLabel),
-      `${name} ${company} ${countryLabel} LinkedIn profile`.replace(/\s+/g, ' ').trim(),
-      `site:linkedin.com/in ${name} ${company}`.replace(/\s+/g, ' ').trim()
+      `site:linkedin.com/in ${name} ${company}`.replace(/\s+/g, ' ').trim(),
+      `${name} ${company} ${countryLabel} LinkedIn profile`.replace(/\s+/g, ' ').trim()
     ]
     let linkedinHits = []
     for (const q of linkedinQueries) {
       linkedinHits.push(...(await webSearch(env, q, 6)))
-    }
-    for (const variant of nameVariants(name).slice(0, 2)) {
-      linkedinHits.push(...(await webSearch(env, linkedinQuery(variant, company, countryLabel), 5)))
+      if (collectLinkedinHits(linkedinHits).length) break
     }
     linkedinHits = collectLinkedinHits(linkedinHits)
-    let linkedinRank = await rankWithAi(
-      env,
-      `Pick the best LinkedIn profile URL for person "${name}" at "${company}" in ${countryLabel}. Only linkedin.com/in links.`,
-      linkedinHits
-    )
-    if (linkedinRank.pick && linkedinRank.confidence >= 0.35) {
-      enrichment.linkedin = candidate(linkedinRank.pick.url, linkedinRank.confidence, 'web_search')
+    const linkedinRank = linkedinHits.length
+      ? await rankWithAi(
+          env,
+          `Pick the best LinkedIn profile URL for person "${name}" at "${company}" in ${countryLabel}. Only linkedin.com/in links.`,
+          linkedinHits
+        )
+      : { pick: null, confidence: 0 }
+    const heuristic = pickBestLinkedin(name, linkedinHits)
+    const chosen =
+      linkedinRank.pick && linkedinRank.confidence >= 0.3
+        ? linkedinRank.pick
+        : heuristic?.hit
+    if (chosen?.url) {
+      enrichment.linkedin = candidate(
+        chosen.url,
+        Math.max(linkedinRank.confidence || 0, heuristic?.score ? 0.7 : 0.55),
+        'web_search'
+      )
+      const facts = factsFromPersonHit(chosen)
+      if (facts.title && (!enrichment.title || enrichment.title.source !== 'user')) {
+        enrichment.title = candidate(facts.title, 0.7, 'linkedin_snippet')
+      }
+      if (facts.about && (!enrichment.about || enrichment.about.source !== 'user')) {
+        enrichment.about = candidate(facts.about, 0.68, 'linkedin_snippet')
+      }
+      if (facts.location && !enrichment.location?.value) {
+        enrichment.location = candidate(facts.location, 0.7, 'linkedin_snippet')
+      }
+      const photoHit = headshotFromHits(linkedinHits, name)
+      if (photoHit && !enrichment.photo?.value) {
+        enrichment.photo = photoHit
+      }
     }
 
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding job title…')
-    const titleHits = await webSearch(env, titleQuery(name, company, knownTitle), 5)
-    const titleEvidence = titleHits
-      .slice(0, 5)
-      .map((h) => `${h.title}\n${h.description}`)
-      .join('\n\n')
-    const titleExtract = await extractWithAi(
-      env,
-      `Extract the job title/position for "${name}" at "${company}". Return only the title string.`,
-      titleEvidence
-    )
-    if (titleExtract.value && (!enrichment.title || enrichment.title.source !== 'user')) {
-      enrichment.title = candidate(titleExtract.value, titleExtract.confidence, 'web_search')
-    } else if (titleExtract.value && knownTitle && titleExtract.confidence >= 0.7) {
-      enrichment.title = candidate(titleExtract.value, titleExtract.confidence, 'web_search')
+    if (hasTime() && (!enrichment.title || enrichment.title.source !== 'user')) {
+      await patchStage(sb, env, contactId, profileId, enrichment, 'Finding job title…')
+      const titleHits = await webSearch(env, titleQuery(name, company, knownTitle), 5)
+      const titleEvidence = titleHits
+        .slice(0, 5)
+        .map((h) => `${h.title}\n${h.description}`)
+        .join('\n\n')
+      const titleExtract = await extractWithAi(
+        env,
+        `Extract the job title/position for "${name}" at "${company}". Return only the title string.`,
+        titleEvidence
+      )
+      if (titleExtract.value && (!enrichment.title || enrichment.title.source !== 'user')) {
+        enrichment.title = candidate(titleExtract.value, titleExtract.confidence, 'web_search')
+      } else if (titleExtract.value && knownTitle && titleExtract.confidence >= 0.7) {
+        enrichment.title = candidate(titleExtract.value, titleExtract.confidence, 'web_search')
+      }
     }
 
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding about…')
-    const aboutHits = await webSearch(env, aboutPersonQuery(name, company), 5)
-    const aboutEvidence = [
-      ...aboutHits.slice(0, 4).map((h) => `${h.title}\n${h.description}`),
-      brand?.description || ''
-    ]
-      .filter(Boolean)
-      .join('\n\n')
-    if (!enrichment.about || enrichment.about.source !== 'user') {
+    if (hasTime() && (!enrichment.about || enrichment.about.source !== 'user')) {
+      await patchStage(sb, env, contactId, profileId, enrichment, 'Finding about…')
+      const aboutHits = await webSearch(env, aboutPersonQuery(name, company), 5)
+      const aboutEvidence = [
+        ...aboutHits.slice(0, 4).map((h) => `${h.title}\n${h.description}`),
+        brand?.description || ''
+      ]
+        .filter(Boolean)
+        .join('\n\n')
       const aboutExtract = await extractWithAi(
         env,
         `Write one short About blurb (max 160 chars) for "${name}" at "${company}" using only evidence. Prefer person facts; else company description.`,
@@ -887,7 +1036,7 @@ export async function runContactEnrichment(
         enrichment.location = candidate(fromBrand, 0.8, 'logo.dev.brand')
       }
     }
-    if (!enrichment.location?.value) {
+    if (hasTime() && !enrichment.location?.value) {
       const addressHits = await webSearch(
         env,
         companyAddressQuery(company, countryLabel, domain),
@@ -901,8 +1050,7 @@ export async function runContactEnrichment(
       const addressEvidence = [
         ...addressHits.slice(0, 5).map((h) => `${h.title}\n${h.url}\n${h.description}`),
         ...contactHits.slice(0, 3).map((h) => `${h.title}\n${h.url}\n${h.description}`),
-        brand?.description || '',
-        aboutEvidence
+        brand?.description || ''
       ]
         .filter(Boolean)
         .join('\n\n')
@@ -924,11 +1072,11 @@ export async function runContactEnrichment(
       }
     }
 
-    if (!enrichment.banner) {
+    if (hasTime() && !enrichment.banner) {
       await patchStage(sb, env, contactId, profileId, enrichment, 'Finding banner…')
       let bannerUrl = ''
       if (enrichment.website?.value) bannerUrl = await extractOgImage(enrichment.website.value)
-      if (!bannerUrl) {
+      if (!bannerUrl && hasTime()) {
         const bannerHits = await webSearch(env, bannerQuery(company, countryLabel), 5)
         const bannerRank = await rankWithAi(
           env,
@@ -943,43 +1091,83 @@ export async function runContactEnrichment(
       }
     }
 
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
-    try {
-      const staff = await findStaffPhoto(env, domain, name, company, country)
-      if (staff?.value) {
-        const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
-        // Keep the remote URL for review even when media persist fails.
-        enrichment.photo = candidate(stored || staff.value, staff.confidence, staff.source, {
-          pageUrl: staff.pageUrl
-        })
+    if (enrichment.photo?.value) {
+      const stored = await downloadToMedia(
+        env,
+        profileId,
+        contactId,
+        'photo',
+        enrichment.photo.value
+      )
+      if (stored) {
+        enrichment.photo = {
+          ...enrichment.photo,
+          value: stored
+        }
       }
-    } catch {
-      /* leave photo empty — never stick on Finding photo… */
+    } else if (hasTime()) {
+      await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
+      try {
+        const staff = await findStaffPhoto(env, domain, name, company, country, deadline)
+        if (staff?.value) {
+          const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
+          enrichment.photo = candidate(stored || staff.value, staff.confidence, staff.source, {
+            pageUrl: staff.pageUrl
+          })
+        }
+      } catch {
+        /* leave photo empty — never stick on Finding photo… */
+      }
     }
 
-    await patchStage(sb, env, contactId, profileId, enrichment, 'Finishing…')
-    enrichment.stage = ''
-    await patchContact(sb, env, contactId, profileId, {
-      status: 'ready',
-      enrichment,
-      enrichment_stage: '',
-      website: enrichment.website?.value || '',
-      linkedin_url: enrichment.linkedin?.value || '',
-      logo_url: enrichment.logo?.value || '',
-      banner_url: enrichment.banner?.value || '',
-      photo_url: enrichment.photo?.value || '',
-      about: enrichment.about?.value || knownAbout || '',
-      location: enrichment.location?.value || knownLocation || '',
-      error: ''
-    })
+    await finish('ready')
   } catch (err) {
-    enrichment.stage = ''
-    await patchContact(sb, env, contactId, profileId, {
-      status: 'failed',
-      enrichment,
-      enrichment_stage: '',
-      error: err?.message || 'Enrichment failed'
-    })
+    try {
+      await finish('failed', err?.message || 'Enrichment failed')
+    } catch {
+      /* ignore persist failure */
+    }
+  }
+}
+
+export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 40000) {
+  if (!row || String(row.status || '') !== 'enriching') return row
+  const updated = Date.parse(String(row.updated_at || '')) || 0
+  if (updated && Date.now() - updated < maxAgeMs) return row
+  const enrichment = { ...(row.enrichment || {}), stage: '' }
+  await sb(
+    env,
+    `app_contacts?id=eq.${encodeURIComponent(row.id)}&profile_id=eq.${encodeURIComponent(row.profile_id)}`,
+    {
+      method: 'PATCH',
+      body: {
+        status: 'ready',
+        enrichment,
+        enrichment_stage: '',
+        website: enrichment.website?.value || row.website || '',
+        linkedin_url: enrichment.linkedin?.value || row.linkedin_url || '',
+        logo_url: enrichment.logo?.value || row.logo_url || '',
+        banner_url: enrichment.banner?.value || row.banner_url || '',
+        photo_url: enrichment.photo?.value || row.photo_url || '',
+        about: enrichment.about?.value || row.about || '',
+        location: enrichment.location?.value || row.location || '',
+        updated_at: new Date().toISOString()
+      },
+      prefer: 'return=minimal'
+    }
+  )
+  return {
+    ...row,
+    status: 'ready',
+    enrichment,
+    enrichment_stage: '',
+    website: enrichment.website?.value || row.website || '',
+    linkedin_url: enrichment.linkedin?.value || row.linkedin_url || '',
+    photo_url: enrichment.photo?.value || row.photo_url || '',
+    logo_url: enrichment.logo?.value || row.logo_url || '',
+    banner_url: enrichment.banner?.value || row.banner_url || '',
+    about: enrichment.about?.value || row.about || '',
+    location: enrichment.location?.value || row.location || ''
   }
 }
 

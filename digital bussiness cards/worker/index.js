@@ -8,7 +8,8 @@ import {
   runContactEnrichment,
   serializeContactRow,
   downloadToMedia,
-  probeWebSearch
+  probeWebSearch,
+  maybeFinalizeStaleEnrichment
 } from './contact_enrichment.js'
 import {
   importBrandKit,
@@ -9851,7 +9852,7 @@ async function handleApi(request, env, url, ctx) {
       const enrichingFresh =
         existingStatus === 'enriching' &&
         updatedAtMs > 0 &&
-        Date.now() - updatedAtMs < 2 * 60 * 1000
+        Date.now() - updatedAtMs < 45 * 1000
       if (
         !force &&
         existing &&
@@ -9948,7 +9949,8 @@ async function handleApi(request, env, url, ctx) {
     )
     const row = rows?.[0]
     if (!row) return bad('Contact not found', 404)
-    return json({ ok: true, contact: serializeContactRow(row, env) })
+    const fresh = await maybeFinalizeStaleEnrichment(env, sb, row)
+    return json({ ok: true, contact: serializeContactRow(fresh, env) })
   }
 
   const contactConfirmMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)\/confirm$/)

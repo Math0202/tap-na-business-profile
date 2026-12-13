@@ -458,7 +458,9 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
                       const SizedBox(width: 8),
                     Text(
                       _status == 'enriching' || _starting
-                          ? 'Finding profile details…'
+                          ? (contact.enrichmentStage.trim().isNotEmpty
+                                ? contact.enrichmentStage
+                                : 'Finding profile details…')
                           : _status == 'failed'
                           ? 'Enrichment had issues — review what we found.'
                           : 'Suggestions ready — confirm what to keep.',
@@ -725,10 +727,19 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
               color: AppConstants.cardColor(context),
               borderRadius: BorderRadius.circular(round ? 999 : 12),
             ),
-            child: Text(
-              'None',
-              style: TextStyle(color: muted, fontSize: 12),
-            ),
+            child: _status == 'enriching' || _starting
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: muted,
+                    ),
+                  )
+                : Text(
+                    'None',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
           ),
         if (candidate != null && value.isNotEmpty) ...[
           const SizedBox(height: 4),
