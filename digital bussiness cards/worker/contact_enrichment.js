@@ -801,7 +801,7 @@ async function persistLiveMedia(sb, env, contactId, profileId, enrichment) {
     enrichment,
     logo_url: enrichment.logo?.value || '',
     photo_url: photo,
-    banner_url: photo || enrichment.banner?.value || '',
+    banner_url: enrichment.logo?.value || photo || enrichment.banner?.value || '',
     website: enrichment.website?.value || '',
     linkedin_url: enrichment.linkedin?.value || ''
   })
@@ -853,7 +853,11 @@ export async function runContactEnrichment(
       linkedin_url: enrichment.linkedin?.value || '',
       logo_url: enrichment.logo?.value || '',
       photo_url: enrichment.photo?.value || '',
-      banner_url: enrichment.photo?.value || enrichment.banner?.value || '',
+      banner_url:
+        enrichment.logo?.value ||
+        enrichment.photo?.value ||
+        enrichment.banner?.value ||
+        '',
       about: enrichment.about?.value || knownAbout || '',
       location: enrichment.location?.value || knownLocation || '',
       error
@@ -1147,9 +1151,11 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
         logo_url: enrichment.logo?.value || row.logo_url || '',
         photo_url: enrichment.photo?.value || row.photo_url || '',
         banner_url:
+          enrichment.logo?.value ||
+          row.logo_url ||
           enrichment.photo?.value ||
-          enrichment.banner?.value ||
           row.photo_url ||
+          enrichment.banner?.value ||
           row.banner_url ||
           '',
         about: enrichment.about?.value || row.about || '',
@@ -1169,9 +1175,11 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
     photo_url: enrichment.photo?.value || row.photo_url || '',
     logo_url: enrichment.logo?.value || row.logo_url || '',
     banner_url:
+      enrichment.logo?.value ||
+      row.logo_url ||
       enrichment.photo?.value ||
-      enrichment.banner?.value ||
       row.photo_url ||
+      enrichment.banner?.value ||
       row.banner_url ||
       '',
     about: enrichment.about?.value || row.about || '',
@@ -1199,7 +1207,7 @@ export function serializeContactRow(row, env = null) {
     linkedinUrl: row.linkedin_url || '',
     photoUrl: row.photo_url || '',
     logoUrl: logoFromCompany || row.logo_url || '',
-    bannerUrl: row.photo_url || row.banner_url || '',
+    bannerUrl: logoFromCompany || row.logo_url || row.photo_url || row.banner_url || '',
     status: row.status || 'enriching',
     enrichmentStage: row.enrichment_stage || enrichment.stage || '',
     enrichment,

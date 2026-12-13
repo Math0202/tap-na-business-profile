@@ -9,6 +9,7 @@ import 'add_contact_page.dart';
 import 'contact_detail_page.dart';
 import 'contact_media.dart';
 import 'contact_store.dart';
+import 'contact_time.dart';
 import 'contacts_api.dart';
 import 'enrichment_review_page.dart';
 import 'saved_contact.dart';
@@ -88,11 +89,14 @@ class _ContactsPageState extends State<ContactsPage> {
               logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
               photoUrl:
                   snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
-              bannerUrl: snap.photoUrl.isNotEmpty
-                  ? snap.photoUrl
-                  : (snap.bannerUrl.isNotEmpty
-                        ? snap.bannerUrl
-                        : contact.bannerUrl),
+              bannerUrl: resolvedContactBannerUrl(
+                logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
+                photoUrl:
+                    snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
+                fallback: snap.bannerUrl.isNotEmpty
+                    ? snap.bannerUrl
+                    : contact.bannerUrl,
+              ),
               title: snap.title.isNotEmpty ? snap.title : contact.title,
               about: snap.about.isNotEmpty ? snap.about : contact.about,
               location:
@@ -176,6 +180,25 @@ class _ContactsPageState extends State<ContactsPage> {
     }).toList();
   }
 
+  Widget _contactDismissible(SavedContact contact) {
+    return Dismissible(
+      key: ValueKey('contact-${contact.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) => _confirmDelete(contact),
+      onDismissed: (_) => _deleteContact(contact),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: const Color(0xFF7F1D1D),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(Icons.delete_outline, color: Colors.white),
+      ),
+      child: _ContactTile(contact: contact),
+    );
+  }
+
   Future<bool> _confirmDelete(SavedContact contact) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -237,6 +260,10 @@ class _ContactsPageState extends State<ContactsPage> {
           builder: (context, _) {
             final query = widget.search.text.trim();
             final contacts = _filtered(ContactStore.instance.contacts);
+            final groups = groupByContactTime(
+              contacts,
+              (contact) => contact.createdAt,
+            );
             return contacts.isEmpty
                 ? Center(
                     child: Padding(
@@ -252,32 +279,26 @@ class _ContactsPageState extends State<ContactsPage> {
                       ),
                     ),
                   )
-                : ListView.separated(
-                    padding: EdgeInsets.fromLTRB(20, 12, 20, 120 + fabBottom),
-                    itemCount: contacts.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final contact = contacts[index];
-                      return Dismissible(
-                        key: ValueKey('contact-${contact.id}'),
-                        direction: DismissDirection.endToStart,
-                        confirmDismiss: (_) => _confirmDelete(contact),
-                        onDismissed: (_) => _deleteContact(contact),
-                        background: Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 20),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF7F1D1D),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: const Icon(
-                            Icons.delete_outline,
-                            color: Colors.white,
+                : ListView(
+                    padding: EdgeInsets.fromLTRB(20, 8, 20, 120 + fabBottom),
+                    children: [
+                      for (final group in groups) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                          child: Text(
+                            group.label,
+                            style: TextStyle(
+                              color: AppConstants.textSecondaryColor(context),
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        child: _ContactTile(contact: contact),
-                      );
-                    },
+                        for (final contact in group.items) ...[
+                          _contactDismissible(contact),
+                          const SizedBox(height: 8),
+                        ],
+                      ],
+                    ],
                   );
           },
         ),

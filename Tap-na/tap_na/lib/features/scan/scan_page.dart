@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_constants.dart';
 import '../../core/app_overlays.dart';
 import '../../core/tap_icon.dart';
+import '../contacts/contact_media.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/contacts_api.dart';
 import '../contacts/saved_contact.dart';
@@ -1258,11 +1259,14 @@ class _CardResultSheetState extends State<_CardResultSheet> {
                   : latest.linkedinUrl,
               logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
               photoUrl: snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
-              bannerUrl: snap.photoUrl.isNotEmpty
-                  ? snap.photoUrl
-                  : (snap.bannerUrl.isNotEmpty
-                        ? snap.bannerUrl
-                        : latest.bannerUrl),
+              bannerUrl: resolvedContactBannerUrl(
+                logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
+                photoUrl:
+                    snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
+                fallback: snap.bannerUrl.isNotEmpty
+                    ? snap.bannerUrl
+                    : latest.bannerUrl,
+              ),
             ),
           );
         } catch (_) {}

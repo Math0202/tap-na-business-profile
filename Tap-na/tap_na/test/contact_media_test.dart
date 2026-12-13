@@ -47,20 +47,29 @@ void main() {
     expect(contactUsesLogoAsAvatar(saved), isFalse);
   });
 
-  test('found profile photo is the avatar and banner; logo is fallback avatar', () {
-    final withPhoto = contact(
+  test('logo is banner; headshot is avatar when both exist', () {
+    final both = contact(
       photoUrl: 'https://cdn.example.com/ada.jpg',
       logoUrl: 'https://img.logo.dev/tapnam.com?token=x',
     );
-    expect(contactHasPhoto(withPhoto), isTrue);
-    expect(contactUsesLogoAsAvatar(withPhoto), isFalse);
-    expect(contactAvatarProvider(withPhoto), isA<NetworkImage>());
-    expect(contactBannerProvider(withPhoto), isA<NetworkImage>());
+    expect(contactHasPhoto(both), isTrue);
+    expect(contactUsesLogoAsAvatar(both), isFalse);
+    expect((contactAvatarProvider(both) as NetworkImage).url, 'https://cdn.example.com/ada.jpg');
+    expect((contactBannerProvider(both) as NetworkImage).url, 'https://img.logo.dev/tapnam.com?token=x');
+  });
 
+  test('headshot fills banner and avatar when there is no logo', () {
+    final photoOnly = contact(photoUrl: 'https://cdn.example.com/ada.jpg');
+    expect(contactUsesLogoAsAvatar(photoOnly), isFalse);
+    expect((contactAvatarProvider(photoOnly) as NetworkImage).url, 'https://cdn.example.com/ada.jpg');
+    expect((contactBannerProvider(photoOnly) as NetworkImage).url, 'https://cdn.example.com/ada.jpg');
+  });
+
+  test('logo fills banner and avatar when there is no headshot', () {
     final logoOnly = contact(logoUrl: 'https://img.logo.dev/tapnam.com?token=x');
     expect(contactHasPhoto(logoOnly), isFalse);
     expect(contactUsesLogoAsAvatar(logoOnly), isTrue);
-    expect(contactBannerProvider(logoOnly), isNull);
-    expect(contactAvatarProvider(logoOnly), isA<NetworkImage>());
+    expect((contactAvatarProvider(logoOnly) as NetworkImage).url, 'https://img.logo.dev/tapnam.com?token=x');
+    expect((contactBannerProvider(logoOnly) as NetworkImage).url, 'https://img.logo.dev/tapnam.com?token=x');
   });
 }

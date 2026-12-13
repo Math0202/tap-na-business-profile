@@ -111,13 +111,17 @@ ImageProvider? contactAvatarProvider(SavedContact contact) {
 }
 
 ImageProvider? contactBannerProvider(SavedContact contact) {
-  final headshot = contactHeadshotProvider(contact);
-  if (headshot != null) return headshot;
-  final path = contact.bannerPath;
-  if (path != null && File(path).existsSync()) return FileImage(File(path));
-  final banner = rasterUrl(contact.bannerUrl);
-  if (banner != null) return NetworkImage(banner);
-  return null;
+  return contactLogoProvider(contact) ?? contactHeadshotProvider(contact);
+}
+
+String resolvedContactBannerUrl({
+  required String logoUrl,
+  required String photoUrl,
+  String fallback = '',
+}) {
+  if (logoUrl.trim().isNotEmpty) return logoUrl.trim();
+  if (photoUrl.trim().isNotEmpty) return photoUrl.trim();
+  return fallback.trim();
 }
 
 ImageProvider? contactLogoProvider(SavedContact contact) {

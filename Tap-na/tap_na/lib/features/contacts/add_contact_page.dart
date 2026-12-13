@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/app_constants.dart';
+import 'contact_media.dart';
 import 'contact_scan_page.dart';
 import 'contact_store.dart';
 import 'contacts_api.dart';
@@ -252,11 +253,14 @@ class _AddContactPageState extends State<AddContactPage> {
               logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
               photoUrl:
                   snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
-              bannerUrl: snap.photoUrl.isNotEmpty
-                  ? snap.photoUrl
-                  : (snap.bannerUrl.isNotEmpty
-                        ? snap.bannerUrl
-                        : latest.bannerUrl),
+              bannerUrl: resolvedContactBannerUrl(
+                logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
+                photoUrl:
+                    snap.photoUrl.isNotEmpty ? snap.photoUrl : latest.photoUrl,
+                fallback: snap.bannerUrl.isNotEmpty
+                    ? snap.bannerUrl
+                    : latest.bannerUrl,
+              ),
             ),
           );
         } catch (_) {
