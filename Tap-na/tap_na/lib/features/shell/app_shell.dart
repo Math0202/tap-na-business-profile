@@ -73,6 +73,21 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  void _handleBack() {
+    final notes = _notesNavKey.currentState;
+    if (notes != null && notes.canPop()) {
+      notes.pop();
+      return;
+    }
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (_index != 0) {
+      _selectTab(0);
+    }
+  }
+
   void _showNotifications() {
     final text = AppConstants.textColor(context);
     showModalBottomSheet<void>(
@@ -116,7 +131,13 @@ class _AppShellState extends State<AppShell> {
     final showChrome = _index != 1 && !_immersive;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final floaterBottom = showChrome ? 96.0 + bottomInset : 24.0 + bottomInset;
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleBack();
+      },
+      child: Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       extendBody: true,
       drawer: Drawer(
@@ -173,6 +194,7 @@ class _AppShellState extends State<AppShell> {
               onSelected: _selectTab,
             )
           : null,
+    ),
     );
   }
 }

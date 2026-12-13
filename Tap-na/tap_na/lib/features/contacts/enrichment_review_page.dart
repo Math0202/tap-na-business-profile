@@ -82,7 +82,6 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     return e.copyWith(
       photo: seed(e.photo, contact.photoUrl),
       logo: seed(e.logo, contact.logoUrl),
-      banner: seed(e.banner, contact.bannerUrl),
       website: seed(e.website, contact.website),
       linkedin: seed(e.linkedin, contact.linkedinUrl),
       title: seed(e.title, contact.title),
@@ -174,7 +173,6 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
             website: _mergeChoice(_draft.website, snap.enrichment.website),
             photo: _mergeChoice(_draft.photo, snap.enrichment.photo),
             logo: _mergeChoice(_draft.logo, snap.enrichment.logo),
-            banner: _mergeChoice(_draft.banner, snap.enrichment.banner),
             title: _mergeChoice(_draft.title, snap.enrichment.title),
             about: _mergeChoice(_draft.about, snap.enrichment.about),
             location: _mergeChoice(_draft.location, snap.enrichment.location),
@@ -231,100 +229,7 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     if (local != null && local.value == remote.value) {
       return remote.copyWith(accepted: local.accepted);
     }
-    return remote.copyWith(accepted: local?.accepted ?? remote.confidence >= 0.6);
-  }
-
-  void _setField(
-    EnrichmentCandidate? Function(ContactEnrichment) read,
-    ContactEnrichment Function(EnrichmentCandidate?) write,
-    EnrichmentCandidate next,
-  ) {
-    setState(() => _draft = write(next));
-  }
-
-  Future<bool> _confirmPhotoKeep(EnrichmentCandidate candidate) async {
-    final url = candidate.value.trim();
-    if (url.isEmpty) return false;
-    final ok = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) {
-        final text = AppConstants.textColor(ctx);
-        return AlertDialog(
-          backgroundColor: AppConstants.cardColor(ctx),
-          title: Text(
-            'Use this profile picture?',
-            style: TextStyle(color: text, fontWeight: FontWeight.w700),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipOval(
-                child: Image.network(
-                  url,
-                  key: ValueKey('confirm-photo-$url'),
-                  width: 160,
-                  height: 160,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) => Container(
-                    width: 160,
-                    height: 160,
-                    color: AppConstants.btnSecondaryColor(ctx),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'Could not load',
-                      style: TextStyle(
-                        color: AppConstants.textMutedColor(ctx),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Confirm this image as the contact profile photo.',
-                style: TextStyle(
-                  color: AppConstants.textSecondaryColor(ctx),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black,
-              ),
-              child: const Text('Use photo'),
-            ),
-          ],
-        );
-      },
-    );
-    return ok == true;
-  }
-
-  Future<void> _onPhotoKeepSelected(bool keep) async {
-    final photo = _draft.photo;
-    if (photo == null || photo.value.isEmpty) return;
-    if (!keep) {
-      setState(() => _draft = _draft.copyWith(photo: photo.copyWith(accepted: false)));
-      return;
-    }
-    if (photo.accepted) return;
-    final confirmed = await _confirmPhotoKeep(photo);
-    if (!mounted) return;
-    if (confirmed) {
-      setState(
-        () => _draft = _draft.copyWith(photo: photo.copyWith(accepted: true)),
-      );
-    }
+    return remote.copyWith(accepted: local?.accepted ?? true);
   }
 
   Future<void> _confirm() async {
@@ -337,7 +242,6 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
         'website': _draft.website?.toJson(),
         'photo': _draft.photo?.toJson(),
         'logo': _draft.logo?.toJson(),
-        'banner': _draft.banner?.toJson(),
         'title': _draft.title?.toJson(),
         'about': _draft.about?.toJson(),
         'location': _draft.location?.toJson(),
@@ -354,11 +258,10 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
       final acceptedLogo = _draft.logo?.accepted == true
           ? (snap.logoUrl.isNotEmpty ? snap.logoUrl : _draft.logo!.value)
           : '';
-      final acceptedBanner = acceptedLogo.isNotEmpty
-          ? acceptedLogo
-          : (acceptedPhoto.isNotEmpty
-                ? acceptedPhoto
-                : (_draft.banner?.accepted == true ? _draft.banner!.value : ''));
+      final acceptedBanner = resolvedContactBannerUrl(
+        logoUrl: acceptedLogo,
+        photoUrl: acceptedPhoto,
+      );
       String? localPhoto = contact.photoPath;
       if (localPhoto != null && localPhoto == contact.cardImagePath) {
         localPhoto = null;
@@ -436,21 +339,6 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
               children: [
-                Text(
-                  contact.displayName,
-                  style: TextStyle(
-                    color: text,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  contact.company,
-                  style: TextStyle(
-                    color: AppConstants.textSecondaryColor(context),
-                  ),
-                ),
-                const SizedBox(height: 8),
                 Row(
                   children: [
                     if (_status == 'enriching' || _starting)
@@ -461,16 +349,18 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
                       ),
                     if (_status == 'enriching' || _starting)
                       const SizedBox(width: 8),
-                    Text(
-                      _status == 'enriching' || _starting
-                          ? (contact.enrichmentStage.trim().isNotEmpty
-                                ? contact.enrichmentStage
-                                : 'Finding profile details…')
-                          : _status == 'failed'
-                          ? 'Enrichment had issues — review what we found.'
-                          : 'Suggestions ready — confirm what to keep.',
-                      style: TextStyle(
-                        color: AppConstants.textMutedColor(context),
+                    Expanded(
+                      child: Text(
+                        _status == 'enriching' || _starting
+                            ? (contact.enrichmentStage.trim().isNotEmpty
+                                  ? contact.enrichmentStage
+                                  : 'Finding profile details…')
+                            : _status == 'failed'
+                            ? 'Enrichment had issues — review what we found.'
+                            : 'Suggestions ready — confirm what to keep.',
+                        style: TextStyle(
+                          color: AppConstants.textMutedColor(context),
+                        ),
                       ),
                     ),
                   ],
@@ -480,145 +370,73 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
                   Text(_error!, style: const TextStyle(color: Color(0xFFFCA5A5))),
                 ],
                 const SizedBox(height: 16),
-                Text(
-                  'Media',
-                  style: TextStyle(
-                    color: text,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: _imageChoice(
-                        label: 'Banner',
-                        candidate: _draft.banner,
-                        height: 88,
-                        fit: BoxFit.fitWidth,
-                        onChanged: (next) => _setField(
-                          (e) => e.banner,
-                          (c) => _draft.copyWith(banner: c),
-                          next,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 3,
-                      child: _imageChoice(
-                        label: 'Photo',
-                        candidate: _draft.photo,
-                        height: 88,
-                        round: true,
-                        requirePhotoConfirm: true,
-                        onChanged: (next) => _setField(
-                          (e) => e.photo,
-                          (c) => _draft.copyWith(photo: c),
-                          next,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 3,
-                      child: _imageChoice(
-                        label: 'Logo',
-                        candidate: _draft.logo,
-                        height: 88,
-                        fit: BoxFit.fitHeight,
-                        onChanged: (next) => _setField(
-                          (e) => e.logo,
-                          (c) => _draft.copyWith(logo: c),
-                          next,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                _mediaRow(),
                 const SizedBox(height: 16),
-                _section(
-                  title: 'Position',
-                  child: _linkChoice(
-                    candidate: _draft.title,
-                    onChanged: (next) => _setField(
-                      (e) => e.title,
-                      (c) => _draft.copyWith(title: c),
-                      next,
-                    ),
-                  ),
-                ),
-                _section(
-                  title: 'About',
-                  child: _linkChoice(
-                    candidate: _draft.about,
-                    onChanged: (next) => _setField(
-                      (e) => e.about,
-                      (c) => _draft.copyWith(about: c),
-                      next,
-                    ),
-                  ),
-                ),
-                _section(
-                  title: 'Company address',
-                  child: _textChoice(
-                    candidate: _draft.location,
-                    onChanged: (next) => _setField(
-                      (e) => e.location,
-                      (c) => _draft.copyWith(location: c),
-                      next,
-                    ),
-                  ),
-                ),
-                _section(
-                  title: 'LinkedIn',
-                  child: _linkChoice(
-                    candidate: _draft.linkedin,
-                    onChanged: (next) => _setField(
-                      (e) => e.linkedin,
-                      (c) => _draft.copyWith(linkedin: c),
-                      next,
-                    ),
-                  ),
-                ),
-                _section(
-                  title: 'Website',
-                  child: _linkChoice(
-                    candidate: _draft.website,
-                    onChanged: (next) => _setField(
-                      (e) => e.website,
-                      (c) => _draft.copyWith(website: c),
-                      next,
-                    ),
-                  ),
-                ),
-                if (_draft.companyCandidates.isNotEmpty) ...[
-                  const SizedBox(height: 8),
+                _labeled(
+                  'Name',
                   Text(
-                    'Possible companies',
+                    contact.displayName,
                     style: TextStyle(
                       color: text,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  for (final company in _draft.companyCandidates)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        company.name.isEmpty ? company.value : company.name,
-                        style: TextStyle(color: text),
-                      ),
-                      subtitle: Text(
-                        company.value,
-                        style: TextStyle(
-                          color: AppConstants.textMutedColor(context),
-                        ),
-                      ),
+                ),
+                _labeled(
+                  'Company',
+                  Text(
+                    contact.company,
+                    style: TextStyle(color: text, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (_kept(_draft.title))
+                  _suggestionField(
+                    label: 'Job Title',
+                    candidate: _draft.title!,
+                    onRemove: () => _reject(
+                      (e) => e.title,
+                      (c) => _draft.copyWith(title: c),
                     ),
-                ],
+                  ),
+                if (_kept(_draft.about))
+                  _suggestionField(
+                    label: 'About',
+                    candidate: _draft.about!,
+                    onRemove: () => _reject(
+                      (e) => e.about,
+                      (c) => _draft.copyWith(about: c),
+                    ),
+                  ),
+                if (_kept(_draft.location))
+                  _suggestionField(
+                    label: 'Address',
+                    candidate: _draft.location!,
+                    onRemove: () => _reject(
+                      (e) => e.location,
+                      (c) => _draft.copyWith(location: c),
+                    ),
+                  ),
+                if (_kept(_draft.linkedin))
+                  _suggestionField(
+                    label: 'LinkedIn',
+                    candidate: _draft.linkedin!,
+                    link: true,
+                    onRemove: () => _reject(
+                      (e) => e.linkedin,
+                      (c) => _draft.copyWith(linkedin: c),
+                    ),
+                  ),
+                if (_kept(_draft.website))
+                  _suggestionField(
+                    label: 'Website',
+                    candidate: _draft.website!,
+                    link: true,
+                    onRemove: () => _reject(
+                      (e) => e.website,
+                      (c) => _draft.copyWith(website: c),
+                    ),
+                  ),
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: _saving || _starting ? null : _confirm,
@@ -645,268 +463,247 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     );
   }
 
-  Widget _section({required String title, required Widget child}) {
+  bool _kept(EnrichmentCandidate? candidate) {
+    return candidate != null &&
+        candidate.value.trim().isNotEmpty &&
+        candidate.accepted;
+  }
+
+  void _reject(
+    EnrichmentCandidate? Function(ContactEnrichment) read,
+    ContactEnrichment Function(EnrichmentCandidate?) write,
+  ) {
+    final current = read(_draft);
+    if (current == null) return;
+    setState(() => _draft = write(current.copyWith(accepted: false)));
+  }
+
+  Widget _labeled(String label, Widget child) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            title,
+            label,
             style: TextStyle(
-              color: AppConstants.textColor(context),
-              fontWeight: FontWeight.w700,
+              color: AppConstants.textSecondaryColor(context),
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           child,
         ],
       ),
     );
   }
 
-  Widget _imageChoice({
-    required EnrichmentCandidate? candidate,
-    required double height,
-    required ValueChanged<EnrichmentCandidate> onChanged,
-    String label = '',
-    bool round = false,
-    BoxFit fit = BoxFit.cover,
-    bool requirePhotoConfirm = false,
-  }) {
-    final value = candidate?.value ?? '';
-    final accepted = candidate?.accepted == true;
-    final muted = AppConstants.textMutedColor(context);
-    final dark = AppConstants.isDark(context);
-    final displayUrl = label == 'Logo'
-        ? logoDevDisplayUrl(value, dark: dark)
-        : value;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (label.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: AppConstants.textColor(context),
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
+  Widget _aiMarker() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Icon(
+            Icons.auto_awesome,
+            size: 14,
+            color: AppConstants.textMutedColor(context),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'AI',
+            style: TextStyle(
+              color: AppConstants.textMutedColor(context),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
             ),
           ),
-        if (displayUrl.isNotEmpty)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(round ? 999 : 12),
-            child: ColoredBox(
-              color: const Color(0xFFF3F4F6),
-              child: Image.network(
-                displayUrl,
-                key: ValueKey('review-$label-$displayUrl'),
-                height: height,
-                width: double.infinity,
-                fit: fit,
-                alignment: Alignment.center,
-                gaplessPlayback: true,
-                cacheWidth: (MediaQuery.devicePixelRatioOf(context) * 240)
-                    .round(),
-                errorBuilder: (_, _, _) => Container(
-                  height: height,
-                  color: AppConstants.cardColor(context),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'Failed',
-                    style: TextStyle(color: muted, fontSize: 11),
+        ],
+      ),
+    );
+  }
+
+  Widget _suggestionField({
+    required String label,
+    required EnrichmentCandidate candidate,
+    required VoidCallback onRemove,
+    bool link = false,
+  }) {
+    final text = AppConstants.textColor(context);
+    final value = candidate.value.trim();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: AppConstants.textSecondaryColor(context),
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-            ),
-          )
-        else
-          Container(
-            height: height,
-            width: double.infinity,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppConstants.cardColor(context),
-              borderRadius: BorderRadius.circular(round ? 999 : 12),
-            ),
-            child: _status == 'enriching' || _starting
-                ? SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: muted,
+              IconButton(
+                tooltip: 'Remove',
+                onPressed: onRemove,
+                icon: Icon(
+                  Icons.close,
+                  size: 18,
+                  color: AppConstants.textMutedColor(context),
+                ),
+              ),
+            ],
+          ),
+          link
+              ? InkWell(
+                  onTap: () {
+                    final href = value.startsWith('http') ? value : 'https://$value';
+                    launchUrl(
+                      Uri.parse(href),
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      color: Color(0xFF93C5FD),
+                      decoration: TextDecoration.underline,
                     ),
-                  )
-                : Text(
-                    'None',
-                    style: TextStyle(color: muted, fontSize: 12),
                   ),
+                )
+              : Text(value, style: TextStyle(color: text, height: 1.35)),
+          _aiMarker(),
+        ],
+      ),
+    );
+  }
+
+  Widget _mediaRow() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Media',
+          style: TextStyle(
+            color: AppConstants.textSecondaryColor(context),
+            fontWeight: FontWeight.w600,
           ),
-        if (candidate != null && value.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            '${(candidate.confidence * 100).round()}%',
-            style: TextStyle(color: muted, fontSize: 11),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Wrap(
-            spacing: 4,
-            runSpacing: 0,
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 120,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
             children: [
-              FilterChip(
-                label: const Text('Keep'),
-                selected: accepted,
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onSelected: (on) {
-                  if (requirePhotoConfirm) {
-                    unawaited(_onPhotoKeepSelected(on));
-                  } else {
-                    onChanged(candidate.copyWith(accepted: on));
-                  }
-                },
+              _mediaTile(
+                label: 'Photo',
+                candidate: _draft.photo,
+                round: true,
+                fit: BoxFit.cover,
+                onRemove: () => _reject(
+                  (e) => e.photo,
+                  (c) => _draft.copyWith(photo: c),
+                ),
               ),
-              FilterChip(
-                label: const Text('Skip'),
-                selected: !accepted,
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onSelected: (on) {
-                  if (requirePhotoConfirm) {
-                    unawaited(_onPhotoKeepSelected(!on));
-                  } else {
-                    onChanged(candidate.copyWith(accepted: !on));
-                  }
-                },
+              const SizedBox(width: 10),
+              _mediaTile(
+                label: 'Logo',
+                candidate: _draft.logo,
+                fit: BoxFit.fitHeight,
+                onRemove: () => _reject(
+                  (e) => e.logo,
+                  (c) => _draft.copyWith(logo: c),
+                ),
               ),
             ],
           ),
-        ],
+        ),
       ],
     );
   }
 
-  Widget _textChoice({
+  Widget _mediaTile({
+    required String label,
     required EnrichmentCandidate? candidate,
-    required ValueChanged<EnrichmentCandidate> onChanged,
+    required VoidCallback onRemove,
+    bool round = false,
+    BoxFit fit = BoxFit.cover,
   }) {
-    final value = candidate?.value ?? '';
-    final accepted = candidate?.accepted == true;
-    final text = AppConstants.textColor(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (value.isNotEmpty)
-          InkWell(
-            onTap: () => launchUrl(
-              Uri.parse(
-                'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(value)}',
-              ),
-              mode: LaunchMode.externalApplication,
-            ),
-            child: Text(
-              value,
-              style: TextStyle(color: text, height: 1.35),
-            ),
-          )
-        else
-          Text(
-            'No suggestion yet',
-            style: TextStyle(color: AppConstants.textMutedColor(context)),
-          ),
-        if (candidate != null && value.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            '${(candidate.confidence * 100).round()}% · ${candidate.source}',
-            style: TextStyle(
-              color: AppConstants.textMutedColor(context),
-              fontSize: 12,
-            ),
-          ),
-          Row(
+    final kept = _kept(candidate);
+    final muted = AppConstants.textMutedColor(context);
+    final dark = AppConstants.isDark(context);
+    final raw = candidate?.value ?? '';
+    final displayUrl = label == 'Logo' ? logoDevDisplayUrl(raw, dark: dark) : raw;
+    return SizedBox(
+      width: 88,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Stack(
             children: [
-              FilterChip(
-                label: const Text('Accept'),
-                selected: accepted,
-                onSelected: (on) =>
-                    onChanged(candidate.copyWith(accepted: on)),
+              Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(
+                  color: label == 'Logo'
+                      ? contactLogoPlateColor(context)
+                      : AppConstants.elevatedColor(context),
+                  borderRadius: BorderRadius.circular(round ? 999 : 14),
+                  border: Border.all(color: AppConstants.borderColor(context)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                alignment: Alignment.center,
+                child: kept
+                    ? Image.network(
+                        displayUrl,
+                        key: ValueKey('review-$label-$displayUrl'),
+                        width: 88,
+                        height: 88,
+                        fit: fit,
+                        errorBuilder: (_, _, _) => Text(
+                          label,
+                          style: TextStyle(color: muted, fontSize: 11),
+                        ),
+                      )
+                    : (_status == 'enriching' || _starting)
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: muted,
+                        ),
+                      )
+                    : Text(
+                        label,
+                        style: TextStyle(color: muted, fontSize: 11),
+                      ),
               ),
-              const SizedBox(width: 8),
-              FilterChip(
-                label: const Text('Reject'),
-                selected: !accepted,
-                onSelected: (on) =>
-                    onChanged(candidate.copyWith(accepted: !on)),
-              ),
+              if (kept)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: IconButton(
+                    tooltip: 'Remove',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                    onPressed: onRemove,
+                    icon: Icon(
+                      Icons.close,
+                      size: 16,
+                      color: AppConstants.textMutedColor(context),
+                    ),
+                  ),
+                ),
             ],
           ),
+          if (kept) _aiMarker(),
         ],
-      ],
-    );
-  }
-
-  Widget _linkChoice({
-    required EnrichmentCandidate? candidate,
-    required ValueChanged<EnrichmentCandidate> onChanged,
-  }) {
-    final value = candidate?.value ?? '';
-    final accepted = candidate?.accepted == true;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (value.isNotEmpty)
-          InkWell(
-            onTap: () => launchUrl(
-              Uri.parse(value),
-              mode: LaunchMode.externalApplication,
-            ),
-            child: Text(
-              value,
-              style: const TextStyle(
-                color: Color(0xFF93C5FD),
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          )
-        else
-          Text(
-            'No suggestion yet',
-            style: TextStyle(color: AppConstants.textMutedColor(context)),
-          ),
-        if (candidate != null && value.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            '${(candidate.confidence * 100).round()}% · ${candidate.source}',
-            style: TextStyle(
-              color: AppConstants.textMutedColor(context),
-              fontSize: 12,
-            ),
-          ),
-          Row(
-            children: [
-              FilterChip(
-                label: const Text('Accept'),
-                selected: accepted,
-                onSelected: (on) =>
-                    onChanged(candidate.copyWith(accepted: on)),
-              ),
-              const SizedBox(width: 8),
-              FilterChip(
-                label: const Text('Reject'),
-                selected: !accepted,
-                onSelected: (on) =>
-                    onChanged(candidate.copyWith(accepted: !on)),
-              ),
-            ],
-          ),
-        ],
-      ],
+      ),
     );
   }
 }

@@ -166,18 +166,21 @@ class _ContactsPageState extends State<ContactsPage> {
 
   List<SavedContact> _filtered(List<SavedContact> contacts) {
     final q = widget.search.text.trim().toLowerCase();
-    if (q.isEmpty) return contacts;
-    return contacts.where((contact) {
-      final haystack = [
-        contact.name,
-        contact.company,
-        contact.phone,
-        contact.email,
-        contact.title,
-        ...contact.tags,
-      ].join(' ').toLowerCase();
-      return haystack.contains(q);
-    }).toList();
+    final matched = q.isEmpty
+        ? List<SavedContact>.from(contacts)
+        : contacts.where((contact) {
+            final haystack = [
+              contact.name,
+              contact.company,
+              contact.phone,
+              contact.email,
+              contact.title,
+              ...contact.tags,
+            ].join(' ').toLowerCase();
+            return haystack.contains(q);
+          }).toList();
+    matched.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return matched;
   }
 
   Widget _contactDismissible(SavedContact contact) {
