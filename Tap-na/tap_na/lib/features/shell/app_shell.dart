@@ -143,7 +143,10 @@ class _AppShellState extends State<AppShell> {
                 errorMessage: widget.errorMessage,
                 offline: widget.offline,
               ),
-              1 => ScanPage(onBack: () => setState(() => _index = 0)),
+              1 => ScanPage(
+                onBack: () => _selectTab(0),
+                onContactSaved: (_) => _selectTab(3),
+              ),
               2 => NotesPage(
                 search: _noteSearch,
                 navigatorKey: _notesNavKey,

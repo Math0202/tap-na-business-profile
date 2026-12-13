@@ -23,9 +23,10 @@ import '../contacts/saved_contact.dart';
 enum ScanMode { qr, card, badge }
 
 class ScanPage extends StatefulWidget {
-  const ScanPage({super.key, required this.onBack});
+  const ScanPage({super.key, required this.onBack, this.onContactSaved});
 
   final VoidCallback onBack;
+  final ValueChanged<SavedContact>? onContactSaved;
 
   @override
   State<ScanPage> createState() => _ScanPageState();
@@ -420,7 +421,7 @@ class _ScanPageState extends State<ScanPage> {
       _busy = false;
       _scanPreviewPath = null;
     });
-    await showAppModalBottomSheet<void>(
+    final saved = await showAppModalBottomSheet<SavedContact>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppConstants.card,
@@ -434,6 +435,9 @@ class _ScanPageState extends State<ScanPage> {
         hint: hint,
       ),
     );
+    if (saved != null && mounted) {
+      widget.onContactSaved?.call(saved);
+    }
   }
 
   Future<void> _capture() async {
@@ -1240,6 +1244,7 @@ class _CardResultSheetState extends State<_CardResultSheet> {
             about: contact.about,
             location: contact.location,
             website: contact.website,
+            force: true,
           );
           final latest = ContactStore.instance.find(contact.id) ?? contact;
           await ContactStore.instance.update(
@@ -1260,7 +1265,7 @@ class _CardResultSheetState extends State<_CardResultSheet> {
           );
         } catch (_) {}
       }());
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(contact);
     } catch (err) {
       if (!mounted) return;
       setState(() {

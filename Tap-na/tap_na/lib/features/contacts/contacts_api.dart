@@ -53,6 +53,7 @@ class ContactsApi {
     String about = '',
     String location = '',
     String website = '',
+    bool force = false,
   }) async {
     final json = await _post('/api/app/contacts/enrich', {
       'id': id,
@@ -65,6 +66,7 @@ class ContactsApi {
       'about': about,
       'location': location,
       'website': website,
+      'force': force,
     });
     return ContactEnrichmentSnapshot.fromJson(
       Map<String, dynamic>.from(json['contact'] as Map? ?? {}),

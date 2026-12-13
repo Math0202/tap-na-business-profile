@@ -219,7 +219,14 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
     if (choice == 'scan') {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => ScanPage(onBack: () => Navigator.of(context).pop()),
+          builder: (_) => ScanPage(
+            onBack: () => Navigator.of(context).pop(),
+            onContactSaved: (_) {
+              if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              }
+            },
+          ),
         ),
       );
       await ContactStore.instance.ensureLoaded();
