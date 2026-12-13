@@ -5,6 +5,8 @@ class SavedNote {
     required this.contactIds,
     required this.status,
     required this.createdAt,
+    this.kind = 'voice',
+    this.body = '',
     this.audioPath,
     this.durationMs = 0,
     this.amplitude = const [],
@@ -27,6 +29,9 @@ class SavedNote {
   final List<String> contactIds;
   final String status;
   final DateTime createdAt;
+  /// `text` = typed note; `voice` = AI voice note.
+  final String kind;
+  final String body;
   final String? audioPath;
   final int durationMs;
   final List<double> amplitude;
@@ -43,6 +48,8 @@ class SavedNote {
   final bool insightsEdited;
   final bool speakersStale;
 
+  bool get isTextNote => kind == 'text';
+  bool get isVoiceNote => !isTextNote;
   bool get isReady => status == 'ready';
   bool get isProcessing => status == 'processing';
   bool get isPending => status == 'pending';
@@ -51,8 +58,8 @@ class SavedNote {
   String? get activityLabel {
     switch (status) {
       case 'recording':
+        return 'Recording';
       case 'pending':
-        return 'Processing';
       case 'uploading':
         return 'Processing';
       case 'processing':
@@ -69,6 +76,8 @@ class SavedNote {
     String? title,
     List<String>? contactIds,
     String? status,
+    String? kind,
+    String? body,
     String? audioPath,
     int? durationMs,
     List<double>? amplitude,
@@ -92,6 +101,8 @@ class SavedNote {
       contactIds: contactIds ?? this.contactIds,
       status: status ?? this.status,
       createdAt: createdAt,
+      kind: kind ?? this.kind,
+      body: body ?? this.body,
       audioPath: clearAudio ? null : (audioPath ?? this.audioPath),
       durationMs: durationMs ?? this.durationMs,
       amplitude: amplitude ?? this.amplitude,
@@ -116,6 +127,8 @@ class SavedNote {
       'title': title,
       'contactIds': contactIds,
       'status': status,
+      'kind': kind,
+      'body': body,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'audioPath': audioPath,
       'durationMs': durationMs,
@@ -136,6 +149,16 @@ class SavedNote {
   }
 
   factory SavedNote.fromJson(Map<String, dynamic> json) {
+    final rawKind = (json['kind'] as String? ?? '').trim();
+    final kind = rawKind == 'text' || rawKind == 'voice'
+        ? rawKind
+        : ((json['audioPath'] as String?)?.trim().isNotEmpty == true
+              ? 'voice'
+              : (json['status'] as String? ?? '') == 'ready' &&
+                        (json['transcript'] as String? ?? '').isEmpty &&
+                        (json['summary'] as String? ?? '').isEmpty
+                  ? 'text'
+                  : 'voice');
     return SavedNote(
       id: (json['id'] as String? ?? '').trim(),
       title: (json['title'] as String? ?? 'New note').trim().isEmpty
@@ -146,6 +169,8 @@ class SavedNote {
           .where((item) => item.isNotEmpty)
           .toList(),
       status: (json['status'] as String? ?? 'ready').trim(),
+      kind: kind,
+      body: (json['body'] as String? ?? '').trim(),
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),

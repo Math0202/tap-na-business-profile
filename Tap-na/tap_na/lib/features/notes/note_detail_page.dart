@@ -26,6 +26,8 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
   final _player = AudioPlayer();
   final _title = TextEditingController();
   final _titleFocus = FocusNode();
+  final _body = TextEditingController();
+  final _bodyFocus = FocusNode();
   final _insights = TextEditingController();
   final _insightsFocus = FocusNode();
   final _summary = TextEditingController();
@@ -55,6 +57,9 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     _titleFocus.addListener(() {
       if (!_titleFocus.hasFocus) _saveTitle();
     });
+    _bodyFocus.addListener(() {
+      if (!_bodyFocus.hasFocus) unawaited(_saveBody());
+    });
     _insightsFocus.addListener(() {
       if (!_insightsFocus.hasFocus) _saveInsights();
     });
@@ -73,6 +78,8 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     _poll?.cancel();
     _title.dispose();
     _titleFocus.dispose();
+    _body.dispose();
+    _bodyFocus.dispose();
     _insights.dispose();
     _insightsFocus.dispose();
     _summary.dispose();
@@ -83,7 +90,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
 
   Future<void> _refresh() async {
     final local = NoteStore.instance.find(widget.noteId);
-    if (local == null) return;
+    if (local == null || local.isTextNote) return;
     if (local.isPending ||
         local.isProcessing ||
         local.isError ||
@@ -96,8 +103,31 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
 
   void _scheduleFields(SavedNote note) {
     _scheduleTitle(note);
-    _scheduleInsights(note);
-    _scheduleSummary(note);
+    _scheduleBody(note);
+    if (note.isVoiceNote) {
+      _scheduleInsights(note);
+      _scheduleSummary(note);
+    }
+  }
+
+  void _scheduleBody(SavedNote note) {
+    if (_bodyFocus.hasFocus || _body.text == note.body) return;
+    final next = note.body;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _bodyFocus.hasFocus || _body.text == next) return;
+      _body.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    });
+  }
+
+  Future<void> _saveBody() async {
+    final note = NoteStore.instance.find(widget.noteId);
+    if (note == null || !note.isTextNote) return;
+    final next = _body.text;
+    if (next == note.body) return;
+    await NoteStore.instance.update(note.copyWith(body: next));
   }
 
   void _scheduleTitle(SavedNote note) {
@@ -265,6 +295,89 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
         final contacts = ContactStore.instance.contacts
             .where((contact) => note.contactIds.contains(contact.id))
             .toList();
+        if (note.isTextNote) {
+          return Scaffold(
+            backgroundColor: AppConstants.backgroundColor(context),
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Back',
+                      onPressed: () {
+                        unawaited(_saveBody());
+                        Navigator.of(context).pop();
+                      },
+                      icon: Icon(Icons.arrow_back, color: text),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: TextField(
+                      controller: _title,
+                      focusNode: _titleFocus,
+                      style: TextStyle(
+                        color: text,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        isCollapsed: true,
+                        hintText: 'Title',
+                      ),
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _saveTitle(),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        contactIconButton(
+                          onTap: () => _linkContacts(note),
+                        ),
+                        for (final contact in contacts)
+                          LinkedContactPill(
+                            contact: contact,
+                            onRemove: () => _unlinkContact(note, contact.id),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                      child: TextField(
+                        controller: _body,
+                        focusNode: _bodyFocus,
+                        maxLines: null,
+                        expands: true,
+                        textAlignVertical: TextAlignVertical.top,
+                        style: TextStyle(
+                          color: text,
+                          fontSize: 16,
+                          height: 1.45,
+                        ),
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          hintText: 'Write your note…',
+                          hintStyle: TextStyle(
+                            color: AppConstants.textMutedColor(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         return Scaffold(
           backgroundColor: AppConstants.backgroundColor(context),
           body: SafeArea(

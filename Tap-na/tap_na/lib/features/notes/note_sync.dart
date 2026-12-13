@@ -85,6 +85,7 @@ class NoteSync {
   }
 
   bool _needsUpload(SavedNote note, {required bool retryErrors}) {
+    if (note.isTextNote) return false;
     final path = note.audioPath ?? '';
     if (path.isEmpty || !File(path).existsSync()) return false;
     if (note.transcript.trim().isNotEmpty) return false;

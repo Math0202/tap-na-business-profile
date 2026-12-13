@@ -8,7 +8,10 @@ import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
 import '../contacts/contacts_page.dart';
 import '../home/owner_home.dart';
+import '../notes/note_recording_session.dart';
 import '../notes/notes_page.dart';
+import '../notes/record_note_page.dart';
+import '../notes/recording_floater.dart';
 import '../scan/scan_page.dart';
 import '../settings/settings_page.dart';
 
@@ -35,12 +38,39 @@ class _AppShellState extends State<AppShell> {
   bool _immersive = false;
   final _noteSearch = TextEditingController();
   final _contactSearch = TextEditingController();
+  final _notesNavKey = GlobalKey<NavigatorState>();
+  final _floaterKey = GlobalKey<RecordingFloaterState>();
 
   @override
   void dispose() {
     _noteSearch.dispose();
     _contactSearch.dispose();
     super.dispose();
+  }
+
+  void _selectTab(int index) {
+    if (index == _index) return;
+    _floaterKey.currentState?.minimize();
+    setState(() {
+      _index = index;
+      if (index != 2) _immersive = false;
+    });
+  }
+
+  void _openActiveRecording() {
+    final note = NoteRecordingSession.instance.note;
+    if (note == null) return;
+    _selectTab(2);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final nav = _notesNavKey.currentState;
+      if (nav == null) return;
+      nav.push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'record'),
+          builder: (_) => RecordNotePage(note: note),
+        ),
+      );
+    });
   }
 
   void _showNotifications() {
@@ -83,6 +113,8 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final iconColor = AppConstants.textColor(context);
     final showChrome = _index != 1 && !_immersive;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final floaterBottom = showChrome ? 96.0 + bottomInset : 24.0 + bottomInset;
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       extendBody: true,
@@ -101,26 +133,40 @@ class _AppShellState extends State<AppShell> {
               searchHint: _index == 3 ? 'Search contact' : 'Find my ai note',
             )
           : null,
-      body: switch (_index) {
-        0 => OwnerHome(
-          profile: widget.profile,
-          errorMessage: widget.errorMessage,
-          offline: widget.offline,
-        ),
-        1 => ScanPage(onBack: () => setState(() => _index = 0)),
-        2 => NotesPage(
-          search: _noteSearch,
-          onImmersiveChanged: (immersive) {
-            if (!mounted || _immersive == immersive) return;
-            setState(() => _immersive = immersive);
-          },
-        ),
-        _ => ContactsPage(search: _contactSearch),
-      },
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: switch (_index) {
+              0 => OwnerHome(
+                profile: widget.profile,
+                errorMessage: widget.errorMessage,
+                offline: widget.offline,
+              ),
+              1 => ScanPage(onBack: () => setState(() => _index = 0)),
+              2 => NotesPage(
+                search: _noteSearch,
+                navigatorKey: _notesNavKey,
+                onImmersiveChanged: (immersive) {
+                  if (!mounted || _immersive == immersive) return;
+                  setState(() => _immersive = immersive);
+                },
+              ),
+              _ => ContactsPage(search: _contactSearch),
+            },
+          ),
+          Positioned.fill(
+            child: RecordingFloater(
+              key: _floaterKey,
+              bottomInset: floaterBottom,
+              onOpenRecorder: _openActiveRecording,
+            ),
+          ),
+        ],
+      ),
       bottomNavigationBar: showChrome
           ? _GlassNavBar(
               index: _index,
-              onSelected: (index) => setState(() => _index = index),
+              onSelected: _selectTab,
             )
           : null,
     );

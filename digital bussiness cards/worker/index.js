@@ -1315,7 +1315,7 @@ async function labelSpeakers(env, transcript, contacts) {
         {
           role: 'system',
           content:
-            'Rewrite the voice note as speaker lines only. Each line is "Name: sentence". Use a name from the people list when the words identify that person. Label every other speaker User A, User B, and so on, in the order they start speaking. Do not add a title or summary.'
+            'Rewrite the voice note as speaker lines only. Each line is "Name: sentence". Use a name from the people list when the words identify that person. Label every other speaker Person 1, Person 2, and so on, in the order they start speaking. Do not add a title or summary.'
         },
         { role: 'user', content: `People: ${people}\n\n${source.slice(0, 8000)}` }
       ],
@@ -1346,7 +1346,7 @@ async function summarizeStoredTranscript(env, transcript, fallbackTitle, contact
         {
           role: 'system',
           content:
-            'Reply in exactly this shape:\nTitle: <3 to 6 words>\nSummary:\n<plain text under 120 words>\nInsights:\n- <short line>\nTranscript:\n<one speaker per line as Name: sentence>\nUse a name from the people list when the words identify that person. Label every other speaker User A, User B, and so on.'
+            'Reply in exactly this shape:\nTitle: <3 to 6 words>\nSummary:\n<plain text under 120 words>\nInsights:\n- <short line>\nTranscript:\n<one speaker per line as Name: sentence>\nUse a name from the people list when the words identify that person. Label every other speaker Person 1, Person 2, and so on.'
         },
         { role: 'user', content: `People: ${people}\n\n${text.slice(0, 8000)}` }
       ],

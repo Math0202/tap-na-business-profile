@@ -117,6 +117,8 @@ class NoteStore extends ChangeNotifier {
     String title = 'New note',
     List<String> contactIds = const [],
     String status = 'recording',
+    String kind = 'voice',
+    String body = '',
   }) async {
     await ensureLoaded();
     final note = SavedNote(
@@ -127,6 +129,8 @@ class NoteStore extends ChangeNotifier {
           .where((item) => item.isNotEmpty)
           .toList(),
       status: status,
+      kind: kind == 'text' ? 'text' : 'voice',
+      body: body,
       createdAt: DateTime.now(),
     );
     _notes.insert(0, note);

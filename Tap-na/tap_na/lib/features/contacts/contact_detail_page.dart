@@ -223,58 +223,37 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   }
 
   Future<void> _addTag() async {
-    final contact = _contact;
-    if (contact == null) return;
-    final controller = TextEditingController();
+    if (_contact == null) return;
     final tag = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add tag'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'Tag name'),
-          onSubmitted: (value) => Navigator.pop(context, value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+      builder: (context) => const _AddTagDialog(),
     );
-    controller.dispose();
     if (tag == null || tag.isEmpty || !mounted) return;
+    final contact = ContactStore.instance.find(widget.contactId) ?? _contact;
+    if (contact == null) return;
     if (contact.tags.map((t) => t.toLowerCase()).contains(tag.toLowerCase())) {
       return;
     }
-    final next = contact.copyWith(tags: [...contact.tags, tag]);
-    await ContactStore.instance.update(next);
-    if (!mounted) return;
-    setState(() => _contact = next);
+    await ContactStore.instance.update(
+      contact.copyWith(tags: [...contact.tags, tag]),
+    );
   }
 
   Future<void> _removeTag(String tag) async {
-    final contact = _contact;
+    final contact = ContactStore.instance.find(widget.contactId) ?? _contact;
     if (contact == null) return;
-    final next = contact.copyWith(
-      tags: contact.tags.where((item) => item != tag).toList(),
+    await ContactStore.instance.update(
+      contact.copyWith(
+        tags: contact.tags.where((item) => item != tag).toList(),
+      ),
     );
-    await ContactStore.instance.update(next);
-    if (!mounted) return;
-    setState(() => _contact = next);
   }
 
   Future<void> _recordNote(SavedContact contact) async {
     final note = await NoteStore.instance.create(
       title: 'Note · ${contact.displayName}',
       contactIds: [contact.id],
+      kind: 'voice',
     );
     if (!mounted) return;
     await Navigator.of(context).push(
@@ -291,6 +270,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
       title: 'Note · ${contact.displayName}',
       contactIds: [contact.id],
       status: 'ready',
+      kind: 'text',
     );
     if (!mounted) return;
     await Navigator.of(context).push(
@@ -750,7 +730,9 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                         child: Row(
                           children: [
                             Icon(
-                              Icons.auto_awesome,
+                              note.isTextNote
+                                  ? Icons.note_outlined
+                                  : Icons.auto_awesome,
                               size: 18,
                               color: AppConstants.textMutedColor(context),
                             ),
@@ -761,7 +743,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                                 children: [
                                   Text(
                                     note.title.trim().isEmpty
-                                        ? 'AI note'
+                                        ? (note.isTextNote ? 'Note' : 'AI note')
                                         : note.title.trim(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -770,7 +752,20 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  if (note.summary.trim().isNotEmpty)
+                                  if (note.isTextNote &&
+                                      note.body.trim().isNotEmpty)
+                                    Text(
+                                      note.body.trim(),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: AppConstants.textSecondaryColor(
+                                          context,
+                                        ),
+                                        fontSize: 12,
+                                      ),
+                                    )
+                                  else if (note.summary.trim().isNotEmpty)
                                     Text(
                                       note.summary.trim(),
                                       maxLines: 2,
@@ -1576,6 +1571,55 @@ class _ContactLinkRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AddTagDialog extends StatefulWidget {
+  const _AddTagDialog();
+
+  @override
+  State<_AddTagDialog> createState() => _AddTagDialogState();
+}
+
+class _AddTagDialogState extends State<_AddTagDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.pop(context, _controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add tag'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(hintText: 'Tag name'),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Add'),
+        ),
+      ],
     );
   }
 }

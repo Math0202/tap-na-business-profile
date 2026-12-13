@@ -10,7 +10,6 @@ import 'note_detail_page.dart';
 import 'note_recording_session.dart';
 import 'note_store.dart';
 import 'note_sync.dart';
-import 'note_waveform.dart';
 import 'record_note_page.dart';
 import 'saved_note.dart';
 
@@ -43,17 +42,20 @@ class NotesPage extends StatefulWidget {
     super.key,
     required this.search,
     required this.onImmersiveChanged,
+    this.navigatorKey,
   });
 
   final TextEditingController search;
   final ValueChanged<bool> onImmersiveChanged;
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   State<NotesPage> createState() => _NotesPageState();
 }
 
 class _NotesPageState extends State<NotesPage> {
-  final _navigatorKey = GlobalKey<NavigatorState>();
+  late final GlobalKey<NavigatorState> _navigatorKey =
+      widget.navigatorKey ?? GlobalKey<NavigatorState>();
   late final _ImmersiveRouteObserver _routes = _ImmersiveRouteObserver(
     widget.onImmersiveChanged,
   );
@@ -159,7 +161,6 @@ class _NotesListState extends State<_NotesList> {
                 )
                 .toList();
             final groups = _groupByDay(notes);
-            final session = NoteRecordingSession.instance;
             return Stack(
               children: [
                 notes.isEmpty
@@ -199,16 +200,6 @@ class _NotesListState extends State<_NotesList> {
                           ],
                         ],
                       ),
-                if (session.isActive)
-                  Positioned(
-                    left: 20,
-                    right: 20,
-                    bottom: recordLift + 64,
-                    child: _ActiveRecordingChip(
-                      onOpen: _openActiveRecording,
-                      onTogglePause: session.togglePause,
-                    ),
-                  ),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -268,55 +259,6 @@ class _NotesListState extends State<_NotesList> {
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'record'),
         builder: (_) => RecordNotePage(note: note),
-      ),
-    );
-  }
-}
-
-class _ActiveRecordingChip extends StatelessWidget {
-  const _ActiveRecordingChip({
-    required this.onOpen,
-    required this.onTogglePause,
-  });
-
-  final VoidCallback onOpen;
-  final VoidCallback onTogglePause;
-
-  @override
-  Widget build(BuildContext context) {
-    final session = NoteRecordingSession.instance;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onOpen,
-        customBorder: const StadiumBorder(),
-        child: GlassRecorderBar(
-          child: Row(
-            children: [
-              const Icon(Icons.fiber_manual_record, color: Color(0xFFB91C1C)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  session.paused
-                      ? 'Paused · ${session.clock}'
-                      : 'Recording · ${session.clock}',
-                  style: const TextStyle(
-                    color: Color(0xFF0A0A0A),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: session.paused ? 'Resume' : 'Pause',
-                onPressed: session.busy ? null : onTogglePause,
-                icon: Icon(
-                  session.paused ? Icons.play_arrow : Icons.pause,
-                  color: const Color(0xFF0A0A0A),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -431,7 +373,10 @@ class _NoteTile extends StatelessWidget {
     final when = note.createdAt.toLocal();
     final time =
         '${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}';
-    final activity = note.activityLabel;
+    final activeRecording =
+        NoteRecordingSession.instance.note?.id == note.id &&
+        NoteRecordingSession.instance.isActive;
+    final activity = activeRecording ? 'Recording' : note.activityLabel;
     final contacts = ContactStore.instance.contacts
         .where((contact) => note.contactIds.contains(contact.id))
         .toList();
