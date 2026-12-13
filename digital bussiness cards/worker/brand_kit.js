@@ -119,7 +119,7 @@ export async function importBrandKit(env, profile, domain) {
   }
   const pub = String(env.LOGO_DEV_PUBLISHABLE_KEY || '').trim()
   const cdnLogo = pub
-    ? `https://img.logo.dev/${clean}?token=${encodeURIComponent(pub)}&size=80&retina=true&format=webp`
+    ? `https://img.logo.dev/${clean}?token=${encodeURIComponent(pub)}&size=80&retina=true&format=webp&fallback=404`
     : ''
 
   if (res.status === 404) {

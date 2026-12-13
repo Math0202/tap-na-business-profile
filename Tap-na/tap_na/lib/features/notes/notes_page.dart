@@ -1,11 +1,9 @@
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
 import '../../core/app_constants.dart';
-import '../../core/tap_icon.dart';
+import '../contacts/contact_media.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/saved_contact.dart';
 import 'note_detail_page.dart';
@@ -559,20 +557,6 @@ class _MiniAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photo = contact.photoPath;
-    final hasPhoto =
-        photo != null && photo.isNotEmpty && File(photo).existsSync();
-    return CircleAvatar(
-      radius: size / 2,
-      backgroundColor: AppConstants.btnSecondaryColor(context),
-      backgroundImage: hasPhoto ? FileImage(File(photo)) : null,
-      child: hasPhoto
-          ? null
-          : TapIcon(
-              lucide.user,
-              size: 18,
-              color: AppConstants.textColor(context),
-            ),
-    );
+    return ContactCircleAvatar(contact: contact, size: size);
   }
 }

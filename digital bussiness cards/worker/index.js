@@ -6,14 +6,21 @@
 
 import {
   runContactEnrichment,
-  serializeContactRow
+  serializeContactRow,
+  downloadToMedia
 } from './contact_enrichment.js'
 import {
   importBrandKit,
   serializeBrandKit,
   effectiveTheme
 } from './brand_kit.js'
-import { migrateCompaniesFromContacts, upsertCompany } from './companies.js'
+import {
+  migrateCompaniesFromContacts,
+  upsertCompany,
+  cacheCompanyLogoFromApi,
+  normalizeDomain,
+  displayLogoUrl
+} from './companies.js'
 
 const SLUG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const TABLE_ORIGIN = 'https://tapnam.com'
@@ -9819,7 +9826,7 @@ async function handleApi(request, env, url, ctx) {
     if (!name) return bad('name is required')
     if (!company) return bad('company is required')
 
-    // Skip restart when enrichment already finished or is in flight (prevents review loops).
+    // Skip restart when finished, or when enriching is still fresh (<2 min).
     try {
       const existingRows = await sb(
         env,
@@ -9827,13 +9834,18 @@ async function handleApi(request, env, url, ctx) {
       )
       const existing = existingRows?.[0]
       const existingStatus = String(existing?.status || '').trim()
+      const updatedAtMs = Date.parse(String(existing?.updated_at || '')) || 0
+      const enrichingFresh =
+        existingStatus === 'enriching' &&
+        updatedAtMs > 0 &&
+        Date.now() - updatedAtMs < 2 * 60 * 1000
       if (
         !force &&
         existing &&
         (existingStatus === 'ready' ||
           existingStatus === 'confirmed' ||
           existingStatus === 'failed' ||
-          existingStatus === 'enriching')
+          enrichingFresh)
       ) {
         return json({
           ok: true,
@@ -9934,12 +9946,12 @@ async function handleApi(request, env, url, ctx) {
     const body = await readJson(request)
     const rows = await sb(
       env,
-      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*`
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)`
     )
     const row = rows?.[0]
     if (!row) return bad('Contact not found', 404)
     const enrichment = { ...(row.enrichment || {}) }
-    const applyField = (key, patchKey) => {
+    const applyField = (key) => {
       const choice = body?.[key]
       if (!choice || typeof choice !== 'object') return
       const value = String(choice.value || '').trim()
@@ -9949,27 +9961,78 @@ async function handleApi(request, env, url, ctx) {
       } else if (value) {
         enrichment[key] = { value, confidence: 1, source: 'user', accepted }
       }
-      if (accepted && value) {
-        // column updates below
+    }
+    applyField('linkedin')
+    applyField('website')
+    applyField('photo')
+    applyField('logo')
+    applyField('banner')
+    applyField('title')
+    applyField('about')
+    applyField('location')
+    enrichment.stage = ''
+
+    let photoUrl = row.photo_url || ''
+    if (body?.photo?.accepted) {
+      const raw = String(body.photo.value || '').trim()
+      if (raw) {
+        const alreadyStored =
+          /contact-media\//i.test(raw) || raw.startsWith('r2://')
+        if (alreadyStored) {
+          photoUrl = raw
+        } else {
+          const stored = await downloadToMedia(
+            env,
+            profile.id,
+            contactId,
+            'photo',
+            raw
+          )
+          photoUrl = stored || raw
+        }
+        if (enrichment.photo && typeof enrichment.photo === 'object') {
+          enrichment.photo = { ...enrichment.photo, value: photoUrl, accepted: true }
+        }
       }
     }
-    applyField('linkedin', 'linkedin_url')
-    applyField('website', 'website')
-    applyField('photo', 'photo_url')
-    applyField('logo', 'logo_url')
-    applyField('banner', 'banner_url')
-    applyField('title', 'title')
-    applyField('about', 'about')
-    applyField('location', 'location')
-    enrichment.stage = ''
+
+    let logoUrl = row.logo_url || ''
+    if (body?.logo?.accepted) {
+      const raw = String(body.logo.value || '').trim()
+      if (raw) {
+        const company = row.companies || null
+        const domain =
+          normalizeDomain(company?.domain) ||
+          normalizeDomain(raw.includes('img.logo.dev/') ? raw.split('img.logo.dev/')[1]?.split('?')[0] : '')
+        if (domain && /img\.logo\.dev|logo\.dev/i.test(raw)) {
+          const cached = await cacheCompanyLogoFromApi(env, domain)
+          logoUrl = cached.url || displayLogoUrl(company, env) || raw
+        } else if (/contact-media\/|company-logos\//i.test(raw) || raw.startsWith('r2://')) {
+          logoUrl = raw
+        } else {
+          const stored = await downloadToMedia(
+            env,
+            profile.id,
+            contactId,
+            'logo',
+            raw
+          )
+          logoUrl = stored || raw
+        }
+        if (enrichment.logo && typeof enrichment.logo === 'object') {
+          enrichment.logo = { ...enrichment.logo, value: logoUrl, accepted: true }
+        }
+      }
+    }
+
     const patch = {
       enrichment,
       enrichment_stage: '',
       status: 'confirmed',
       website: body?.website?.accepted ? String(body.website.value || '').trim() : row.website || '',
       linkedin_url: body?.linkedin?.accepted ? String(body.linkedin.value || '').trim() : row.linkedin_url || '',
-      photo_url: body?.photo?.accepted ? String(body.photo.value || '').trim() : row.photo_url || '',
-      logo_url: body?.logo?.accepted ? String(body.logo.value || '').trim() : row.logo_url || '',
+      photo_url: body?.photo?.accepted ? photoUrl : row.photo_url || '',
+      logo_url: body?.logo?.accepted ? logoUrl : row.logo_url || '',
       banner_url: body?.banner?.accepted ? String(body.banner.value || '').trim() : row.banner_url || '',
       title: body?.title?.accepted ? String(body.title.value || '').trim() : row.title || '',
       about: body?.about?.accepted ? String(body.about.value || '').trim() : row.about || '',

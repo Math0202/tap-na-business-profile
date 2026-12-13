@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
+import 'contact_media.dart';
 import 'contact_store.dart';
 import 'contacts_api.dart';
 import 'saved_contact.dart';
@@ -23,6 +24,7 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
   bool _starting = true;
   bool _saving = false;
   bool _refreshing = false;
+  bool _mediaFrozen = false;
   String? _error;
   ContactEnrichment _draft = const ContactEnrichment();
   String _status = 'enriching';
@@ -39,12 +41,13 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     super.dispose();
   }
 
+  bool _isTerminal(String status) =>
+      status == 'ready' || status == 'failed' || status == 'confirmed';
+
   bool _hasFoundDetails(SavedContact contact) {
     final e = contact.enrichment;
     final status = contact.enrichmentStatus;
-    if (status == 'ready' || status == 'confirmed' || status == 'failed') {
-      return true;
-    }
+    if (_isTerminal(status)) return true;
     return e.linkedin != null ||
         e.website != null ||
         e.photo != null ||
@@ -60,6 +63,34 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
         contact.website.trim().isNotEmpty;
   }
 
+  ContactEnrichment _seedFromContact(SavedContact contact) {
+    final e = contact.enrichment;
+    EnrichmentCandidate? seed(
+      EnrichmentCandidate? existing,
+      String url,
+    ) {
+      if (existing != null && existing.value.isNotEmpty) return existing;
+      if (url.trim().isEmpty) return null;
+      return EnrichmentCandidate(
+        value: url.trim(),
+        confidence: 0.8,
+        source: 'saved',
+        accepted: true,
+      );
+    }
+
+    return e.copyWith(
+      photo: seed(e.photo, contact.photoUrl),
+      logo: seed(e.logo, contact.logoUrl),
+      banner: seed(e.banner, contact.bannerUrl),
+      website: seed(e.website, contact.website),
+      linkedin: seed(e.linkedin, contact.linkedinUrl),
+      title: seed(e.title, contact.title),
+      about: seed(e.about, contact.about),
+      location: seed(e.location, contact.location),
+    );
+  }
+
   Future<void> _boot() async {
     await ContactStore.instance.ensureLoaded();
     final contact = ContactStore.instance.find(widget.contactId);
@@ -68,11 +99,20 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
       return;
     }
     try {
-      final alreadyFound = _hasFoundDetails(contact);
-      final alreadyRunning = contact.enrichmentStatus == 'enriching';
-      // Never re-kick enrichment when reviewing — only poll/fetch existing results.
+      final status = contact.enrichmentStatus;
+      // Terminal review: use local assets only — do not refetch enrichment/media.
+      if (_isTerminal(status) && _hasFoundDetails(contact)) {
+        setState(() {
+          _draft = _seedFromContact(contact);
+          _status = status;
+          _mediaFrozen = true;
+          _starting = false;
+        });
+        return;
+      }
+      final alreadyRunning = status == 'enriching';
       final ContactEnrichmentSnapshot snap;
-      if (alreadyFound || alreadyRunning) {
+      if (alreadyRunning || _hasFoundDetails(contact)) {
         snap = await _api.fetchEnrichment(contact.id);
       } else {
         snap = await _api.enrich(
@@ -93,21 +133,20 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     }
     if (!mounted) return;
     setState(() => _starting = false);
-    final status = ContactStore.instance.find(widget.contactId)?.enrichmentStatus;
-    if (status == 'enriching') {
+    final next =
+        ContactStore.instance.find(widget.contactId)?.enrichmentStatus;
+    if (next == 'enriching' && !_mediaFrozen) {
       _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
     }
   }
 
   Future<void> _refresh() async {
-    if (_refreshing) return;
+    if (_refreshing || _mediaFrozen) return;
     _refreshing = true;
     try {
       final snap = await _api.fetchEnrichment(widget.contactId);
       await _applySnapshot(snap);
-      if (snap.status == 'ready' ||
-          snap.status == 'failed' ||
-          snap.status == 'confirmed') {
+      if (_isTerminal(snap.status)) {
         _poll?.cancel();
         _poll = null;
       }
@@ -121,16 +160,25 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
   Future<void> _applySnapshot(ContactEnrichmentSnapshot snap) async {
     final contact = ContactStore.instance.find(widget.contactId);
     if (contact == null) return;
-    final enrichment = snap.enrichment.copyWith(
-      linkedin: _mergeChoice(_draft.linkedin, snap.enrichment.linkedin),
-      website: _mergeChoice(_draft.website, snap.enrichment.website),
-      photo: _mergeChoice(_draft.photo, snap.enrichment.photo),
-      logo: _mergeChoice(_draft.logo, snap.enrichment.logo),
-      banner: _mergeChoice(_draft.banner, snap.enrichment.banner),
-      title: _mergeChoice(_draft.title, snap.enrichment.title),
-      about: _mergeChoice(_draft.about, snap.enrichment.about),
-      location: _mergeChoice(_draft.location, snap.enrichment.location),
-    );
+    final terminal = _isTerminal(snap.status);
+    final enrichment = _mediaFrozen
+        ? _draft.copyWith(
+            title: _mergeChoice(_draft.title, snap.enrichment.title),
+            about: _mergeChoice(_draft.about, snap.enrichment.about),
+            location: _mergeChoice(_draft.location, snap.enrichment.location),
+            linkedin: _mergeChoice(_draft.linkedin, snap.enrichment.linkedin),
+            website: _mergeChoice(_draft.website, snap.enrichment.website),
+          )
+        : snap.enrichment.copyWith(
+            linkedin: _mergeChoice(_draft.linkedin, snap.enrichment.linkedin),
+            website: _mergeChoice(_draft.website, snap.enrichment.website),
+            photo: _mergeChoice(_draft.photo, snap.enrichment.photo),
+            logo: _mergeChoice(_draft.logo, snap.enrichment.logo),
+            banner: _mergeChoice(_draft.banner, snap.enrichment.banner),
+            title: _mergeChoice(_draft.title, snap.enrichment.title),
+            about: _mergeChoice(_draft.about, snap.enrichment.about),
+            location: _mergeChoice(_draft.location, snap.enrichment.location),
+          );
     await ContactStore.instance.update(
       contact.copyWith(
         enrichmentStatus: snap.status,
@@ -140,11 +188,15 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
         linkedinUrl: snap.linkedinUrl.isNotEmpty
             ? snap.linkedinUrl
             : contact.linkedinUrl,
-        photoUrl: snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl,
-        logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
-        bannerUrl: snap.bannerUrl.isNotEmpty
-            ? snap.bannerUrl
-            : contact.bannerUrl,
+        photoUrl: _mediaFrozen
+            ? contact.photoUrl
+            : (snap.photoUrl.isNotEmpty ? snap.photoUrl : contact.photoUrl),
+        logoUrl: _mediaFrozen
+            ? contact.logoUrl
+            : (snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl),
+        bannerUrl: _mediaFrozen
+            ? contact.bannerUrl
+            : (snap.bannerUrl.isNotEmpty ? snap.bannerUrl : contact.bannerUrl),
         about: enrichment.about?.value.isNotEmpty == true
             ? enrichment.about!.value
             : contact.about,
@@ -161,6 +213,11 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
       _draft = enrichment;
       _status = snap.status;
       if (snap.error.isNotEmpty) _error = snap.error;
+      if (terminal) {
+        _mediaFrozen = true;
+        _poll?.cancel();
+        _poll = null;
+      }
     });
   }
 
@@ -185,6 +242,90 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     setState(() => _draft = write(next));
   }
 
+  Future<bool> _confirmPhotoKeep(EnrichmentCandidate candidate) async {
+    final url = candidate.value.trim();
+    if (url.isEmpty) return false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final text = AppConstants.textColor(ctx);
+        return AlertDialog(
+          backgroundColor: AppConstants.cardColor(ctx),
+          title: Text(
+            'Use this profile picture?',
+            style: TextStyle(color: text, fontWeight: FontWeight.w700),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipOval(
+                child: Image.network(
+                  url,
+                  key: ValueKey('confirm-photo-$url'),
+                  width: 160,
+                  height: 160,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => Container(
+                    width: 160,
+                    height: 160,
+                    color: AppConstants.btnSecondaryColor(ctx),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'Could not load',
+                      style: TextStyle(
+                        color: AppConstants.textMutedColor(ctx),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Confirm this image as the contact profile photo.',
+                style: TextStyle(
+                  color: AppConstants.textSecondaryColor(ctx),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+              ),
+              child: const Text('Use photo'),
+            ),
+          ],
+        );
+      },
+    );
+    return ok == true;
+  }
+
+  Future<void> _onPhotoKeepSelected(bool keep) async {
+    final photo = _draft.photo;
+    if (photo == null || photo.value.isEmpty) return;
+    if (!keep) {
+      setState(() => _draft = _draft.copyWith(photo: photo.copyWith(accepted: false)));
+      return;
+    }
+    if (photo.accepted) return;
+    final confirmed = await _confirmPhotoKeep(photo);
+    if (!mounted) return;
+    if (confirmed) {
+      setState(
+        () => _draft = _draft.copyWith(photo: photo.copyWith(accepted: true)),
+      );
+    }
+  }
+
   Future<void> _confirm() async {
     setState(() => _saving = true);
     final contact = ContactStore.instance.find(widget.contactId);
@@ -207,14 +348,34 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
       };
       final snap = await _api.confirm(id: contact.id, body: body);
       final acceptedPhoto = _draft.photo?.accepted == true
-          ? _draft.photo!.value
+          ? (snap.photoUrl.isNotEmpty ? snap.photoUrl : _draft.photo!.value)
           : '';
       final acceptedLogo = _draft.logo?.accepted == true
-          ? _draft.logo!.value
+          ? (snap.logoUrl.isNotEmpty ? snap.logoUrl : _draft.logo!.value)
           : '';
       final acceptedBanner = _draft.banner?.accepted == true
           ? _draft.banner!.value
           : '';
+      String? localPhoto = contact.photoPath;
+      String? localLogo = contact.logoPath;
+      if (acceptedPhoto.isNotEmpty) {
+        localPhoto =
+            await ContactStore.instance.cacheRemoteImage(
+              contactId: contact.id,
+              kind: 'photo',
+              url: acceptedPhoto,
+            ) ??
+            localPhoto;
+      }
+      if (acceptedLogo.isNotEmpty) {
+        localLogo =
+            await ContactStore.instance.cacheRemoteImage(
+              contactId: contact.id,
+              kind: 'logo',
+              url: acceptedLogo,
+            ) ??
+            localLogo;
+      }
       await ContactStore.instance.update(
         contact.copyWith(
           enrichmentStatus: 'confirmed',
@@ -229,6 +390,8 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
           photoUrl: acceptedPhoto,
           logoUrl: acceptedLogo,
           bannerUrl: acceptedBanner,
+          photoPath: localPhoto,
+          logoPath: localLogo,
           title: _draft.title?.accepted == true
               ? _draft.title!.value
               : contact.title,
@@ -342,6 +505,7 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
                         candidate: _draft.photo,
                         height: 88,
                         round: true,
+                        requirePhotoConfirm: true,
                         onChanged: (next) => _setField(
                           (e) => e.photo,
                           (c) => _draft.copyWith(photo: c),
@@ -500,10 +664,15 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     String label = '',
     bool round = false,
     BoxFit fit = BoxFit.cover,
+    bool requirePhotoConfirm = false,
   }) {
     final value = candidate?.value ?? '';
     final accepted = candidate?.accepted == true;
     final muted = AppConstants.textMutedColor(context);
+    final dark = AppConstants.isDark(context);
+    final displayUrl = label == 'Logo'
+        ? logoDevDisplayUrl(value, dark: dark)
+        : value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -519,17 +688,21 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
               ),
             ),
           ),
-        if (value.isNotEmpty)
+        if (displayUrl.isNotEmpty)
           ClipRRect(
             borderRadius: BorderRadius.circular(round ? 999 : 12),
             child: ColoredBox(
               color: const Color(0xFFF3F4F6),
               child: Image.network(
-                value,
+                displayUrl,
+                key: ValueKey('review-$label-$displayUrl'),
                 height: height,
                 width: double.infinity,
                 fit: fit,
                 alignment: Alignment.center,
+                gaplessPlayback: true,
+                cacheWidth: (MediaQuery.devicePixelRatioOf(context) * 240)
+                    .round(),
                 errorBuilder: (_, _, _) => Container(
                   height: height,
                   color: AppConstants.cardColor(context),
@@ -574,16 +747,26 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
                 selected: accepted,
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onSelected: (on) =>
-                    onChanged(candidate.copyWith(accepted: on)),
+                onSelected: (on) {
+                  if (requirePhotoConfirm) {
+                    unawaited(_onPhotoKeepSelected(on));
+                  } else {
+                    onChanged(candidate.copyWith(accepted: on));
+                  }
+                },
               ),
               FilterChip(
                 label: const Text('Skip'),
                 selected: !accepted,
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onSelected: (on) =>
-                    onChanged(candidate.copyWith(accepted: !on)),
+                onSelected: (on) {
+                  if (requirePhotoConfirm) {
+                    unawaited(_onPhotoKeepSelected(!on));
+                  } else {
+                    onChanged(candidate.copyWith(accepted: !on));
+                  }
+                },
               ),
             ],
           ),

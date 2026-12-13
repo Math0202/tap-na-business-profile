@@ -54,7 +54,7 @@ class SavedNote {
       case 'pending':
         return 'Processing';
       case 'uploading':
-        return 'Uploading';
+        return 'Processing';
       case 'processing':
       case 'transcribing':
         return 'Transcribing';

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
@@ -7,6 +5,7 @@ import 'package:path_drawing/path_drawing.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
+import '../contacts/contact_media.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/saved_contact.dart';
 import '../scan/scan_page.dart';
@@ -137,6 +136,10 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
                                   }
                                 });
                               },
+                              secondary: ContactCircleAvatar(
+                                contact: contact,
+                                size: 40,
+                              ),
                               title: Text(
                                 contact.displayName,
                                 style: TextStyle(color: text),
@@ -429,9 +432,6 @@ class LinkedContactPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
-    final photo = contact.photoPath;
-    final hasPhoto =
-        photo != null && photo.isNotEmpty && File(photo).existsSync();
     return SizedBox(
       height: _linkedPillHeight,
       child: DecoratedBox(
@@ -446,14 +446,7 @@ class LinkedContactPill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: AppConstants.btnSecondaryColor(context),
-                backgroundImage: hasPhoto ? FileImage(File(photo)) : null,
-                child: hasPhoto
-                    ? null
-                    : TapIcon(lucide.user, size: 18, color: text),
-              ),
+              ContactCircleAvatar(contact: contact, size: 36),
               const SizedBox(width: 8),
               Text(
                 contact.displayName,

@@ -23,11 +23,19 @@ export function normalizeDomain(input) {
   }
 }
 
-export function logoCdnUrl(env, domain) {
+export function logoCdnUrl(env, domain, { theme = '', size = 128 } = {}) {
   const host = normalizeDomain(domain)
   const pk = String(env.LOGO_DEV_PUBLISHABLE_KEY || '').trim()
   if (!host || !pk) return ''
-  return `https://img.logo.dev/${encodeURIComponent(host)}?token=${encodeURIComponent(pk)}&format=png&size=128`
+  const params = new URLSearchParams({
+    token: pk,
+    format: 'png',
+    size: String(size),
+    retina: 'true',
+    fallback: '404'
+  })
+  if (theme === 'dark' || theme === 'light') params.set('theme', theme)
+  return `https://img.logo.dev/${encodeURIComponent(host)}?${params.toString()}`
 }
 
 export function faviconUrl(domain) {

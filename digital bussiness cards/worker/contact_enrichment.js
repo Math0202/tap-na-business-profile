@@ -310,7 +310,7 @@ function isSvgSource(sourceUrl, contentType = '') {
   )
 }
 
-async function downloadToMedia(env, profileId, contactId, kind, sourceUrl) {
+export async function downloadToMedia(env, profileId, contactId, kind, sourceUrl) {
   if (!sourceUrl) return ''
   if (isSvgSource(sourceUrl)) return ''
   try {
@@ -319,7 +319,8 @@ async function downloadToMedia(env, profileId, contactId, kind, sourceUrl) {
     if (url.hostname.includes('img.logo.dev') || url.hostname === 'logo.dev') return ''
     const res = await fetch(url.toString(), {
       headers: { 'User-Agent': 'TapNaContactEnrichment/1.0' },
-      redirect: 'follow'
+      redirect: 'follow',
+      signal: AbortSignal.timeout(10000)
     })
     if (!res.ok) return ''
     const type = res.headers.get('content-type') || 'image/png'
@@ -435,7 +436,8 @@ async function braveImageSearch(env, query, { count = 12, country = 'ALL' } = {}
         Accept: 'application/json',
         'Accept-Encoding': 'gzip',
         'X-Subscription-Token': key
-      }
+      },
+      signal: AbortSignal.timeout(8000)
     })
     if (!res.ok) return []
     const payload = await res.json()
@@ -507,64 +509,28 @@ function pickBraveStaffImage(images, { name, domain, preferNa = true }) {
 
 async function findStaffPhoto(env, domain, name, company, country = 'NA') {
   const preferNa = !country || country === 'NA'
-  const countryLabel = countryLabelOf(country)
-  // Cap Brave calls — stop on first usable hit to avoid enrichment search loops.
+  // Brave only (max 2 attempts) — HTML scrape fallback hung Worker isolates on "Finding photo…".
   const braveQueries = [
     personPhotoQuery(domain, name),
-    domain && name && preferNa ? `${domain} ${name} Namibia` : '',
-    name && company ? `${name} ${company}${preferNa ? ' Namibia' : ''} photo` : ''
-  ].filter(Boolean)
-  const braveCountries = preferNa ? ['NA', 'ALL'] : ['ALL']
-  let braveAttempts = 0
-  const maxBraveAttempts = 4
+    name && company
+      ? `${name} ${company}${preferNa ? ' Namibia' : ''} photo`
+      : domain && name && preferNa
+        ? `${domain} ${name} Namibia`
+        : ''
+  ].filter(Boolean).slice(0, 2)
   for (const query of braveQueries) {
-    for (const braveCountry of braveCountries) {
-      if (braveAttempts >= maxBraveAttempts) break
-      braveAttempts += 1
-      const images = await braveImageSearch(env, query, { count: 10, country: braveCountry })
-      const pick = pickBraveStaffImage(images, { name, domain, preferNa })
-      if (pick?.url) {
-        return candidate(pick.url, pick.confidence, 'brave.images', {
-          pageUrl: pick.pageUrl || ''
-        })
-      }
-    }
-    if (braveAttempts >= maxBraveAttempts) break
-  }
-
-  // Fallback: web search → open staff page → extract headshot near name (max 3 queries)
-  const queries = [
-    personPhotoQuery(domain, name),
-    domain ? `site:${domain} ${name}` : '',
-    photoQuery(name, company)
-  ].filter(Boolean).slice(0, 3)
-  let best = null
-  for (const query of queries) {
-    const hits = await webSearch(env, query, 5)
-    const ranked = await rankWithAi(
-      env,
-      `Pick the best page that shows a profile/headshot photo of "${name}" at "${company}" in ${countryLabel}${
-        domain ? ` (prefer pages on ${domain} or other .na sites)` : ' (prefer Namibia / .na sites)'
-      }. Prefer official staff/team/people/directory pages. Reject linkedin.com, news aggregators, and international brand pages that are not the local Namibia entity.`,
-      hits.filter((h) => !/linkedin\.com/i.test(h.url))
-    )
-    if (!ranked.pick || ranked.confidence < 0.4) continue
-    try {
-      const res = await fetch(ranked.pick.url, {
-        headers: { 'User-Agent': 'TapNaContactEnrichment/1.0' }
+    const images = await braveImageSearch(env, query, {
+      count: 8,
+      country: preferNa ? 'NA' : 'ALL'
+    })
+    const pick = pickBraveStaffImage(images, { name, domain, preferNa })
+    if (pick?.url) {
+      return candidate(pick.url, pick.confidence, 'brave.images', {
+        pageUrl: pick.pageUrl || ''
       })
-      if (!res.ok) continue
-      const html = await res.text()
-      const found = extractHeadshotNearName(html, name, ranked.pick.url, domain)
-      if (found && (!best || found.confidence > best.confidence)) {
-        best = { ...found, confidence: Math.max(found.confidence, ranked.confidence) }
-      }
-      if (best && best.confidence >= 0.7) break
-    } catch {
-      /* continue */
     }
   }
-  return best
+  return null
 }
 
 function nameVariants(name) {
@@ -855,14 +821,23 @@ export async function runContactEnrichment(
     }
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finding photo…')
-    const staff = await findStaffPhoto(env, domain, name, company, country)
-    if (staff?.value) {
-      const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
-      if (stored) {
-        enrichment.photo = candidate(stored, staff.confidence, staff.source, {
-          pageUrl: staff.pageUrl
-        })
+    try {
+      const staff = await findStaffPhoto(env, domain, name, company, country)
+      if (staff?.value) {
+        const stored = await downloadToMedia(env, profileId, contactId, 'photo', staff.value)
+        if (stored) {
+          enrichment.photo = candidate(stored, staff.confidence, staff.source, {
+            pageUrl: staff.pageUrl
+          })
+        } else {
+          // Keep remote URL for review even if media persist failed.
+          enrichment.photo = candidate(staff.value, staff.confidence, staff.source, {
+            pageUrl: staff.pageUrl
+          })
+        }
       }
+    } catch {
+      /* leave photo empty — never stick on Finding photo… */
     }
 
     await patchStage(sb, env, contactId, profileId, enrichment, 'Finishing…')

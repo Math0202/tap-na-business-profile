@@ -180,6 +180,43 @@ class ContactStore extends ChangeNotifier {
     return next;
   }
 
+  /// Download a remote image into local contact media (photo/logo/banner).
+  Future<String?> cacheRemoteImage({
+    required String contactId,
+    required String kind,
+    required String url,
+  }) async {
+    final source = url.trim();
+    if (source.isEmpty || !source.startsWith('http')) return null;
+    try {
+      final client = HttpClient();
+      final request = await client.getUrl(Uri.parse(source));
+      final response = await request.close().timeout(const Duration(seconds: 12));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        client.close(force: true);
+        return null;
+      }
+      final bytes = await response.fold<List<int>>(
+        <int>[],
+        (prev, chunk) => prev..addAll(chunk),
+      );
+      client.close(force: true);
+      if (bytes.length < 200) return null;
+      final contentType = response.headers.contentType?.mimeType ?? '';
+      final ext = contentType.contains('png')
+          ? '.png'
+          : contentType.contains('webp')
+          ? '.webp'
+          : '.jpg';
+      final media = await mediaDirectory();
+      final dest = File('${media.path}/${kind}_$contactId$ext');
+      await dest.writeAsBytes(bytes, flush: true);
+      return dest.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> delete(String id) async {
     await ensureLoaded();
     _contacts.removeWhere((item) => item.id == id);

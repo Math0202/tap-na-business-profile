@@ -102,6 +102,86 @@ ImageProvider? contactLogoProvider(SavedContact contact) {
   return null;
 }
 
+/// Adjust img.logo.dev display URLs: retina, format, fallback=404, theme for dark UI.
+String logoDevDisplayUrl(String? url, {required bool dark}) {
+  final raw = (url ?? '').trim();
+  if (raw.isEmpty) return '';
+  final uri = Uri.tryParse(raw);
+  if (uri == null || !uri.host.contains('img.logo.dev')) return raw;
+  final params = Map<String, String>.from(uri.queryParameters);
+  params['format'] = params['format']?.isNotEmpty == true
+      ? params['format']!
+      : 'png';
+  params['retina'] = 'true';
+  params['fallback'] = '404';
+  if (dark) {
+    params['theme'] = 'dark';
+  } else {
+    params.remove('theme');
+  }
+  return uri.replace(queryParameters: params).toString();
+}
+
+/// Shared circular contact avatar used by contacts + AI Notetaker.
+class ContactCircleAvatar extends StatelessWidget {
+  const ContactCircleAvatar({
+    super.key,
+    required this.contact,
+    this.size = 40,
+    this.borderColor,
+    this.borderWidth,
+  });
+
+  final SavedContact contact;
+  final double size;
+  final Color? borderColor;
+  final double? borderWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppConstants.textColor(context);
+    final dark = AppConstants.isDark(context);
+    final logoAsAvatar = contactUsesLogoAsAvatar(contact);
+    ImageProvider? image = contactAvatarProvider(contact);
+    if (logoAsAvatar && image is NetworkImage) {
+      final tuned = logoDevDisplayUrl(image.url, dark: dark);
+      if (tuned.isNotEmpty) image = NetworkImage(tuned);
+    } else if (!contactHasPhoto(contact) && image is NetworkImage) {
+      final tuned = logoDevDisplayUrl(image.url, dark: dark);
+      if (tuned.isNotEmpty) image = NetworkImage(tuned);
+    }
+
+    if (image == null) {
+      return CircleAvatar(
+        radius: size / 2,
+        backgroundColor: AppConstants.btnSecondaryColor(context),
+        child: Text(
+          contact.initials,
+          style: TextStyle(
+            color: text,
+            fontWeight: FontWeight.w700,
+            fontSize: size * 0.32,
+          ),
+        ),
+      );
+    }
+    if (logoAsAvatar) {
+      return contactLogoCircle(
+        context: context,
+        image: image,
+        size: size,
+        borderColor: borderColor ?? AppConstants.avatarBorderColor(context),
+        borderWidth: borderWidth ?? (size >= 100 ? 3.0 : 1.5),
+      );
+    }
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundColor: AppConstants.btnSecondaryColor(context),
+      backgroundImage: image,
+    );
+  }
+}
+
 Widget networkImageSafe({
   required String? url,
   required BoxFit fit,
