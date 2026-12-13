@@ -314,6 +314,7 @@ class _ScanPageState extends State<ScanPage> {
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
+        useRootNavigator: true,
         isScrollControlled: true,
         backgroundColor: AppConstants.card,
         shape: const RoundedRectangleBorder(

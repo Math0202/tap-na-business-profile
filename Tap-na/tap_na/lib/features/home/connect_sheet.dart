@@ -12,6 +12,7 @@ Future<void> showConnectSheet(
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     backgroundColor: AppConstants.card,
     shape: const RoundedRectangleBorder(

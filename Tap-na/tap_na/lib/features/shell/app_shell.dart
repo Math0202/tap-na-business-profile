@@ -77,6 +77,7 @@ class _AppShellState extends State<AppShell> {
     final text = AppConstants.textColor(context);
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: AppConstants.cardColor(context),
       builder: (context) {
         return SafeArea(

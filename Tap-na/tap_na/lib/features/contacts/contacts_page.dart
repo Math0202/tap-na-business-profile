@@ -176,6 +176,7 @@ class _ContactsPageState extends State<ContactsPage> {
   Future<bool> _confirmDelete(SavedContact contact) async {
     final ok = await showDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (context) => AlertDialog(
         title: const Text('Delete this contact?'),
         content: Text(

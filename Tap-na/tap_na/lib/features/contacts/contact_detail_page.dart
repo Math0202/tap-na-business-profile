@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/add_tag_dialog.dart';
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../home/brand_icons.dart';
@@ -224,10 +225,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
 
   Future<void> _addTag() async {
     if (_contact == null) return;
-    final tag = await showDialog<String>(
-      context: context,
-      builder: (context) => const _AddTagDialog(),
-    );
+    final tag = await showAddTagDialog(context);
     if (tag == null || tag.isEmpty || !mounted) return;
     final contact = ContactStore.instance.find(widget.contactId) ?? _contact;
     if (contact == null) return;
@@ -284,6 +282,7 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   Future<void> _pickCountry() async {
     final selected = await showModalBottomSheet<CountryDialCode>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: AppConstants.cardColor(context),
       shape: const RoundedRectangleBorder(
@@ -1575,51 +1574,3 @@ class _ContactLinkRow extends StatelessWidget {
   }
 }
 
-class _AddTagDialog extends StatefulWidget {
-  const _AddTagDialog();
-
-  @override
-  State<_AddTagDialog> createState() => _AddTagDialogState();
-}
-
-class _AddTagDialogState extends State<_AddTagDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() => Navigator.pop(context, _controller.text.trim());
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Add tag'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        decoration: const InputDecoration(hintText: 'Tag name'),
-        onSubmitted: (_) => _submit(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('Add'),
-        ),
-      ],
-    );
-  }
-}

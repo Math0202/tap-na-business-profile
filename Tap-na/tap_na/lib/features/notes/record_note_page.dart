@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/add_tag_dialog.dart';
 import '../../core/app_constants.dart';
 import '../contacts/contact_store.dart';
 import 'note_contacts.dart';
 import 'note_recording_session.dart';
+import 'note_store.dart';
 import 'note_waveform.dart';
 import 'saved_note.dart';
 
@@ -53,13 +55,36 @@ class _RecordNotePageState extends State<RecordNotePage> {
     Navigator.pop(context);
   }
 
+  Future<void> _addTag(SavedNote note) async {
+    final tag = await showAddTagDialog(context);
+    if (tag == null || tag.isEmpty || !mounted) return;
+    final latest = NoteStore.instance.find(note.id) ?? note;
+    if (latest.tags.map((t) => t.toLowerCase()).contains(tag.toLowerCase())) {
+      return;
+    }
+    await NoteStore.instance.update(
+      latest.copyWith(tags: [...latest.tags, tag]),
+    );
+  }
+
+  Future<void> _removeTag(SavedNote note, String tag) async {
+    final latest = NoteStore.instance.find(note.id) ?? note;
+    await NoteStore.instance.update(
+      latest.copyWith(
+        tags: latest.tags.where((item) => item != tag).toList(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
     return ListenableBuilder(
-      listenable: _session,
+      listenable: Listenable.merge([_session, NoteStore.instance]),
       builder: (context, _) {
         final linked = _session.linked;
+        final note =
+            NoteStore.instance.find(widget.note.id) ?? widget.note;
         return Scaffold(
           backgroundColor: AppConstants.backgroundColor(context),
           body: SafeArea(
@@ -110,6 +135,33 @@ class _RecordNotePageState extends State<RecordNotePage> {
                           contact: contact,
                           onRemove: () => _session.removeLinked(contact),
                         ),
+                      for (final tag in note.tags)
+                        InputChip(
+                          label: Text(tag),
+                          onDeleted: () => _removeTag(note, tag),
+                          deleteIconColor: AppConstants.textMutedColor(context),
+                          backgroundColor: AppConstants.elevatedColor(context),
+                          side: BorderSide(
+                            color: AppConstants.borderColor(context),
+                          ),
+                          labelStyle: TextStyle(
+                            color: text,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ActionChip(
+                        onPressed: () => _addTag(note),
+                        avatar: const Icon(Icons.add, size: 16),
+                        label: const Text('Add tag'),
+                        backgroundColor: AppConstants.elevatedColor(context),
+                        side: BorderSide(
+                          color: AppConstants.borderColor(context),
+                        ),
+                        labelStyle: TextStyle(
+                          color: text,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   ),
                   if (_session.error != null) ...[

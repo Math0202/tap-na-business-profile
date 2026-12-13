@@ -13,6 +13,7 @@ Future<void> showShareProfileSheet(
 }) {
   return showDialog<void>(
     context: context,
+    useRootNavigator: true,
     builder: (context) => ShareProfileSheet(url: url, name: name),
   );
 }

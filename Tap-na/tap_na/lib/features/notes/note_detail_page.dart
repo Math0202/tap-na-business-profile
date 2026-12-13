@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/add_tag_dialog.dart';
 import '../../core/app_constants.dart';
 import '../contacts/contact_store.dart';
 import 'note_contacts.dart';
@@ -231,6 +232,50 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     await NoteSync.instance.flush();
   }
 
+  Future<void> _addTag(SavedNote note) async {
+    final tag = await showAddTagDialog(context);
+    if (tag == null || tag.isEmpty || !mounted) return;
+    final latest = NoteStore.instance.find(note.id) ?? note;
+    if (latest.tags.map((t) => t.toLowerCase()).contains(tag.toLowerCase())) {
+      return;
+    }
+    await NoteStore.instance.update(
+      latest.copyWith(tags: [...latest.tags, tag]),
+    );
+  }
+
+  Future<void> _removeTag(SavedNote note, String tag) async {
+    final latest = NoteStore.instance.find(note.id) ?? note;
+    await NoteStore.instance.update(
+      latest.copyWith(
+        tags: latest.tags.where((item) => item != tag).toList(),
+      ),
+    );
+  }
+
+  List<Widget> _tagChips(BuildContext context, SavedNote note) {
+    final text = AppConstants.textColor(context);
+    return [
+      for (final tag in note.tags)
+        InputChip(
+          label: Text(tag),
+          onDeleted: () => _removeTag(note, tag),
+          deleteIconColor: AppConstants.textMutedColor(context),
+          backgroundColor: AppConstants.elevatedColor(context),
+          side: BorderSide(color: AppConstants.borderColor(context)),
+          labelStyle: TextStyle(color: text, fontWeight: FontWeight.w600),
+        ),
+      ActionChip(
+        onPressed: () => _addTag(note),
+        avatar: const Icon(Icons.add, size: 16),
+        label: const Text('Add tag'),
+        backgroundColor: AppConstants.elevatedColor(context),
+        side: BorderSide(color: AppConstants.borderColor(context)),
+        labelStyle: TextStyle(color: text, fontWeight: FontWeight.w600),
+      ),
+    ];
+  }
+
   Future<void> _toggle(SavedNote note) async {
     final path = note.audioPath;
     if (path == null || !File(path).existsSync()) return;
@@ -346,6 +391,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                             contact: contact,
                             onRemove: () => _unlinkContact(note, contact.id),
                           ),
+                        ..._tagChips(context, note),
                       ],
                     ),
                   ),
@@ -439,6 +485,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                                   onRemove: () =>
                                       _unlinkContact(note, contact.id),
                                 ),
+                              ..._tagChips(context, note),
                             ],
                           ),
                         ),

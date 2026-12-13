@@ -137,6 +137,7 @@ class _AddContactPageState extends State<AddContactPage> {
   Future<void> _pickCountry() async {
     final selected = await showModalBottomSheet<CountryDialCode>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: AppConstants.cardColor(context),
       shape: const RoundedRectangleBorder(
@@ -171,6 +172,7 @@ class _AddContactPageState extends State<AddContactPage> {
     if (duplicates.isNotEmpty && mounted) {
       final action = await showDialog<String>(
         context: context,
+        useRootNavigator: true,
         builder: (context) => AlertDialog(
           title: const Text('Possible duplicate'),
           content: Text(

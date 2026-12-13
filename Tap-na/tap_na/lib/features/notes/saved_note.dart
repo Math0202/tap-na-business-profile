@@ -22,6 +22,7 @@ class SavedNote {
     this.summaryEdited = false,
     this.insightsEdited = false,
     this.speakersStale = false,
+    this.tags = const [],
   });
 
   final String id;
@@ -47,6 +48,7 @@ class SavedNote {
   final bool summaryEdited;
   final bool insightsEdited;
   final bool speakersStale;
+  final List<String> tags;
 
   bool get isTextNote => kind == 'text';
   bool get isVoiceNote => !isTextNote;
@@ -93,6 +95,7 @@ class SavedNote {
     bool? summaryEdited,
     bool? insightsEdited,
     bool? speakersStale,
+    List<String>? tags,
     bool clearAudio = false,
   }) {
     return SavedNote(
@@ -118,6 +121,7 @@ class SavedNote {
       summaryEdited: summaryEdited ?? this.summaryEdited,
       insightsEdited: insightsEdited ?? this.insightsEdited,
       speakersStale: speakersStale ?? this.speakersStale,
+      tags: tags ?? this.tags,
     );
   }
 
@@ -145,6 +149,7 @@ class SavedNote {
       'summaryEdited': summaryEdited,
       'insightsEdited': insightsEdited,
       'speakersStale': speakersStale,
+      'tags': tags,
     };
   }
 
@@ -193,6 +198,10 @@ class SavedNote {
       summaryEdited: json['summaryEdited'] == true,
       insightsEdited: json['insightsEdited'] == true,
       speakersStale: json['speakersStale'] == true,
+      tags: (json['tags'] as List? ?? [])
+          .map((item) => item.toString().trim())
+          .where((item) => item.isNotEmpty)
+          .toList(),
     );
   }
 }

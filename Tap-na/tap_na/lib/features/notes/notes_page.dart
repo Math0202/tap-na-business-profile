@@ -157,7 +157,11 @@ class _NotesListState extends State<_NotesList> {
             final notes = NoteStore.instance.notes
                 .where(
                   (note) =>
-                      query.isEmpty || note.title.toLowerCase().contains(query),
+                      query.isEmpty ||
+                      note.title.toLowerCase().contains(query) ||
+                      note.tags.any(
+                        (tag) => tag.toLowerCase().contains(query),
+                      ),
                 )
                 .toList();
             final groups = _groupByDay(notes);
@@ -454,6 +458,19 @@ class _NoteTile extends StatelessWidget {
                             fontSize: 13,
                           ),
                         ),
+                      if (note.tags.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          note.tags.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppConstants.textMutedColor(context),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

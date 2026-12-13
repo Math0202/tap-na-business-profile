@@ -247,6 +247,7 @@ class _EnrichmentReviewPageState extends State<EnrichmentReviewPage> {
     if (url.isEmpty) return false;
     final ok = await showDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) {
         final text = AppConstants.textColor(ctx);
         return AlertDialog(

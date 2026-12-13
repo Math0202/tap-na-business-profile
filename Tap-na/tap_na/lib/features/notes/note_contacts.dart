@@ -4,6 +4,7 @@ import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import 'package:path_drawing/path_drawing.dart';
 
 import '../../core/app_constants.dart';
+import '../../core/app_overlays.dart';
 import '../../core/tap_icon.dart';
 import '../contacts/contact_media.dart';
 import '../contacts/contact_store.dart';
@@ -16,7 +17,7 @@ Future<List<SavedContact>> showLinkContactsSheet(
   BuildContext context, {
   required List<String> selectedIds,
 }) async {
-  final result = await showModalBottomSheet<List<SavedContact>>(
+  final result = await showAppModalBottomSheet<List<SavedContact>>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppConstants.cardColor(context),
@@ -56,14 +57,16 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
-    final bottom = MediaQuery.viewInsetsOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottom),
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.72,
-        child: ListenableBuilder(
-          listenable: ContactStore.instance,
-          builder: (context, _) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + keyboard),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.72,
+          child: ListenableBuilder(
+            listenable: ContactStore.instance,
+            builder: (context, _) {
             final query = _search.text.trim().toLowerCase();
             final contacts = ContactStore.instance.contacts.where((contact) {
               if (query.isEmpty) return true;
@@ -177,12 +180,13 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
             );
           },
         ),
+        ),
       ),
     );
   }
 
   Future<void> _addContact() async {
-    final choice = await showDialog<String>(
+    final choice = await showAppDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
         title: const Text('Add contact'),
@@ -249,7 +253,7 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
         },
       );
       if (!mounted) return null;
-      final picked = await showModalBottomSheet<Contact>(
+      final picked = await showAppModalBottomSheet<Contact>(
         context: context,
         backgroundColor: AppConstants.card,
         builder: (context) => ListView(
@@ -290,7 +294,7 @@ class _LinkContactsSheetState extends State<_LinkContactsSheet> {
     final phone = TextEditingController();
     final email = TextEditingController();
     final company = TextEditingController();
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Create new'),

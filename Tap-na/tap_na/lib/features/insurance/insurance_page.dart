@@ -269,6 +269,7 @@ class _InsurancePageState extends State<InsurancePage> {
     final muted = AppConstants.textMutedColor(context);
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: card,
       shape: const RoundedRectangleBorder(
