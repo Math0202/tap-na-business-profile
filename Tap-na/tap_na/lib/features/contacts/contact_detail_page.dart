@@ -13,6 +13,7 @@ import 'package:tap_na/core/app_constants.dart';
 import 'package:tap_na/core/tap_icon.dart';
 import '../home/brand_icons.dart';
 import '../notes/note_detail_page.dart';
+import '../notes/note_recording_session.dart';
 import '../notes/note_store.dart';
 import '../notes/record_note_page.dart';
 import '../notes/saved_note.dart';
@@ -559,6 +560,21 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   }
 
   Future<void> _recordNote(SavedContact contact) async {
+    final session = NoteRecordingSession.instance;
+    // Reuse the live session — do not create a second draft stuck on "Recording".
+    final existing = session.note;
+    if (session.isActive && existing != null) {
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'record'),
+          builder: (_) => RecordNotePage(note: existing),
+        ),
+      );
+      if (mounted) setState(() {});
+      return;
+    }
+
     final note = await NoteStore.instance.create(
       title: 'Note · ${contact.displayName}',
       contactIds: [contact.id],

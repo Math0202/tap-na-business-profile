@@ -28,15 +28,27 @@ class _RecordNotePageState extends State<RecordNotePage> {
     _title = TextEditingController(text: _session.title);
     _title.addListener(() => _session.setTitle(_title.text));
     ContactStore.instance.ensureLoaded();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (!_session.isActive || _session.note?.id != widget.note.id) {
-        _session.start(widget.note).then((_) {
+        final started = await _session.start(widget.note);
+        if (!mounted) return;
+        if (!started) {
+          // Another capture owns the mic — drop this empty draft so it
+          // cannot sit forever as "Recording".
+          await NoteStore.instance.delete(widget.note.id);
           if (!mounted) return;
-          if (_title.text != _session.title) {
-            _title.text = _session.title;
-          }
-        });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('A recording is already in progress'),
+            ),
+          );
+          Navigator.of(context).pop();
+          return;
+        }
+        if (_title.text != _session.title) {
+          _title.text = _session.title;
+        }
       } else if (_title.text != _session.title) {
         _title.text = _session.title;
       }

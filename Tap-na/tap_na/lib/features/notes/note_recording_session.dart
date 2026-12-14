@@ -67,10 +67,11 @@ class NoteRecordingSession extends ChangeNotifier {
     return '$minutes:$seconds';
   }
 
-  Future<void> start(SavedNote note) async {
+  /// Returns false when another note is already capturing (caller should drop the draft).
+  Future<bool> start(SavedNote note) async {
     if (_note != null) {
-      if (_note!.id == note.id) return;
-      return;
+      if (_note!.id == note.id) return true;
+      return false;
     }
     _note = note;
     _title = note.title.trim().isEmpty ? 'New note' : note.title;
@@ -90,6 +91,7 @@ class NoteRecordingSession extends ChangeNotifier {
     _safeNotify();
     await ContactStore.instance.ensureLoaded();
     await _beginCapture();
+    return _note?.id == note.id;
   }
 
   Future<void> _beginCapture() async {
@@ -188,8 +190,8 @@ class NoteRecordingSession extends ChangeNotifier {
       _amp = null;
       final ids = _linked.map((item) => item.id).toList();
       final title = _title.trim().isEmpty ? 'New note' : _title.trim();
-      await NoteStore.instance.update(note.copyWith(title: title));
       if (path != null && path.isNotEmpty) {
+        await NoteStore.instance.update(note.copyWith(title: title));
         await NoteStore.instance.attachAudioAndContacts(
           id: note.id,
           audioPath: path,
@@ -199,8 +201,17 @@ class NoteRecordingSession extends ChangeNotifier {
           status: 'pending',
           error: '',
         );
+      } else {
+        // No file → do not leave a forever-"Recording" draft.
+        await NoteStore.instance.delete(note.id);
+        _clear();
+        await NoteStore.instance.purgeOrphanRecordings();
+        _error = 'Recording was empty and was discarded.';
+        _safeNotify();
+        return false;
       }
       _clear();
+      await NoteStore.instance.purgeOrphanRecordings();
       unawaited(NoteSync.instance.flush(retryErrors: true));
       return true;
     } catch (_) {

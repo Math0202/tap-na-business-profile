@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../contacts/contact_store.dart';
+import 'note_recording_session.dart';
 import 'saved_note.dart';
 
 class NoteStore extends ChangeNotifier {
@@ -105,6 +106,33 @@ class NoteStore extends ChangeNotifier {
       changed = true;
     }
     if (changed) await _write();
+    // Drop abandoned drafts left at "recording" (crash, double-create, back-out).
+    _purgeOrphanRecordings();
+  }
+
+  /// Removes voice drafts stuck on `recording` that are not the live session.
+  Future<int> purgeOrphanRecordings({String? keepId}) async {
+    await ensureLoaded();
+    return _purgeOrphanRecordings(keepId: keepId);
+  }
+
+  int _purgeOrphanRecordings({String? keepId}) {
+    final keep = (keepId ?? NoteRecordingSession.instance.note?.id ?? '').trim();
+    final orphans = _notes
+        .where(
+          (note) =>
+              note.isVoiceNote &&
+              note.status == 'recording' &&
+              note.id != keep &&
+              (note.audioPath == null || note.audioPath!.trim().isEmpty),
+        )
+        .map((note) => note.id)
+        .toList();
+    if (orphans.isEmpty) return 0;
+    for (final id in orphans) {
+      detach(id);
+    }
+    return orphans.length;
   }
 
   List<SavedNote> forContact(String contactId) {
