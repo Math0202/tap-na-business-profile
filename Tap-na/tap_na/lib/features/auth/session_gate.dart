@@ -237,6 +237,12 @@ class _SessionGateState extends State<SessionGate> {
         initialTab: _initialTab,
         openTabToken: _openTabToken,
         openTab: _openTab,
+        onProfileUpdated: (profile) {
+          setState(() {
+            _cachedProfile = profile;
+            _errorMessage = null;
+          });
+        },
       );
     }
 

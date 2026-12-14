@@ -204,6 +204,19 @@ class BusinessCardFace {
     required this.label,
     required this.publicUrl,
     required this.shareSlug,
+    this.name,
+    this.title,
+    this.company,
+    this.phone,
+    this.email,
+    this.bio,
+    this.website,
+    this.address,
+    this.country,
+    this.avatarUrl,
+    this.bannerUrl,
+    this.localAvatarPath,
+    this.localBannerPath,
   });
 
   final String id;
@@ -212,12 +225,76 @@ class BusinessCardFace {
   final String publicUrl;
   final String shareSlug;
 
+  /// Optional per-card overrides (used by Create / local Edit).
+  final String? name;
+  final String? title;
+  final String? company;
+  final String? phone;
+  final String? email;
+  final String? bio;
+  final String? website;
+  final String? address;
+  final String? country;
+  final String? avatarUrl;
+  final String? bannerUrl;
+  final String? localAvatarPath;
+  final String? localBannerPath;
+
   bool get isTable => kind == 'table';
+  bool get isLocal => id.startsWith('local:');
+
+  BusinessCardFace copyWith({
+    String? id,
+    String? kind,
+    String? label,
+    String? publicUrl,
+    String? shareSlug,
+    String? name,
+    String? title,
+    String? company,
+    String? phone,
+    String? email,
+    String? bio,
+    String? website,
+    String? address,
+    String? country,
+    String? avatarUrl,
+    String? bannerUrl,
+    String? localAvatarPath,
+    String? localBannerPath,
+    bool clearLocalAvatarPath = false,
+    bool clearLocalBannerPath = false,
+  }) {
+    return BusinessCardFace(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      label: label ?? this.label,
+      publicUrl: publicUrl ?? this.publicUrl,
+      shareSlug: shareSlug ?? this.shareSlug,
+      name: name ?? this.name,
+      title: title ?? this.title,
+      company: company ?? this.company,
+      phone: phone ?? this.phone,
+      email: email ?? this.email,
+      bio: bio ?? this.bio,
+      website: website ?? this.website,
+      address: address ?? this.address,
+      country: country ?? this.country,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      bannerUrl: bannerUrl ?? this.bannerUrl,
+      localAvatarPath: clearLocalAvatarPath
+          ? null
+          : (localAvatarPath ?? this.localAvatarPath),
+      localBannerPath: clearLocalBannerPath
+          ? null
+          : (localBannerPath ?? this.localBannerPath),
+    );
+  }
 
   static List<BusinessCardFace> facesFor(ProfileData profile) {
     final rawCards = profile.raw['cards'];
     final faces = <BusinessCardFace>[];
-    final seenKinds = <String>{};
+    final seenSlugs = <String>{};
 
     if (rawCards is List) {
       for (final item in rawCards) {
@@ -228,15 +305,14 @@ class BusinessCardFace {
         final kind = (map['kind'] as String? ?? '').trim() == 'table'
             ? 'table'
             : 'personal';
-        if (seenKinds.contains(kind)) continue;
         final slug = (map['slug'] as String? ?? '').trim();
-        if (slug.isEmpty) continue;
-        seenKinds.add(kind);
+        if (slug.isEmpty || seenSlugs.contains(slug)) continue;
+        seenSlugs.add(slug);
         faces.add(
           BusinessCardFace(
             id: '$kind:$slug',
             kind: kind,
-            label: '', // numbered after sort
+            label: '', // numbered after merge/sort
             shareSlug: slug,
             publicUrl: '${AppConstants.baseUrl}/c/$slug',
           ),
@@ -260,21 +336,20 @@ class BusinessCardFace {
       );
     }
 
-    // Prefer personal first, then table.
+    // Prefer personal first, then table; keep stable slug order within kind.
     faces.sort((a, b) {
-      if (a.kind == b.kind) return 0;
-      return a.kind == 'personal' ? -1 : 1;
+      if (a.kind != b.kind) return a.kind == 'personal' ? -1 : 1;
+      return a.shareSlug.compareTo(b.shareSlug);
     });
 
+    return numberLabels(faces);
+  }
+
+  /// Applies `Digital Business card N` labels in list order.
+  static List<BusinessCardFace> numberLabels(List<BusinessCardFace> faces) {
     return [
       for (var i = 0; i < faces.length; i++)
-        BusinessCardFace(
-          id: faces[i].id,
-          kind: faces[i].kind,
-          label: 'Digital Business card ${i + 1}',
-          shareSlug: faces[i].shareSlug,
-          publicUrl: faces[i].publicUrl,
-        ),
+        faces[i].copyWith(label: 'Digital Business card ${i + 1}'),
     ];
   }
 }

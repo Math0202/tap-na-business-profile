@@ -52,8 +52,9 @@ void main() {
     expect(find.text('Ada Lovelace'), findsWidgets);
     expect(find.text('Digital Business card 1'), findsWidgets);
     expect(find.text('Preview'), findsOneWidget);
+    expect(find.text('Share'), findsOneWidget);
+    expect(find.text('Create new'), findsOneWidget);
     expect(find.text('Edit'), findsNothing);
-    expect(find.text('Add new'), findsOneWidget);
     expect(find.text('Director'), findsWidgets);
     expect(find.text('Tap Na'), findsWidgets);
   });

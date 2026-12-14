@@ -37,8 +37,21 @@ class DigitalBusinessCard extends StatelessWidget {
     final muted = AppConstants.textMutedColor(context);
     final card = AppConstants.cardColor(context);
     final border = AppConstants.borderColor(context);
-    final banner = profileBannerUrl(profile);
-    final country = _profileCountry(profile);
+    final banner = _faceBanner(face) ?? profileBannerUrl(profile);
+    final country = (face.country?.trim().isNotEmpty ?? false)
+        ? face.country!.trim()
+        : _profileCountry(profile);
+    final displayName = (face.name?.trim().isNotEmpty ?? false)
+        ? face.name!.trim()
+        : profile.safeName;
+    final displayTitle = (face.title?.trim().isNotEmpty ?? false)
+        ? face.title!.trim()
+        : profile.title.trim();
+    final displayCompany = (face.company?.trim().isNotEmpty ?? false)
+        ? face.company!.trim()
+        : profile.company.trim().isNotEmpty
+            ? profile.safeCompany
+            : '';
     final qrData = face.publicUrl.trim().isNotEmpty
         ? face.publicUrl.trim()
         : profile.publicProfileUrl.trim();
@@ -94,12 +107,19 @@ class DigitalBusinessCard extends StatelessWidget {
                           fit: StackFit.expand,
                           children: [
                             if (banner != null)
-                              Image.network(
-                                banner,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    _bannerFallback(context),
-                              )
+                              banner.startsWith('http')
+                                  ? Image.network(
+                                      banner,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) =>
+                                          _bannerFallback(context),
+                                    )
+                                  : Image.file(
+                                      File(banner),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) =>
+                                          _bannerFallback(context),
+                                    )
                             else
                               _bannerFallback(context),
                             Positioned(
@@ -213,10 +233,14 @@ class DigitalBusinessCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _CardAvatar(profile: profile, size: avatar),
+                              _CardAvatar(
+                                profile: profile,
+                                face: face,
+                                size: avatar,
+                              ),
                               SizedBox(height: h * 0.02),
                               Text(
-                                profile.safeName,
+                                displayName,
                                 textAlign: TextAlign.start,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
@@ -227,10 +251,10 @@ class DigitalBusinessCard extends StatelessWidget {
                                   height: 1.15,
                                 ),
                               ),
-                              if (profile.title.trim().isNotEmpty) ...[
+                              if (displayTitle.isNotEmpty) ...[
                                 const SizedBox(height: 3),
                                 Text(
-                                  profile.title.trim(),
+                                  displayTitle,
                                   textAlign: TextAlign.start,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -241,10 +265,10 @@ class DigitalBusinessCard extends StatelessWidget {
                                   ),
                                 ),
                               ],
-                              if (profile.company.trim().isNotEmpty) ...[
+                              if (displayCompany.isNotEmpty) ...[
                                 const SizedBox(height: 2),
                                 Text(
-                                  profile.safeCompany,
+                                  displayCompany,
                                   textAlign: TextAlign.start,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -397,6 +421,16 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
+String? _faceBanner(BusinessCardFace face) {
+  final local = face.localBannerPath?.trim();
+  if (local != null && local.isNotEmpty && File(local).existsSync()) {
+    return local;
+  }
+  final url = face.bannerUrl?.trim();
+  if (url != null && url.isNotEmpty) return url;
+  return null;
+}
+
 String? _profileCountry(ProfileData profile) {
   String pick(String key) {
     final raw = profile.raw[key];
@@ -441,21 +475,36 @@ String? _profileCountry(ProfileData profile) {
 }
 
 class _CardAvatar extends StatelessWidget {
-  const _CardAvatar({required this.profile, this.size = 88});
+  const _CardAvatar({
+    required this.profile,
+    required this.face,
+    this.size = 88,
+  });
 
   final ProfileData profile;
+  final BusinessCardFace face;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final path = profile.localImagePath;
-    final url = profile.profileImageUrl;
+    final faceLocal = face.localAvatarPath;
+    final faceUrl = face.avatarUrl;
+    final path = (faceLocal != null && faceLocal.isNotEmpty)
+        ? faceLocal
+        : profile.localImagePath;
+    final url = (faceUrl != null && faceUrl.trim().isNotEmpty)
+        ? faceUrl
+        : profile.profileImageUrl;
     ImageProvider? image;
     if (path != null && path.isNotEmpty && File(path).existsSync()) {
       image = FileImage(File(path));
     } else if (url != null && url.trim().isNotEmpty) {
       image = NetworkImage(url.trim());
     }
+
+    final name = (face.name?.trim().isNotEmpty ?? false)
+        ? face.name!.trim()
+        : profile.safeName;
 
     return Container(
       width: size,
@@ -478,9 +527,7 @@ class _CardAvatar extends StatelessWidget {
       alignment: Alignment.center,
       child: image == null
           ? Text(
-              profile.safeName.isEmpty
-                  ? '?'
-                  : profile.safeName.substring(0, 1).toUpperCase(),
+              name.isEmpty ? '?' : name.substring(0, 1).toUpperCase(),
               style: TextStyle(
                 color: AppConstants.textColor(context),
                 fontWeight: FontWeight.w800,

@@ -4,8 +4,8 @@ import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/services/local_card_faces_store.dart';
 import '../../core/services/wallet_card_service.dart';
+import 'card_editor_sheet.dart';
 import 'digital_business_card.dart';
-import 'edit_profile_page.dart';
 import 'owner_home.dart';
 import 'share_card_sheet.dart';
 
@@ -169,17 +169,6 @@ class _CardsPageState extends State<CardsPage> {
     );
   }
 
-  Future<void> _editProfile() async {
-    final updated = await Navigator.of(context).push<ProfileData>(
-      MaterialPageRoute(
-        builder: (_) => EditProfilePage(profile: widget.profile),
-      ),
-    );
-    if (updated != null) {
-      widget.onProfileUpdated?.call(updated);
-    }
-  }
-
   Future<void> _goToCard(int index) async {
     if (!mounted) return;
     setState(() => _index = index < 0 ? 0 : index);
@@ -193,37 +182,55 @@ class _CardsPageState extends State<CardsPage> {
     });
   }
 
-  Future<void> _addNewCard() async {
-    final base = _selectedFace ??
-        (_faces.isEmpty ? null : _faces.first) ??
-        BusinessCardFace.facesFor(widget.profile).firstOrNull;
-    if (base == null) return;
-
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final next = BusinessCardFace(
-      id: 'local:$stamp',
-      kind: 'personal',
-      label: '',
-      shareSlug: base.shareSlug,
-      publicUrl: base.publicUrl,
+  Future<void> _editCard(BusinessCardFace face) async {
+    final result = await showCardEditorSheet(
+      context,
+      profile: widget.profile,
+      mode: CardEditorMode.edit,
+      face: face,
     );
-    final locals = [..._localFaces, next];
+    if (result == null || !mounted) return;
+
+    if (result.profile != null) {
+      widget.onProfileUpdated?.call(result.profile!);
+    }
+
+    final edited = result.face;
+    if (edited != null) {
+      final locals = [
+        for (final local in _localFaces)
+          if (local.id == edited.id) edited else local,
+      ];
+      if (!_localFaces.any((f) => f.id == edited.id)) {
+        locals.add(edited);
+      }
+      await _persistLocals(locals);
+    }
+  }
+
+  Future<void> _createCard() async {
+    final result = await showCardEditorSheet(
+      context,
+      profile: widget.profile,
+      mode: CardEditorMode.create,
+      face: _selectedFace,
+    );
+    if (result?.face == null || !mounted) return;
+    final locals = [..._localFaces, result!.face!];
     await _persistLocals(locals);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('New digital business card created')),
+      const SnackBar(content: Text('Digital business card created')),
     );
     await _goToCard(_faces.length - 1);
   }
 
   Future<void> _duplicateCard(BusinessCardFace face) async {
+    // Silent copy — not the same as Edit / Create.
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    final next = BusinessCardFace(
+    final next = face.copyWith(
       id: 'local:dup:$stamp',
-      kind: face.kind,
       label: '',
-      shareSlug: face.shareSlug,
-      publicUrl: face.publicUrl,
     );
     final locals = [..._localFaces, next];
     await _persistLocals(locals);
@@ -278,7 +285,7 @@ class _CardsPageState extends State<CardsPage> {
           elevated: active,
           onAddToWallet: active ? () => _addToWallet(face) : null,
           onDuplicate: active ? () => _duplicateCard(face) : null,
-          onEdit: active ? _editProfile : null,
+          onEdit: active ? () => _editCard(face) : null,
         ),
       ),
     );
@@ -332,8 +339,8 @@ class _CardsPageState extends State<CardsPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _CardActionButton(
-                      label: 'Add new',
-                      onPressed: _localsLoaded ? _addNewCard : null,
+                      label: 'Create new',
+                      onPressed: _localsLoaded ? _createCard : null,
                     ),
                   ),
                 ],

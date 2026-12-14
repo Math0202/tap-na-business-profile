@@ -7,7 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
-import '../../core/services/session_service.dart';
+import '../home/card_editor_sheet.dart';
 import '../widget/pin_widget.dart';
 import '../widget/widget_previews.dart';
 
@@ -16,10 +16,12 @@ class SettingsPage extends StatelessWidget {
     super.key,
     required this.profile,
     required this.onLogout,
+    this.onProfileUpdated,
   });
 
   final ProfileData profile;
   final Future<void> Function() onLogout;
+  final ValueChanged<ProfileData>? onProfileUpdated;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +73,7 @@ class SettingsPage extends StatelessWidget {
                 minimumSize: const Size.fromHeight(48),
                 shape: const StadiumBorder(),
               ),
-              onPressed: () => _editProfile(profile),
+              onPressed: () => _editProfile(context, profile),
               icon: TapIcon(
                 lucide.square_pen,
                 size: 18,
@@ -142,14 +144,15 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  Future<void> _editProfile(ProfileData profile) async {
-    final token = await SessionService().accessToken;
-    final uri = Uri.parse(profile.ownerHomeUrl).replace(
-      queryParameters: {
-        if (token != null && token.isNotEmpty) 'appToken': token,
-      },
+  Future<void> _editProfile(BuildContext context, ProfileData profile) async {
+    final result = await showCardEditorSheet(
+      context,
+      profile: profile,
+      mode: CardEditorMode.edit,
     );
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (result?.profile != null) {
+      onProfileUpdated?.call(result!.profile!);
+    }
   }
 }
 

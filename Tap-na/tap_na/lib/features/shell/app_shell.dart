@@ -25,6 +25,7 @@ class AppShell extends StatefulWidget {
     this.initialTab = 0,
     this.openTabToken = 0,
     this.openTab,
+    this.onProfileUpdated,
   });
 
   final ProfileData profile;
@@ -35,6 +36,7 @@ class AppShell extends StatefulWidget {
   /// Bumps when a home-widget (or deep link) asks to open [openTab].
   final int openTabToken;
   final int? openTab;
+  final ValueChanged<ProfileData>? onProfileUpdated;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -171,7 +173,11 @@ class _AppShellState extends State<AppShell> {
       drawer: Drawer(
         backgroundColor: AppConstants.backgroundColor(context),
         width: MediaQuery.sizeOf(context).width * 0.88,
-        child: SettingsPage(profile: widget.profile, onLogout: widget.onLogout),
+        child: SettingsPage(
+          profile: widget.profile,
+          onLogout: widget.onLogout,
+          onProfileUpdated: widget.onProfileUpdated,
+        ),
       ),
       appBar: showChrome
           ? _FixedGlassHeader(
@@ -192,6 +198,7 @@ class _AppShellState extends State<AppShell> {
                 profile: widget.profile,
                 errorMessage: widget.errorMessage,
                 offline: widget.offline,
+                onProfileUpdated: widget.onProfileUpdated,
               ),
               1 => ScanPage(
                 onBack: () => _selectTab(0),
