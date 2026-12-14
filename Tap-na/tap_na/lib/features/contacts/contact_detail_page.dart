@@ -1980,7 +1980,8 @@ class _ContactAvatar extends StatelessWidget {
           ? initials
           : Image(
               image: image,
-              fit: BoxFit.fitWidth,
+              // Shorter side fills the circle; longer side is cropped.
+              fit: BoxFit.cover,
               alignment: Alignment.center,
               errorBuilder: (_, _, _) => initials,
             ),
