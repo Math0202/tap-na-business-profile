@@ -11,9 +11,14 @@ Future<void> showShareProfileSheet(
   required String url,
   required String name,
 }) {
-  return showDialog<void>(
+  return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: AppConstants.backgroundColor(context),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
     builder: (context) => ShareProfileSheet(url: url, name: name),
   );
 }
@@ -44,159 +49,186 @@ class ShareProfileSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: AppConstants.card,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Share Profile',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
+    final text = AppConstants.textColor(context);
+    final muted = AppConstants.textMutedColor(context);
+    final border = AppConstants.borderColor(context);
+    final ink = AppConstants.isDark(context) ? Colors.white : Colors.black;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 10, 20, 16 + bottom),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Share card',
+                      style: TextStyle(
+                        color: text,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close, color: Colors.white),
-                ),
-              ],
-            ),
-            const Text(
-              'Scan to open this profile.',
-              style: TextStyle(color: AppConstants.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close, color: text),
+                  ),
+                ],
               ),
-              child: url.isEmpty
-                  ? const Icon(Icons.qr_code_2, size: 180, color: Colors.black)
-                  : QrImageView(
-                      data: url,
-                      size: 200,
-                      padding: EdgeInsets.zero,
-                      backgroundColor: Colors.white,
+              Text(
+                'Scan to open this profile.',
+                style: TextStyle(color: muted, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: border),
+                  ),
+                  child: url.isEmpty
+                      ? Icon(Icons.qr_code_2, size: 160, color: muted)
+                      : QrImageView(
+                          data: url,
+                          size: 180,
+                          padding: EdgeInsets.zero,
+                          backgroundColor: Colors.transparent,
+                          eyeStyle: QrEyeStyle(
+                            eyeShape: QrEyeShape.circle,
+                            color: ink,
+                          ),
+                          dataModuleStyle: QrDataModuleStyle(
+                            dataModuleShape: QrDataModuleShape.circle,
+                            color: ink,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Share via',
+                  style: TextStyle(
+                    color: text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 8,
+                childAspectRatio: 0.78,
+                children: [
+                  _Channel(
+                    label: 'WhatsApp',
+                    color: const Color(0xFF25D366),
+                    icon: Icons.chat,
+                    onTap: () => _open(
+                      'https://wa.me/?text=${Uri.encodeComponent(_message)}',
                     ),
-            ),
-            const SizedBox(height: 20),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Share via',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  ),
+                  _Channel(
+                    label: 'SMS',
+                    color: const Color(0xFF34C759),
+                    icon: Icons.sms_outlined,
+                    onTap: () => _open(
+                      'sms:?&body=${Uri.encodeComponent(_message)}',
+                    ),
+                  ),
+                  _Channel(
+                    label: 'Email',
+                    color: const Color(0xFF0A84FF),
+                    icon: Icons.email_outlined,
+                    onTap: () => _open(
+                      'mailto:?subject=${Uri.encodeComponent('$name digital card')}&body=${Uri.encodeComponent(_message)}',
+                    ),
+                  ),
+                  _Channel(
+                    label: 'Telegram',
+                    color: const Color(0xFF229ED9),
+                    icon: Icons.send,
+                    onTap: () => _open(
+                      'https://t.me/share/url?url=${Uri.encodeComponent(url)}&text=${Uri.encodeComponent(_message)}',
+                    ),
+                  ),
+                  _Channel(
+                    label: 'LinkedIn',
+                    color: const Color(0xFF0A66C2),
+                    icon: Icons.work_outline,
+                    onTap: () => _open(
+                      'https://www.linkedin.com/sharing/share-offsite/?url=${Uri.encodeComponent(url)}',
+                    ),
+                  ),
+                  _Channel(
+                    label: 'X',
+                    color: const Color(0xFF111111),
+                    icon: Icons.alternate_email,
+                    onTap: () => _open(
+                      'https://twitter.com/intent/tweet?text=${Uri.encodeComponent(_message)}&url=${Uri.encodeComponent(url)}',
+                    ),
+                  ),
+                  _Channel(
+                    label: 'Facebook',
+                    color: const Color(0xFF1877F2),
+                    icon: Icons.facebook,
+                    onTap: () => _open(
+                      'https://www.facebook.com/sharer/sharer.php?u=${Uri.encodeComponent(url)}',
+                    ),
+                  ),
+                  _Channel(
+                    label: 'More',
+                    color: const Color(0xFF3F3F46),
+                    icon: Icons.more_horiz,
+                    onTap: _nativeShare,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: url));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Profile link copied')),
+                    );
+                  },
+                  child: const Text('Copy profile link'),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            GridView.count(
-              crossAxisCount: 4,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 8,
-              childAspectRatio: 0.78,
-              children: [
-                _Channel(
-                  label: 'WhatsApp',
-                  color: const Color(0xFF25D366),
-                  icon: Icons.chat,
-                  onTap: () => _open(
-                    'https://wa.me/?text=${Uri.encodeComponent(_message)}',
-                  ),
-                ),
-                _Channel(
-                  label: 'SMS',
-                  color: const Color(0xFF34C759),
-                  icon: Icons.sms_outlined,
-                  onTap: () => _open(
-                    'sms:?&body=${Uri.encodeComponent(_message)}',
-                  ),
-                ),
-                _Channel(
-                  label: 'Email',
-                  color: const Color(0xFF0A84FF),
-                  icon: Icons.email_outlined,
-                  onTap: () => _open(
-                    'mailto:?subject=${Uri.encodeComponent('$name digital card')}&body=${Uri.encodeComponent(_message)}',
-                  ),
-                ),
-                _Channel(
-                  label: 'Telegram',
-                  color: const Color(0xFF229ED9),
-                  icon: Icons.send,
-                  onTap: () => _open(
-                    'https://t.me/share/url?url=${Uri.encodeComponent(url)}&text=${Uri.encodeComponent(_message)}',
-                  ),
-                ),
-                _Channel(
-                  label: 'LinkedIn',
-                  color: const Color(0xFF0A66C2),
-                  icon: Icons.work_outline,
-                  onTap: () => _open(
-                    'https://www.linkedin.com/sharing/share-offsite/?url=${Uri.encodeComponent(url)}',
-                  ),
-                ),
-                _Channel(
-                  label: 'X',
-                  color: const Color(0xFF111111),
-                  icon: Icons.alternate_email,
-                  onTap: () => _open(
-                    'https://twitter.com/intent/tweet?text=${Uri.encodeComponent(_message)}&url=${Uri.encodeComponent(url)}',
-                  ),
-                ),
-                _Channel(
-                  label: 'Facebook',
-                  color: const Color(0xFF1877F2),
-                  icon: Icons.facebook,
-                  onTap: () => _open(
-                    'https://www.facebook.com/sharer/sharer.php?u=${Uri.encodeComponent(url)}',
-                  ),
-                ),
-                _Channel(
-                  label: 'More',
-                  color: const Color(0xFF3F3F46),
-                  icon: Icons.more_horiz,
-                  onTap: _nativeShare,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppConstants.btnSecondary,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: url));
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Profile link copied')),
-                  );
-                },
-                child: const Text('Copy profile link'),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -18,11 +18,19 @@ Future<void> showShareCardSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    enableDrag: true,
+    showDragHandle: false,
     backgroundColor: AppConstants.backgroundColor(context),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (context) => ShareCardSheet(profile: profile, face: face),
+    builder: (context) {
+      final height = MediaQuery.sizeOf(context).height * 0.88;
+      return SizedBox(
+        height: height,
+        child: ShareCardSheet(profile: profile, face: face),
+      );
+    },
   );
 }
 
