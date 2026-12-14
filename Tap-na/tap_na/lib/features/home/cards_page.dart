@@ -241,6 +241,57 @@ class _CardsPageState extends State<CardsPage> {
     await _goToCard(_faces.length - 1);
   }
 
+  Future<void> _deleteCard(BusinessCardFace face) async {
+    // Primary / linked NFC cards cannot be deleted — only created/duplicated locals.
+    if (!face.isLocal) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Your primary card can’t be deleted'),
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final text = AppConstants.textColor(context);
+        return AlertDialog(
+          title: Text('Delete card?', style: TextStyle(color: text)),
+          content: Text(
+            'This removes ${face.label.isEmpty ? 'this card' : face.label} from your stack. Your primary card stays.',
+            style: TextStyle(color: AppConstants.textMutedColor(context)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: TextButton.styleFrom(foregroundColor: const Color(0xFFEF4444)),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+
+    final locals = _localFaces.where((f) => f.id != face.id).toList();
+    await _persistLocals(locals);
+    if (!mounted) return;
+    final nextIndex = _index.clamp(0, (_faces.length - 1).clamp(0, 1 << 30));
+    setState(() => _index = nextIndex);
+    if (_pageController.hasClients && _faces.isNotEmpty) {
+      _pageController.jumpToPage(_index);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Card deleted')),
+    );
+  }
+
   Future<void> _addToWallet(BusinessCardFace face) {
     return WalletCardService.instance.addToWallet(
       context,
@@ -286,6 +337,7 @@ class _CardsPageState extends State<CardsPage> {
           onAddToWallet: active ? () => _addToWallet(face) : null,
           onDuplicate: active ? () => _duplicateCard(face) : null,
           onEdit: active ? () => _editCard(face) : null,
+          onDelete: active && face.isLocal ? () => _deleteCard(face) : null,
         ),
       ),
     );

@@ -19,6 +19,7 @@ class DigitalBusinessCard extends StatelessWidget {
     this.onAddToWallet,
     this.onDuplicate,
     this.onEdit,
+    this.onDelete,
   });
 
   final ProfileData profile;
@@ -27,6 +28,7 @@ class DigitalBusinessCard extends StatelessWidget {
   final VoidCallback? onAddToWallet;
   final VoidCallback? onDuplicate;
   final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   static const double _radius = 12;
   static const double aspectRatio = 2 / 3.5;
@@ -172,6 +174,8 @@ class DigitalBusinessCard extends StatelessWidget {
                                             onDuplicate?.call();
                                           case _CardMenuAction.edit:
                                             onEdit?.call();
+                                          case _CardMenuAction.delete:
+                                            onDelete?.call();
                                         }
                                       },
                                       itemBuilder: (context) => [
@@ -200,6 +204,15 @@ class DigitalBusinessCard extends StatelessWidget {
                                             color: text,
                                           ),
                                         ),
+                                        if (face.isLocal && onDelete != null)
+                                          PopupMenuItem(
+                                            value: _CardMenuAction.delete,
+                                            child: _MenuRow(
+                                              icon: Icons.delete_outline,
+                                              label: 'Delete card',
+                                              color: const Color(0xFFEF4444),
+                                            ),
+                                          ),
                                       ],
                                       child: Container(
                                         width: 32,
@@ -396,7 +409,7 @@ class DigitalBusinessCard extends StatelessWidget {
   }
 }
 
-enum _CardMenuAction { addToWallet, duplicate, edit }
+enum _CardMenuAction { addToWallet, duplicate, edit, delete }
 
 class _MenuRow extends StatelessWidget {
   const _MenuRow({
