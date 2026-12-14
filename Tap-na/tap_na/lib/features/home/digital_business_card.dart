@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
 import 'owner_home.dart';
-import 'rounded_square_qr.dart';
 
 /// Compact digital business-card face for the Cards stack.
 ///
@@ -299,17 +299,33 @@ class DigitalBusinessCard extends StatelessWidget {
                                                   color: muted,
                                                   size: qrSize * 0.45,
                                                 )
-                                              : RoundedSquareQr(
-                                                  data: qrData,
-                                                  size: qrSize,
-                                                  color: AppConstants.isDark(
-                                                    context,
-                                                  )
-                                                      ? Colors.white
-                                                      : Colors.black,
-                                                  backgroundColor:
-                                                      Colors.transparent,
-                                                  cornerRadiusFactor: 0.34,
+                                              : Builder(
+                                                  builder: (context) {
+                                                    final ink =
+                                                        AppConstants.isDark(
+                                                      context,
+                                                    )
+                                                            ? Colors.white
+                                                            : Colors.black;
+                                                    return QrImageView(
+                                                      data: qrData,
+                                                      version: QrVersions.auto,
+                                                      backgroundColor:
+                                                          Colors.transparent,
+                                                      eyeStyle: QrEyeStyle(
+                                                        eyeShape:
+                                                            QrEyeShape.circle,
+                                                        color: ink,
+                                                      ),
+                                                      dataModuleStyle:
+                                                          QrDataModuleStyle(
+                                                        dataModuleShape:
+                                                            QrDataModuleShape
+                                                                .circle,
+                                                        color: ink,
+                                                      ),
+                                                    );
+                                                  },
                                                 ),
                                         ),
                                         const SizedBox(height: 6),
