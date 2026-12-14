@@ -495,7 +495,8 @@ class _ContactListAvatar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Image(
         image: image!,
-        fit: BoxFit.cover,
+        fit: BoxFit.fitWidth,
+        alignment: Alignment.center,
         errorBuilder: (_, _, _) => Center(
           child: Text(
             contact.initials,

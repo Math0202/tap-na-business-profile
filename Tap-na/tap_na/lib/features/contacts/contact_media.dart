@@ -70,7 +70,7 @@ Color contactLogoPlateColor(BuildContext context) {
       : const Color(0xFFF4F4F5);
 }
 
-/// Circular logo avatar: [BoxFit.fitHeight] fills the container; circular border.
+/// Circular logo avatar: [BoxFit.fitWidth] fills the circle by width; circular border.
 Widget contactLogoCircle({
   required BuildContext context,
   required ImageProvider image,
@@ -96,7 +96,7 @@ Widget contactLogoCircle({
         child: SizedBox.expand(
           child: Image(
             image: image,
-            fit: BoxFit.fitHeight,
+            fit: BoxFit.fitWidth,
             alignment: Alignment.center,
             filterQuality: FilterQuality.medium,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -232,7 +232,8 @@ class ContactCircleAvatar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Image(
         image: image,
-        fit: BoxFit.cover,
+        fit: BoxFit.fitWidth,
+        alignment: Alignment.center,
         errorBuilder: (_, _, _) => Center(
           child: Text(
             contact.initials,

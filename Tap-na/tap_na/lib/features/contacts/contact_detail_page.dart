@@ -1980,7 +1980,8 @@ class _ContactAvatar extends StatelessWidget {
           ? initials
           : Image(
               image: image,
-              fit: BoxFit.cover,
+              fit: BoxFit.fitWidth,
+              alignment: Alignment.center,
               errorBuilder: (_, _, _) => initials,
             ),
     );
