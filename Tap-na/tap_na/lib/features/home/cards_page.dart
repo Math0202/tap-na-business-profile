@@ -53,7 +53,10 @@ class _CardsPageState extends State<CardsPage> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(viewportFraction: 0.78);
+    _pageController = PageController(viewportFraction: 0.82);
+    _pageController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _loadLocalFaces();
   }
 
@@ -239,59 +242,46 @@ class _CardsPageState extends State<CardsPage> {
     );
   }
 
-  /// Peek cards behind the active face (slight offset + rotation).
-  List<Widget> _stackUnderlays(List<BusinessCardFace> faces) {
-    final top = faces[_index.clamp(0, faces.length - 1)];
-    BusinessCardFace backOf(int depth) {
-      if (faces.length == 1) return top;
-      final i = (_index + depth) % faces.length;
-      return faces[i];
+  double get _page {
+    if (_pageController.hasClients && _pageController.page != null) {
+      return _pageController.page!;
     }
+    return _index.toDouble();
+  }
 
-    Widget layer({
-      required BusinessCardFace face,
-      required Offset offset,
-      required double angle,
-      required double scale,
-      required double opacity,
-    }) {
-      return IgnorePointer(
-        child: Transform.translate(
-          offset: offset,
-          child: Transform.rotate(
-            angle: angle,
-            child: Transform.scale(
-              scale: scale,
-              child: Opacity(
-                opacity: opacity,
-                child: DigitalBusinessCard(
-                  profile: widget.profile,
-                  face: face,
-                  elevated: false,
-                ),
-              ),
-            ),
-          ),
+  /// Transform each real card so neighbors sit skewed behind the active one.
+  Widget _stackedCard({
+    required int index,
+    required BusinessCardFace face,
+    required int count,
+  }) {
+    final delta = index - _page;
+    final abs = delta.abs().clamp(0.0, 1.5);
+    final dir = delta == 0 ? 0.0 : delta.sign;
+    final depth = abs.clamp(0.0, 1.0);
+
+    final active = depth < 0.18;
+    final matrix = Matrix4.identity();
+    matrix.translateByDouble(delta * 18.0, depth * 18.0, 0, 1);
+    matrix.rotateZ(dir * depth * 0.085);
+    final s = 1.0 - depth * 0.07;
+    matrix.scaleByDouble(s, s, 1, 1);
+
+    return Transform(
+      alignment: Alignment.center,
+      transform: matrix,
+      child: Opacity(
+        opacity: (1.0 - depth * 0.28).clamp(0.45, 1.0),
+        child: DigitalBusinessCard(
+          profile: widget.profile,
+          face: face,
+          elevated: active,
+          onAddToWallet: active ? () => _addToWallet(face) : null,
+          onDuplicate: active ? () => _duplicateCard(face) : null,
+          onEdit: active ? _editProfile : null,
         ),
-      );
-    }
-
-    return [
-      layer(
-        face: backOf(2),
-        offset: const Offset(18, 26),
-        angle: 0.075,
-        scale: 0.9,
-        opacity: 0.32,
       ),
-      layer(
-        face: backOf(1),
-        offset: const Offset(-14, 14),
-        angle: -0.05,
-        scale: 0.95,
-        opacity: 0.5,
-      ),
-    ];
+    );
   }
 
   @override
@@ -360,32 +350,69 @@ class _CardsPageState extends State<CardsPage> {
                   : Stack(
                       alignment: Alignment.center,
                       children: [
-                        // Skewed underlays so the deck is visible behind the top card.
-                        ..._stackUnderlays(faces),
+                        // Solo deck: fake skewed copies so a single card still
+                        // reads as a stack. Multi-card stacks use real neighbors.
+                        if (faces.length == 1) ...[
+                          IgnorePointer(
+                            child: Transform.translate(
+                              offset: const Offset(16, 22),
+                              child: Transform.rotate(
+                                angle: 0.07,
+                                child: Transform.scale(
+                                  scale: 0.9,
+                                  child: Opacity(
+                                    opacity: 0.35,
+                                    child: DigitalBusinessCard(
+                                      profile: widget.profile,
+                                      face: faces.first,
+                                      elevated: false,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          IgnorePointer(
+                            child: Transform.translate(
+                              offset: const Offset(-12, 12),
+                              child: Transform.rotate(
+                                angle: -0.045,
+                                child: Transform.scale(
+                                  scale: 0.95,
+                                  child: Opacity(
+                                    opacity: 0.55,
+                                    child: DigitalBusinessCard(
+                                      profile: widget.profile,
+                                      face: faces.first,
+                                      elevated: false,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                         PageView.builder(
                           controller: _pageController,
                           itemCount: faces.length,
+                          padEnds: true,
+                          physics: faces.length == 1
+                              ? const NeverScrollableScrollPhysics()
+                              : const BouncingScrollPhysics(),
                           onPageChanged: (i) => setState(() => _index = i),
                           itemBuilder: (context, i) {
                             final face = faces[i];
-                            final isSelected = i == _index;
                             return Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 4,
                                 vertical: 28,
                               ),
-                              child: AnimatedScale(
-                                scale: isSelected ? 1 : 0.94,
-                                duration: const Duration(milliseconds: 200),
-                                child: Align(
-                                  alignment: Alignment.center,
-                                  child: DigitalBusinessCard(
-                                    profile: widget.profile,
-                                    face: face,
-                                    onAddToWallet: () => _addToWallet(face),
-                                    onDuplicate: () => _duplicateCard(face),
-                                    onEdit: _editProfile,
-                                  ),
+                              child: Align(
+                                alignment: Alignment.center,
+                                child: _stackedCard(
+                                  index: i,
+                                  face: face,
+                                  count: faces.length,
                                 ),
                               ),
                             );

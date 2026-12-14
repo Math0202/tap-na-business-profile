@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,6 +7,7 @@ import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/models/vcard.dart';
 import '../../core/services/wallet_card_service.dart';
+import 'rounded_square_qr.dart';
 
 Future<void> showShareCardSheet(
   BuildContext context, {
@@ -168,22 +168,14 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
                   ),
                   child: _qrData.trim().isEmpty
                       ? Icon(Icons.qr_code_2, size: 120, color: muted)
-                      : QrImageView(
+                      : RoundedSquareQr(
                           data: _qrData,
-                          version: QrVersions.auto,
+                          size: 164,
+                          color: AppConstants.isDark(context)
+                              ? Colors.white
+                              : Colors.black,
                           backgroundColor: Colors.transparent,
-                          eyeStyle: QrEyeStyle(
-                            eyeShape: QrEyeShape.circle,
-                            color: AppConstants.isDark(context)
-                                ? Colors.white
-                                : Colors.black,
-                          ),
-                          dataModuleStyle: QrDataModuleStyle(
-                            dataModuleShape: QrDataModuleShape.circle,
-                            color: AppConstants.isDark(context)
-                                ? Colors.white
-                                : Colors.black,
-                          ),
+                          cornerRadiusFactor: 0.34,
                         ),
                 ),
               ),
