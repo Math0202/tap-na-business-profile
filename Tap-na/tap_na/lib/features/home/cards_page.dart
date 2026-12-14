@@ -140,6 +140,18 @@ class _CardsPageState extends State<CardsPage> {
     );
   }
 
+  void _addToWallet() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Add to wallet is coming soon.')),
+    );
+  }
+
+  void _duplicateCard() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Duplicate card is coming soon.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final faces = _faces;
@@ -174,13 +186,6 @@ class _CardsPageState extends State<CardsPage> {
                       onPressed: selected == null
                           ? null
                           : () => _openPreview(selected),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _CardActionButton(
-                      label: 'Edit',
-                      onPressed: _editProfile,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -258,6 +263,9 @@ class _CardsPageState extends State<CardsPage> {
                                   child: DigitalBusinessCard(
                                     profile: widget.profile,
                                     face: face,
+                                    onAddToWallet: _addToWallet,
+                                    onDuplicate: _duplicateCard,
+                                    onEdit: _editProfile,
                                   ),
                                 ),
                               ),

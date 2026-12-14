@@ -16,11 +16,17 @@ class DigitalBusinessCard extends StatelessWidget {
     required this.profile,
     required this.face,
     this.elevated = true,
+    this.onAddToWallet,
+    this.onDuplicate,
+    this.onEdit,
   });
 
   final ProfileData profile;
   final BusinessCardFace face;
   final bool elevated;
+  final VoidCallback? onAddToWallet;
+  final VoidCallback? onDuplicate;
+  final VoidCallback? onEdit;
 
   static const double _radius = 12;
   static const double aspectRatio = 2 / 3.5;
@@ -97,25 +103,94 @@ class DigitalBusinessCard extends StatelessWidget {
                             else
                               _bannerFallback(context),
                             Positioned(
-                              left: 12,
-                              top: 10,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black45,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  face.label,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
+                              left: 8,
+                              right: 4,
+                              top: 6,
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black45,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        face.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  if (elevated)
+                                    PopupMenuButton<_CardMenuAction>(
+                                      tooltip: 'Card options',
+                                      padding: EdgeInsets.zero,
+                                      offset: const Offset(0, 28),
+                                      color: card,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        side: BorderSide(color: border),
+                                      ),
+                                      onSelected: (action) {
+                                        switch (action) {
+                                          case _CardMenuAction.addToWallet:
+                                            onAddToWallet?.call();
+                                          case _CardMenuAction.duplicate:
+                                            onDuplicate?.call();
+                                          case _CardMenuAction.edit:
+                                            onEdit?.call();
+                                        }
+                                      },
+                                      itemBuilder: (context) => [
+                                        PopupMenuItem(
+                                          value: _CardMenuAction.addToWallet,
+                                          child: Text(
+                                            'Add to wallet',
+                                            style: TextStyle(color: text),
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: _CardMenuAction.duplicate,
+                                          child: Text(
+                                            'Duplicate',
+                                            style: TextStyle(color: text),
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: _CardMenuAction.edit,
+                                          child: Text(
+                                            'Edit',
+                                            style: TextStyle(color: text),
+                                          ),
+                                        ),
+                                      ],
+                                      child: Container(
+                                        width: 28,
+                                        height: 28,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: Colors.black45,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: const Icon(
+                                          Icons.more_horiz,
+                                          color: Colors.white,
+                                          size: 18,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ],
@@ -185,69 +260,75 @@ class DigitalBusinessCard extends StatelessWidget {
                                   ),
                                 ),
                               ],
-                              const Spacer(),
+                              const Spacer(flex: 2),
                               Align(
                                 alignment: Alignment.center,
-                                child: Container(
-                                  width: qrSize + 24,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    10,
-                                    10,
-                                    10,
-                                    8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: border,
-                                      width: 1.4,
+                                child: Transform.translate(
+                                  offset: Offset(0, -(h * 0.035)),
+                                  child: Container(
+                                    width: qrSize + 24,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      10,
+                                      10,
+                                      10,
+                                      8,
                                     ),
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SizedBox(
-                                        width: qrSize,
-                                        height: qrSize,
-                                        child: qrData.isEmpty
-                                            ? Icon(
-                                                Icons.qr_code_2,
-                                                color: muted,
-                                                size: qrSize * 0.45,
-                                              )
-                                            : QrImageView(
-                                                data: qrData,
-                                                version: QrVersions.auto,
-                                                backgroundColor: Colors.white,
-                                                eyeStyle: const QrEyeStyle(
-                                                  eyeShape: QrEyeShape.square,
-                                                  color: Colors.black,
-                                                ),
-                                                dataModuleStyle:
-                                                    const QrDataModuleStyle(
-                                                  dataModuleShape:
-                                                      QrDataModuleShape.square,
-                                                  color: Colors.black,
-                                                ),
-                                              ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: border,
+                                        width: 1.4,
                                       ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        'Scan to share card',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: muted,
-                                          fontSize: (h * 0.022).clamp(
-                                            10.0,
-                                            11.5,
-                                          ),
-                                          fontWeight: FontWeight.w600,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SizedBox(
+                                          width: qrSize,
+                                          height: qrSize,
+                                          child: qrData.isEmpty
+                                              ? Icon(
+                                                  Icons.qr_code_2,
+                                                  color: muted,
+                                                  size: qrSize * 0.45,
+                                                )
+                                              : QrImageView(
+                                                  data: qrData,
+                                                  version: QrVersions.auto,
+                                                  backgroundColor: Colors.white,
+                                                  eyeStyle: const QrEyeStyle(
+                                                    eyeShape:
+                                                        QrEyeShape.square,
+                                                    color: Colors.black,
+                                                  ),
+                                                  dataModuleStyle:
+                                                      const QrDataModuleStyle(
+                                                    dataModuleShape:
+                                                        QrDataModuleShape
+                                                            .square,
+                                                    color: Colors.black,
+                                                  ),
+                                                ),
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Scan to share card',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: muted,
+                                            fontSize: (h * 0.022).clamp(
+                                              10.0,
+                                              11.5,
+                                            ),
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
+                              const Spacer(flex: 1),
                             ],
                           ),
                         ),
@@ -272,6 +353,8 @@ class DigitalBusinessCard extends StatelessWidget {
     );
   }
 }
+
+enum _CardMenuAction { addToWallet, duplicate, edit }
 
 String? _profileCountry(ProfileData profile) {
   String pick(String key) {

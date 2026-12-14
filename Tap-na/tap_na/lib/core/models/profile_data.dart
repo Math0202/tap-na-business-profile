@@ -236,7 +236,7 @@ class BusinessCardFace {
           BusinessCardFace(
             id: '$kind:$slug',
             kind: kind,
-            label: kind == 'table' ? 'Table card' : 'Business card',
+            label: '', // numbered after sort
             shareSlug: slug,
             publicUrl: '${AppConstants.baseUrl}/c/$slug',
           ),
@@ -253,7 +253,7 @@ class BusinessCardFace {
         BusinessCardFace(
           id: 'profile:${profile.profileId.isEmpty ? 'me' : profile.profileId}',
           kind: profile.isVenue ? 'table' : 'personal',
-          label: profile.isVenue ? 'Table card' : 'Business card',
+          label: '',
           shareSlug: slug,
           publicUrl: url,
         ),
@@ -265,7 +265,17 @@ class BusinessCardFace {
       if (a.kind == b.kind) return 0;
       return a.kind == 'personal' ? -1 : 1;
     });
-    return faces;
+
+    return [
+      for (var i = 0; i < faces.length; i++)
+        BusinessCardFace(
+          id: faces[i].id,
+          kind: faces[i].kind,
+          label: 'Digital Business card ${i + 1}',
+          shareSlug: faces[i].shareSlug,
+          publicUrl: faces[i].publicUrl,
+        ),
+    ];
   }
 }
 
