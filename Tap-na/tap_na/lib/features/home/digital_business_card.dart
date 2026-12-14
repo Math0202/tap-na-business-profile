@@ -20,6 +20,8 @@ class DigitalBusinessCard extends StatelessWidget {
   final BusinessCardFace face;
   final bool elevated;
 
+  static const double _radius = 12;
+
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
@@ -27,15 +29,15 @@ class DigitalBusinessCard extends StatelessWidget {
     final card = AppConstants.cardColor(context);
     final border = AppConstants.borderColor(context);
     final banner = profileBannerUrl(profile);
-    final location = _profileLocation(profile);
+    final country = _profileCountry(profile);
     final qrData = face.publicUrl.trim().isNotEmpty
         ? face.publicUrl.trim()
         : profile.publicProfileUrl.trim();
 
     return Container(
-      constraints: const BoxConstraints(maxWidth: 300),
+      constraints: const BoxConstraints(maxWidth: 300, minHeight: 420),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(_radius),
         boxShadow: elevated
             ? [
                 BoxShadow(
@@ -59,7 +61,7 @@ class DigitalBusinessCard extends StatelessWidget {
               ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(_radius),
         child: ColoredBox(
           color: card,
           child: Column(
@@ -67,7 +69,7 @@ class DigitalBusinessCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: 78,
+                height: 110,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -79,24 +81,6 @@ class DigitalBusinessCard extends StatelessWidget {
                       )
                     else
                       _bannerFallback(context),
-                    // Soft fade into the card body (same idea as profile preview).
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            card.withValues(alpha: 0.08),
-                            card.withValues(alpha: 0.18),
-                            card.withValues(alpha: 0.42),
-                            card.withValues(alpha: 0.72),
-                            card.withValues(alpha: 0.92),
-                            card,
-                          ],
-                          stops: const [0, 0.28, 0.5, 0.7, 0.88, 1],
-                        ),
-                      ),
-                    ),
                     Positioned(
                       left: 12,
                       top: 10,
@@ -123,18 +107,20 @@ class DigitalBusinessCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Transform.translate(
                       offset: const Offset(0, -36),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _CardAvatar(profile: profile, size: 88),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                           Text(
                             profile.safeName,
-                            textAlign: TextAlign.center,
+                            textAlign: TextAlign.start,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -148,7 +134,7 @@ class DigitalBusinessCard extends StatelessWidget {
                             const SizedBox(height: 4),
                             Text(
                               profile.title.trim(),
-                              textAlign: TextAlign.center,
+                              textAlign: TextAlign.start,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -162,7 +148,7 @@ class DigitalBusinessCard extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               profile.safeCompany,
-                              textAlign: TextAlign.center,
+                              textAlign: TextAlign.start,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -171,11 +157,11 @@ class DigitalBusinessCard extends StatelessWidget {
                               ),
                             ),
                           ],
-                          if (location != null) ...[
+                          if (country != null) ...[
                             const SizedBox(height: 2),
                             Text(
-                              location,
-                              textAlign: TextAlign.center,
+                              country,
+                              textAlign: TextAlign.start,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -188,30 +174,57 @@ class DigitalBusinessCard extends StatelessWidget {
                       ),
                     ),
                     Transform.translate(
-                      offset: const Offset(0, -20),
-                      child: Container(
-                        width: 132,
-                        height: 132,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: border, width: 1.4),
-                        ),
-                        child: qrData.isEmpty
-                            ? Icon(Icons.qr_code_2, color: muted, size: 56)
-                            : QrImageView(
-                                data: qrData,
-                                version: QrVersions.auto,
-                                backgroundColor: Colors.white,
-                                eyeStyle: const QrEyeStyle(
-                                  eyeShape: QrEyeShape.square,
-                                  color: Colors.black,
-                                ),
-                                dataModuleStyle: const QrDataModuleStyle(
-                                  dataModuleShape: QrDataModuleShape.square,
-                                  color: Colors.black,
+                      offset: const Offset(0, -16),
+                      child: Align(
+                        alignment: Alignment.center,
+                        child: Container(
+                          width: 148,
+                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: border, width: 1.4),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 124,
+                                height: 124,
+                                child: qrData.isEmpty
+                                    ? Icon(
+                                        Icons.qr_code_2,
+                                        color: muted,
+                                        size: 56,
+                                      )
+                                    : QrImageView(
+                                        data: qrData,
+                                        version: QrVersions.auto,
+                                        backgroundColor: Colors.white,
+                                        eyeStyle: const QrEyeStyle(
+                                          eyeShape: QrEyeShape.square,
+                                          color: Colors.black,
+                                        ),
+                                        dataModuleStyle:
+                                            const QrDataModuleStyle(
+                                          dataModuleShape:
+                                              QrDataModuleShape.square,
+                                          color: Colors.black,
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Scan to share card',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -234,7 +247,7 @@ class DigitalBusinessCard extends StatelessWidget {
   }
 }
 
-String? _profileLocation(ProfileData profile) {
+String? _profileCountry(ProfileData profile) {
   String pick(String key) {
     final raw = profile.raw[key];
     if (raw is String && raw.trim().isNotEmpty) return raw.trim();
@@ -246,10 +259,38 @@ String? _profileLocation(ProfileData profile) {
     return '';
   }
 
-  final address = pick('address');
-  if (address.isNotEmpty) return address;
+  final country = pick('country');
+  if (country.isNotEmpty) {
+    // Expand common ISO2 codes used elsewhere in the app.
+    if (country.length == 2) {
+      const labels = {
+        'NA': 'Namibia',
+        'ZA': 'South Africa',
+        'BW': 'Botswana',
+        'ZW': 'Zimbabwe',
+        'AO': 'Angola',
+        'ZM': 'Zambia',
+        'US': 'United States',
+        'GB': 'United Kingdom',
+      };
+      return labels[country.toUpperCase()] ?? country.toUpperCase();
+    }
+    return country;
+  }
+
+  // Prefer a trailing country-looking segment from location only — never full address.
   final location = pick('location');
-  return location.isEmpty ? null : location;
+  if (location.isEmpty) return null;
+  final parts = location
+      .split(RegExp(r'[,/|]'))
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return null;
+  final last = parts.last;
+  // Skip if it looks like a street/number-heavy address fragment.
+  if (RegExp(r'\d').hasMatch(last) && last.length > 24) return null;
+  return last;
 }
 
 class _CardAvatar extends StatelessWidget {
@@ -275,7 +316,7 @@ class _CardAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: AppConstants.elevatedColor(context),
-        border: Border.all(color: Colors.white, width: 3),
+        border: Border.all(color: Colors.white, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.18),
