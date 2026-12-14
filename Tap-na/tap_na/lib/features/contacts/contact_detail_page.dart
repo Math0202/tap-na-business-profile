@@ -1942,49 +1942,10 @@ class _ContactAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = contactAvatarProvider(contact);
-    final logoAsAvatar = contactUsesLogoAsAvatar(contact);
-    final dark = AppConstants.isDark(context);
-    if (logoAsAvatar && image != null) {
-      return contactLogoCircle(
-        context: context,
-        image: image,
-        size: 136,
-        borderColor: AppConstants.avatarBorderColor(context),
-        borderWidth: 3,
-      );
-    }
-    final initials = Center(
-      child: Text(
-        contact.initials,
-        style: TextStyle(
-          color: dark ? Colors.white : AppConstants.textColor(context),
-          fontSize: 40,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-    return Container(
-      width: 136,
-      height: 136,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppConstants.btnSecondaryColor(context),
-        border: Border.all(
-          color: AppConstants.avatarBorderColor(context),
-          width: 3,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: image == null
-          ? initials
-          : Image(
-              image: image,
-              // Shorter side fills the circle; longer side is cropped.
-              fit: BoxFit.cover,
-              alignment: Alignment.center,
-              errorBuilder: (_, _, _) => initials,
-            ),
+    return ContactCircleAvatar(
+      contact: contact,
+      size: 136,
+      borderWidth: 3,
     );
   }
 }

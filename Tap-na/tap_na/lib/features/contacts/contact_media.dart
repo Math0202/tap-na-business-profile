@@ -70,7 +70,49 @@ Color contactLogoPlateColor(BuildContext context) {
       : const Color(0xFFF4F4F5);
 }
 
-/// Circular logo avatar: [BoxFit.cover] scales by the shorter side so the circle is filled.
+/// Circular image that always fills the avatar (any source aspect ratio).
+Widget contactFilledCircleImage({
+  required BuildContext context,
+  required ImageProvider image,
+  required double size,
+  required Widget fallback,
+  Color? backgroundColor,
+  Color? borderColor,
+  double? borderWidth,
+}) {
+  final ring = borderColor ?? AppConstants.avatarBorderColor(context);
+  final ringWidth = borderWidth ?? (size >= 100 ? 3.0 : 1.5);
+  final bg = backgroundColor ?? AppConstants.btnSecondaryColor(context);
+  return Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: bg,
+      border: Border.all(color: ring, width: ringWidth),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: ClipOval(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Image(
+          image: image,
+          width: size,
+          height: size,
+          // Scale so the shorter side matches the circle; crop the rest.
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, _, _) => fallback,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Circular logo avatar: fills the circle via [contactFilledCircleImage].
 Widget contactLogoCircle({
   required BuildContext context,
   required ImageProvider image,
@@ -78,32 +120,14 @@ Widget contactLogoCircle({
   Color? borderColor,
   double? borderWidth,
 }) {
-  final plate = contactLogoPlateColor(context);
-  final ring = borderColor ?? AppConstants.avatarBorderColor(context);
-  final ringWidth = borderWidth ?? (size >= 100 ? 3.0 : 1.5);
-  return Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: plate,
-      border: Border.all(color: ring, width: ringWidth),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: ClipOval(
-      child: ColoredBox(
-        color: plate,
-        child: SizedBox.expand(
-          child: Image(
-            image: image,
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-            filterQuality: FilterQuality.medium,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          ),
-        ),
-      ),
-    ),
+  return contactFilledCircleImage(
+    context: context,
+    image: image,
+    size: size,
+    backgroundColor: contactLogoPlateColor(context),
+    borderColor: borderColor,
+    borderWidth: borderWidth,
+    fallback: const SizedBox.shrink(),
   );
 }
 
@@ -209,6 +233,16 @@ class ContactCircleAvatar extends StatelessWidget {
         ),
       );
     }
+    final initials = Center(
+      child: Text(
+        contact.initials,
+        style: TextStyle(
+          color: text,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.32,
+        ),
+      ),
+    );
     if (logoAsAvatar) {
       return contactLogoCircle(
         context: context,
@@ -218,34 +252,13 @@ class ContactCircleAvatar extends StatelessWidget {
         borderWidth: borderWidth ?? (size >= 100 ? 3.0 : 1.5),
       );
     }
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppConstants.btnSecondaryColor(context),
-        border: Border.all(
-          color: borderColor ?? AppConstants.avatarBorderColor(context),
-          width: borderWidth ?? (size >= 100 ? 3.0 : 1.5),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Image(
-        image: image,
-        // Shorter side fills the circle; longer side is cropped.
-        fit: BoxFit.cover,
-        alignment: Alignment.center,
-        errorBuilder: (_, _, _) => Center(
-          child: Text(
-            contact.initials,
-            style: TextStyle(
-              color: text,
-              fontWeight: FontWeight.w700,
-              fontSize: size * 0.32,
-            ),
-          ),
-        ),
-      ),
+    return contactFilledCircleImage(
+      context: context,
+      image: image,
+      size: size,
+      borderColor: borderColor ?? AppConstants.avatarBorderColor(context),
+      borderWidth: borderWidth ?? (size >= 100 ? 3.0 : 1.5),
+      fallback: initials,
     );
   }
 }

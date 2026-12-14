@@ -334,8 +334,6 @@ class _ContactTile extends StatelessWidget {
       contact.sourceLabel,
     ].where((part) => part.isNotEmpty).take(2).join(' · ');
     final textColor = AppConstants.textColor(context);
-    final avatar = contactAvatarProvider(contact);
-    final logoAsAvatar = contactUsesLogoAsAvatar(contact);
     final statusLine = _statusLine;
 
     return Material(
@@ -354,14 +352,12 @@ class _ContactTile extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              _ContactListAvatar(
+              ContactCircleAvatar(
                 key: ValueKey(
                   '${contact.id}-${contact.photoUrl}-${contact.logoUrl}-${contact.photoPath}',
                 ),
                 contact: contact,
-                image: avatar,
-                logoAsAvatar: logoAsAvatar,
-                textColor: textColor,
+                size: 48,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -446,65 +442,3 @@ class _ContactTile extends StatelessWidget {
   }
 }
 
-class _ContactListAvatar extends StatelessWidget {
-  const _ContactListAvatar({
-    super.key,
-    required this.contact,
-    required this.image,
-    required this.logoAsAvatar,
-    required this.textColor,
-  });
-
-  final SavedContact contact;
-  final ImageProvider? image;
-  final bool logoAsAvatar;
-  final Color textColor;
-
-  @override
-  Widget build(BuildContext context) {
-    if (image == null) {
-      return CircleAvatar(
-        radius: 24,
-        backgroundColor: AppConstants.btnSecondaryColor(context),
-        child: Text(
-          contact.initials,
-          style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
-        ),
-      );
-    }
-    if (logoAsAvatar) {
-      return contactLogoCircle(
-        context: context,
-        image: image!,
-        size: 48,
-        borderColor: AppConstants.avatarBorderColor(context),
-        borderWidth: 1.5,
-      );
-    }
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppConstants.btnSecondaryColor(context),
-        border: Border.all(
-          color: AppConstants.avatarBorderColor(context),
-          width: 1.5,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Image(
-        image: image!,
-        // Shorter side fills the circle; longer side is cropped.
-        fit: BoxFit.cover,
-        alignment: Alignment.center,
-        errorBuilder: (_, _, _) => Center(
-          child: Text(
-            contact.initials,
-            style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
-          ),
-        ),
-      ),
-    );
-  }
-}
