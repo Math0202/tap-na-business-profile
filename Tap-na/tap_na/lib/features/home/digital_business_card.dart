@@ -103,30 +103,33 @@ class DigitalBusinessCard extends StatelessWidget {
                             else
                               _bannerFallback(context),
                             Positioned(
-                              left: 8,
-                              right: 4,
-                              top: 6,
+                              left: 10,
+                              right: 10,
+                              top: 8,
                               child: Row(
                                 children: [
                                   Flexible(
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black45,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        face.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black45,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          face.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -135,7 +138,7 @@ class DigitalBusinessCard extends StatelessWidget {
                                     PopupMenuButton<_CardMenuAction>(
                                       tooltip: 'Card options',
                                       padding: EdgeInsets.zero,
-                                      offset: const Offset(0, 28),
+                                      offset: const Offset(0, 32),
                                       color: card,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(12),
@@ -154,29 +157,33 @@ class DigitalBusinessCard extends StatelessWidget {
                                       itemBuilder: (context) => [
                                         PopupMenuItem(
                                           value: _CardMenuAction.addToWallet,
-                                          child: Text(
-                                            'Add to wallet',
-                                            style: TextStyle(color: text),
+                                          child: _MenuRow(
+                                            icon: Icons
+                                                .account_balance_wallet_outlined,
+                                            label: 'Add to wallet',
+                                            color: text,
                                           ),
                                         ),
                                         PopupMenuItem(
                                           value: _CardMenuAction.duplicate,
-                                          child: Text(
-                                            'Duplicate',
-                                            style: TextStyle(color: text),
+                                          child: _MenuRow(
+                                            icon: Icons.copy_outlined,
+                                            label: 'Duplicate',
+                                            color: text,
                                           ),
                                         ),
                                         PopupMenuItem(
                                           value: _CardMenuAction.edit,
-                                          child: Text(
-                                            'Edit',
-                                            style: TextStyle(color: text),
+                                          child: _MenuRow(
+                                            icon: Icons.edit_outlined,
+                                            label: 'Edit',
+                                            color: text,
                                           ),
                                         ),
                                       ],
                                       child: Container(
-                                        width: 28,
-                                        height: 28,
+                                        width: 32,
+                                        height: 32,
                                         alignment: Alignment.center,
                                         decoration: BoxDecoration(
                                           color: Colors.black45,
@@ -186,7 +193,7 @@ class DigitalBusinessCard extends StatelessWidget {
                                         child: const Icon(
                                           Icons.more_horiz,
                                           color: Colors.white,
-                                          size: 18,
+                                          size: 20,
                                         ),
                                       ),
                                     ),
@@ -292,22 +299,34 @@ class DigitalBusinessCard extends StatelessWidget {
                                                   color: muted,
                                                   size: qrSize * 0.45,
                                                 )
-                                              : QrImageView(
-                                                  data: qrData,
-                                                  version: QrVersions.auto,
-                                                  backgroundColor: Colors.white,
-                                                  eyeStyle: const QrEyeStyle(
-                                                    eyeShape:
-                                                        QrEyeShape.square,
-                                                    color: Colors.black,
-                                                  ),
-                                                  dataModuleStyle:
-                                                      const QrDataModuleStyle(
-                                                    dataModuleShape:
-                                                        QrDataModuleShape
-                                                            .square,
-                                                    color: Colors.black,
-                                                  ),
+                                              : Builder(
+                                                  builder: (context) {
+                                                    final dark =
+                                                        AppConstants.isDark(
+                                                      context,
+                                                    );
+                                                    final ink = dark
+                                                        ? Colors.white
+                                                        : Colors.black;
+                                                    return QrImageView(
+                                                      data: qrData,
+                                                      version: QrVersions.auto,
+                                                      backgroundColor:
+                                                          Colors.transparent,
+                                                      eyeStyle: QrEyeStyle(
+                                                        eyeShape:
+                                                            QrEyeShape.circle,
+                                                        color: ink,
+                                                      ),
+                                                      dataModuleStyle:
+                                                          QrDataModuleStyle(
+                                                        dataModuleShape:
+                                                            QrDataModuleShape
+                                                                .circle,
+                                                        color: ink,
+                                                      ),
+                                                    );
+                                                  },
                                                 ),
                                         ),
                                         const SizedBox(height: 6),
@@ -355,6 +374,29 @@ class DigitalBusinessCard extends StatelessWidget {
 }
 
 enum _CardMenuAction { addToWallet, duplicate, edit }
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 10),
+        Text(label, style: TextStyle(color: color)),
+      ],
+    );
+  }
+}
 
 String? _profileCountry(ProfileData profile) {
   String pick(String key) {
