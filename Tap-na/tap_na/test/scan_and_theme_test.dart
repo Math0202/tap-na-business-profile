@@ -50,7 +50,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('Ada Lovelace'), findsWidgets);
-    expect(find.text('Preview'), findsWidgets);
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Add new'), findsOneWidget);
     expect(find.text('Director'), findsWidgets);
     expect(find.text('Tap Na'), findsWidgets);
   });

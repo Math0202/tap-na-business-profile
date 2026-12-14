@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
+import '../../core/services/session_service.dart';
 import 'digital_business_card.dart';
 import 'owner_home.dart';
 
@@ -27,10 +29,17 @@ class _CardsPageState extends State<CardsPage> {
 
   List<BusinessCardFace> get _faces => widget.profile.businessCardFaces;
 
+  BusinessCardFace? get _selectedFace {
+    final faces = _faces;
+    if (faces.isEmpty) return null;
+    final i = _index.clamp(0, faces.length - 1);
+    return faces[i];
+  }
+
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(viewportFraction: 0.92);
+    _pageController = PageController(viewportFraction: 0.78);
   }
 
   @override
@@ -110,11 +119,33 @@ class _CardsPageState extends State<CardsPage> {
     );
   }
 
+  Future<void> _editProfile() async {
+    final profile = widget.profile;
+    final token = await SessionService().accessToken;
+    final uri = Uri.parse(profile.ownerHomeUrl).replace(
+      queryParameters: {
+        if (token != null && token.isNotEmpty) 'appToken': token,
+      },
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  void _addNewCard() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Link another NFC card to this account to add it to your stack.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final faces = _faces;
     final message = widget.errorMessage;
     final text = AppConstants.textColor(context);
+    final selected = _selectedFace;
 
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
@@ -133,6 +164,35 @@ class _CardsPageState extends State<CardsPage> {
                   ),
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _CardActionButton(
+                      label: 'Preview',
+                      onPressed: selected == null
+                          ? null
+                          : () => _openPreview(selected),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _CardActionButton(
+                      label: 'Edit',
+                      onPressed: _editProfile,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _CardActionButton(
+                      label: 'Add new',
+                      onPressed: _addNewCard,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Expanded(
               child: faces.isEmpty
                   ? Center(
@@ -144,37 +204,34 @@ class _CardsPageState extends State<CardsPage> {
                   : Stack(
                       alignment: Alignment.center,
                       children: [
-                        // Decorative underlays so a single card still feels stacked.
                         if (faces.length == 1) ...[
                           Transform.translate(
-                            offset: const Offset(0, 28),
+                            offset: const Offset(0, 22),
                             child: Transform.scale(
-                              scale: 0.92,
+                              scale: 0.9,
                               child: Opacity(
-                                opacity: 0.35,
+                                opacity: 0.3,
                                 child: IgnorePointer(
                                   child: DigitalBusinessCard(
                                     profile: widget.profile,
                                     face: faces.first,
                                     elevated: false,
-                                    onPreview: () {},
                                   ),
                                 ),
                               ),
                             ),
                           ),
                           Transform.translate(
-                            offset: const Offset(0, 14),
+                            offset: const Offset(0, 11),
                             child: Transform.scale(
-                              scale: 0.96,
+                              scale: 0.95,
                               child: Opacity(
-                                opacity: 0.55,
+                                opacity: 0.5,
                                 child: IgnorePointer(
                                   child: DigitalBusinessCard(
                                     profile: widget.profile,
                                     face: faces.first,
                                     elevated: false,
-                                    onPreview: () {},
                                   ),
                                 ),
                               ),
@@ -187,19 +244,21 @@ class _CardsPageState extends State<CardsPage> {
                           onPageChanged: (i) => setState(() => _index = i),
                           itemBuilder: (context, i) {
                             final face = faces[i];
-                            final selected = i == _index;
+                            final isSelected = i == _index;
                             return Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 28,
+                                horizontal: 8,
+                                vertical: 20,
                               ),
                               child: AnimatedScale(
-                                scale: selected ? 1 : 0.94,
+                                scale: isSelected ? 1 : 0.94,
                                 duration: const Duration(milliseconds: 200),
-                                child: DigitalBusinessCard(
-                                  profile: widget.profile,
-                                  face: face,
-                                  onPreview: () => _openPreview(face),
+                                child: Align(
+                                  alignment: Alignment.center,
+                                  child: DigitalBusinessCard(
+                                    profile: widget.profile,
+                                    face: face,
+                                  ),
                                 ),
                               ),
                             );
@@ -231,6 +290,43 @@ class _CardsPageState extends State<CardsPage> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CardActionButton extends StatelessWidget {
+  const _CardActionButton({required this.label, this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppConstants.textMutedColor(context);
+    final text = AppConstants.textColor(context);
+    final border = AppConstants.borderColor(context);
+
+    return SizedBox(
+      height: 34,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: text,
+          disabledForegroundColor: muted,
+          side: BorderSide(color: border),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(0, 34),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+          textStyle: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }

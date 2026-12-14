@@ -13,38 +13,61 @@ class DigitalBusinessCard extends StatelessWidget {
     super.key,
     required this.profile,
     required this.face,
-    required this.onPreview,
     this.elevated = true,
   });
 
   final ProfileData profile;
   final BusinessCardFace face;
-  final VoidCallback onPreview;
   final bool elevated;
 
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
     final muted = AppConstants.textMutedColor(context);
+    final card = AppConstants.cardColor(context);
+    final border = AppConstants.borderColor(context);
     final banner = profileBannerUrl(profile);
+    final location = _profileLocation(profile);
     final qrData = face.publicUrl.trim().isNotEmpty
         ? face.publicUrl.trim()
         : profile.publicProfileUrl.trim();
 
-    return Material(
-      color: Colors.transparent,
-      elevation: elevated ? 10 : 2,
-      shadowColor: Colors.black54,
-      borderRadius: BorderRadius.circular(22),
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 300),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: elevated
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 28,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 14),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+      ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         child: ColoredBox(
-          color: AppConstants.cardColor(context),
+          color: card,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: 96,
+                height: 78,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -56,22 +79,31 @@ class DigitalBusinessCard extends StatelessWidget {
                       )
                     else
                       _bannerFallback(context),
-                    const DecoratedBox(
+                    // Soft fade into the card body (same idea as profile preview).
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Color(0xCC121212)],
+                          colors: [
+                            card.withValues(alpha: 0.08),
+                            card.withValues(alpha: 0.18),
+                            card.withValues(alpha: 0.42),
+                            card.withValues(alpha: 0.72),
+                            card.withValues(alpha: 0.92),
+                            card,
+                          ],
+                          stops: const [0, 0.28, 0.5, 0.7, 0.88, 1],
                         ),
                       ),
                     ),
                     Positioned(
-                      left: 14,
-                      top: 12,
+                      left: 12,
+                      top: 10,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
-                          vertical: 4,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.black45,
@@ -81,7 +113,7 @@ class DigitalBusinessCard extends StatelessWidget {
                           face.label,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -91,105 +123,96 @@ class DigitalBusinessCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
                 child: Column(
                   children: [
                     Transform.translate(
-                      offset: const Offset(0, -28),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      offset: const Offset(0, -36),
+                      child: Column(
                         children: [
-                          _CardAvatar(profile: profile),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    profile.safeName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: text,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  if (profile.title.trim().isNotEmpty)
-                                    Text(
-                                      profile.title.trim(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: muted,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  if (profile.company.trim().isNotEmpty)
-                                    Text(
-                                      profile.safeCompany,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: muted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                ],
-                              ),
+                          _CardAvatar(profile: profile, size: 88),
+                          const SizedBox(height: 10),
+                          Text(
+                            profile.safeName,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: text,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
                             ),
                           ),
+                          if (profile.title.trim().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              profile.title.trim(),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          if (profile.company.trim().isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              profile.safeCompany,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                          if (location != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              location,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: Colors.black,
-                              minimumSize: const Size.fromHeight(44),
-                              shape: const StadiumBorder(),
-                              textStyle: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            onPressed: onPreview,
-                            child: const Text('Preview'),
-                          ),
+                    Transform.translate(
+                      offset: const Offset(0, -20),
+                      child: Container(
+                        width: 132,
+                        height: 132,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: border, width: 1.4),
                         ),
-                        const SizedBox(width: 12),
-                        Container(
-                          width: 84,
-                          height: 84,
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: qrData.isEmpty
-                              ? Icon(Icons.qr_code_2, color: muted, size: 40)
-                              : QrImageView(
-                                  data: qrData,
-                                  version: QrVersions.auto,
-                                  backgroundColor: Colors.white,
-                                  eyeStyle: const QrEyeStyle(
-                                    eyeShape: QrEyeShape.square,
-                                    color: Colors.black,
-                                  ),
-                                  dataModuleStyle: const QrDataModuleStyle(
-                                    dataModuleShape: QrDataModuleShape.square,
-                                    color: Colors.black,
-                                  ),
+                        child: qrData.isEmpty
+                            ? Icon(Icons.qr_code_2, color: muted, size: 56)
+                            : QrImageView(
+                                data: qrData,
+                                version: QrVersions.auto,
+                                backgroundColor: Colors.white,
+                                eyeStyle: const QrEyeStyle(
+                                  eyeShape: QrEyeShape.square,
+                                  color: Colors.black,
                                 ),
-                        ),
-                      ],
+                                dataModuleStyle: const QrDataModuleStyle(
+                                  dataModuleShape: QrDataModuleShape.square,
+                                  color: Colors.black,
+                                ),
+                              ),
+                      ),
                     ),
                   ],
                 ),
@@ -211,10 +234,29 @@ class DigitalBusinessCard extends StatelessWidget {
   }
 }
 
+String? _profileLocation(ProfileData profile) {
+  String pick(String key) {
+    final raw = profile.raw[key];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    final nested = profile.raw['profile'];
+    if (nested is Map) {
+      final value = nested[key];
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+    return '';
+  }
+
+  final address = pick('address');
+  if (address.isNotEmpty) return address;
+  final location = pick('location');
+  return location.isEmpty ? null : location;
+}
+
 class _CardAvatar extends StatelessWidget {
-  const _CardAvatar({required this.profile});
+  const _CardAvatar({required this.profile, this.size = 88});
 
   final ProfileData profile;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -228,12 +270,19 @@ class _CardAvatar extends StatelessWidget {
     }
 
     return Container(
-      width: 64,
-      height: 64,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: AppConstants.elevatedColor(context),
-        border: Border.all(color: Colors.white, width: 2.5),
+        border: Border.all(color: Colors.white, width: 3),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
         image: image == null
             ? null
             : DecorationImage(image: image, fit: BoxFit.cover),
@@ -247,7 +296,7 @@ class _CardAvatar extends StatelessWidget {
               style: TextStyle(
                 color: AppConstants.textColor(context),
                 fontWeight: FontWeight.w800,
-                fontSize: 22,
+                fontSize: size * 0.34,
               ),
             )
           : null,
