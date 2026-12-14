@@ -8,6 +8,8 @@ import '../../core/models/profile_data.dart';
 import 'owner_home.dart';
 
 /// Compact digital business-card face for the Cards stack.
+///
+/// Physical proportion is a portrait **2 × 3.5** card (width : height).
 class DigitalBusinessCard extends StatelessWidget {
   const DigitalBusinessCard({
     super.key,
@@ -21,6 +23,7 @@ class DigitalBusinessCard extends StatelessWidget {
   final bool elevated;
 
   static const double _radius = 12;
+  static const double aspectRatio = 2 / 3.5;
 
   @override
   Widget build(BuildContext context) {
@@ -34,203 +37,226 @@ class DigitalBusinessCard extends StatelessWidget {
         ? face.publicUrl.trim()
         : profile.publicProfileUrl.trim();
 
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 300, minHeight: 420),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(_radius),
-        boxShadow: elevated
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.22),
-                  blurRadius: 28,
-                  spreadRadius: -4,
-                  offset: const Offset(0, 14),
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.12),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(_radius),
-        child: ColoredBox(
-          color: card,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 110,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (banner != null)
-                      Image.network(
-                        banner,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => _bannerFallback(context),
-                      )
-                    else
-                      _bannerFallback(context),
-                    Positioned(
-                      left: 12,
-                      top: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black45,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          face.label,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 300),
+      child: AspectRatio(
+        aspectRatio: aspectRatio,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(_radius),
+            boxShadow: elevated
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      blurRadius: 28,
+                      spreadRadius: -4,
+                      offset: const Offset(0, 14),
+                    ),
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
                     ),
                   ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Transform.translate(
-                      offset: const Offset(0, -36),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _CardAvatar(profile: profile, size: 88),
-                          const SizedBox(height: 12),
-                          Text(
-                            profile.safeName,
-                            textAlign: TextAlign.start,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: text,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              height: 1.15,
-                            ),
-                          ),
-                          if (profile.title.trim().isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              profile.title.trim(),
-                              textAlign: TextAlign.start,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: muted,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_radius),
+            child: ColoredBox(
+              color: card,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final h = constraints.maxHeight;
+                  final bannerH = h * 0.28;
+                  final avatar = (h * 0.17).clamp(64.0, 88.0);
+                  final qrSize = (h * 0.24).clamp(96.0, 128.0);
+
+                  return Stack(
+                    children: [
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: bannerH,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (banner != null)
+                              Image.network(
+                                banner,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    _bannerFallback(context),
+                              )
+                            else
+                              _bannerFallback(context),
+                            Positioned(
+                              left: 12,
+                              top: 10,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black45,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  face.label,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
-                          if (profile.company.trim().isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              profile.safeCompany,
-                              textAlign: TextAlign.start,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                          if (country != null) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              country,
-                              textAlign: TextAlign.start,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
-                    ),
-                    Transform.translate(
-                      offset: const Offset(0, -16),
-                      child: Align(
-                        alignment: Alignment.center,
-                        child: Container(
-                          width: 148,
-                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: border, width: 1.4),
-                          ),
+                      Positioned(
+                        top: bannerH - avatar * 0.42,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
                           child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              SizedBox(
-                                width: 124,
-                                height: 124,
-                                child: qrData.isEmpty
-                                    ? Icon(
-                                        Icons.qr_code_2,
-                                        color: muted,
-                                        size: 56,
-                                      )
-                                    : QrImageView(
-                                        data: qrData,
-                                        version: QrVersions.auto,
-                                        backgroundColor: Colors.white,
-                                        eyeStyle: const QrEyeStyle(
-                                          eyeShape: QrEyeShape.square,
-                                          color: Colors.black,
-                                        ),
-                                        dataModuleStyle:
-                                            const QrDataModuleStyle(
-                                          dataModuleShape:
-                                              QrDataModuleShape.square,
-                                          color: Colors.black,
+                              _CardAvatar(profile: profile, size: avatar),
+                              SizedBox(height: h * 0.02),
+                              Text(
+                                profile.safeName,
+                                textAlign: TextAlign.start,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: text,
+                                  fontSize: (h * 0.038).clamp(15.0, 18.0),
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.15,
+                                ),
+                              ),
+                              if (profile.title.trim().isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  profile.title.trim(),
+                                  textAlign: TextAlign.start,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: muted,
+                                    fontSize: (h * 0.028).clamp(11.0, 13.0),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                              if (profile.company.trim().isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  profile.safeCompany,
+                                  textAlign: TextAlign.start,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: muted,
+                                    fontSize: (h * 0.026).clamp(11.0, 12.0),
+                                  ),
+                                ),
+                              ],
+                              if (country != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  country,
+                                  textAlign: TextAlign.start,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: muted,
+                                    fontSize: (h * 0.026).clamp(11.0, 12.0),
+                                  ),
+                                ),
+                              ],
+                              const Spacer(),
+                              Align(
+                                alignment: Alignment.center,
+                                child: Container(
+                                  width: qrSize + 24,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    10,
+                                    10,
+                                    10,
+                                    8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: border,
+                                      width: 1.4,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        width: qrSize,
+                                        height: qrSize,
+                                        child: qrData.isEmpty
+                                            ? Icon(
+                                                Icons.qr_code_2,
+                                                color: muted,
+                                                size: qrSize * 0.45,
+                                              )
+                                            : QrImageView(
+                                                data: qrData,
+                                                version: QrVersions.auto,
+                                                backgroundColor: Colors.white,
+                                                eyeStyle: const QrEyeStyle(
+                                                  eyeShape: QrEyeShape.square,
+                                                  color: Colors.black,
+                                                ),
+                                                dataModuleStyle:
+                                                    const QrDataModuleStyle(
+                                                  dataModuleShape:
+                                                      QrDataModuleShape.square,
+                                                  color: Colors.black,
+                                                ),
+                                              ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Scan to share card',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: (h * 0.022).clamp(
+                                            10.0,
+                                            11.5,
+                                          ),
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Scan to share card',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: muted,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  );
+                },
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -261,7 +287,6 @@ String? _profileCountry(ProfileData profile) {
 
   final country = pick('country');
   if (country.isNotEmpty) {
-    // Expand common ISO2 codes used elsewhere in the app.
     if (country.length == 2) {
       const labels = {
         'NA': 'Namibia',
@@ -278,7 +303,6 @@ String? _profileCountry(ProfileData profile) {
     return country;
   }
 
-  // Prefer a trailing country-looking segment from location only — never full address.
   final location = pick('location');
   if (location.isEmpty) return null;
   final parts = location
@@ -288,7 +312,6 @@ String? _profileCountry(ProfileData profile) {
       .toList();
   if (parts.isEmpty) return null;
   final last = parts.last;
-  // Skip if it looks like a street/number-heavy address fragment.
   if (RegExp(r'\d').hasMatch(last) && last.length > 24) return null;
   return last;
 }
