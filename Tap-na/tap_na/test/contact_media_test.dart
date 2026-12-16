@@ -58,11 +58,11 @@ void main() {
     expect((contactBannerProvider(both) as NetworkImage).url, 'https://img.logo.dev/tapnam.com?token=x');
   });
 
-  test('headshot fills banner and avatar when there is no logo', () {
+  test('headshot fills avatar only when there is no logo', () {
     final photoOnly = contact(photoUrl: 'https://cdn.example.com/ada.jpg');
     expect(contactUsesLogoAsAvatar(photoOnly), isFalse);
     expect((contactAvatarProvider(photoOnly) as NetworkImage).url, 'https://cdn.example.com/ada.jpg');
-    expect((contactBannerProvider(photoOnly) as NetworkImage).url, 'https://cdn.example.com/ada.jpg');
+    expect(contactBannerProvider(photoOnly), isNull);
   });
 
   test('logo fills banner and avatar when there is no headshot', () {
