@@ -5,7 +5,6 @@ import {
   assignableRoles,
   canActAsTeamManager,
   canReceiveTeamLeadership,
-  canUseExecutiveAssistFeatures,
   DEFAULT_PERSONAL_TYPE,
   memberStatusLabel,
   normalizePersonalType,
@@ -15,6 +14,8 @@ import {
 } from '../lib/teamRoles'
 import {
   apiAddTeamMember,
+  apiChangePassword,
+  apiGetMe,
   apiGetMyTeam,
   apiResolveCard,
   apiTransferTeamOwnership,
@@ -24,11 +25,25 @@ import {
   ensureApiSession,
   getApiToken
 } from '../lib/api'
-import { isLoggedIn, isTableBusiness, loadProfile, saveProfile } from '../lib/profileStore'
+import {
+  deleteProfile,
+  hashPassword,
+  isLoggedIn,
+  isTableBusiness,
+  loadProfile,
+  saveProfile,
+  sessionPatchFromApiProfile,
+  updateLoginCredentials
+} from '../lib/profileStore'
+import {
+  cardImageSrc,
+  hydrateLinkedCardsFromApi,
+  listCardsForAccount
+} from '../lib/cardLinkStore'
 import { RouterLink, useRouter } from 'vue-router'
 import TeamIntegrationsFields from '../components/TeamIntegrationsFields.vue'
 import { validateTeamIntegrations } from '../lib/teamIntegrations'
-import { CARD_ID_HINT, CARD_ID_LABEL } from '../lib/cardLabels'
+import { CARD_ID_LABEL } from '../lib/cardLabels'
 
 const router = useRouter()
 const loading = ref(true)
@@ -40,9 +55,29 @@ const myRole = ref(DEFAULT_PERSONAL_TYPE)
 const ownerRole = ref(DEFAULT_PERSONAL_TYPE)
 const isOwner = ref(false)
 const canManage = ref(false)
-const canUseAssist = ref(false)
 const currentProfileId = computed(() => loadProfile()?.id || '')
 const canUseTeam = ref(true)
+const cardsTick = ref(0)
+const linkedCards = computed(() => {
+  cardsTick.value
+  return listCardsForAccount(loadProfile())
+})
+const settingsCardSrc = computed(() => {
+  const card = linkedCards.value[0]
+  if (card) return cardImageSrc(card)
+  const profile = loadProfile()
+  return cardImageSrc({
+    kind: profile?.cardType === 'table' ? 'table' : 'personal',
+    personalType: profile?.personalType || ''
+  })
+})
+const showPasswordModal = ref(false)
+const showDeleteModal = ref(false)
+const currentPassword = ref('')
+const newPassword = ref('')
+const confirmPassword = ref('')
+const loginFeedback = ref('')
+const loginFeedbackClass = ref('text-xs text-center min-h-[1rem]')
 const packageCeiling = ref('business')
 const pendingInvites = ref([])
 
@@ -57,12 +92,6 @@ const addSlug = ref('')
 const addEmail = ref('')
 const addRole = ref(DEFAULT_PERSONAL_TYPE)
 const showDeleted = ref(false)
-
-const assistantProfileId = ref('')
-const standinProfileId = ref('')
-const standinActive = ref(false)
-const standinNote = ref('')
-const standinUntil = ref('')
 
 const addMyChoiceOpen = ref(false)
 const addSharing = ref({
@@ -144,15 +173,98 @@ const roleOptions = computed(() => {
   return byActor.map((id) => PERSONAL_TYPES[id]).filter(Boolean)
 })
 
-const activeTeammates = computed(() =>
-  members.value.filter(
-    (m) =>
-      !m.deleted &&
-      m.status === 'active' &&
-      m.profileId &&
-      m.profileId !== currentProfileId.value
-  )
-)
+async function hydrateAccount() {
+  try {
+    const me = await apiGetMe()
+    if (me.ok && me.data?.profile) {
+      const p = me.data.profile
+      saveProfile(sessionPatchFromApiProfile(p))
+      if (p.id && Array.isArray(p.cards) && p.cards.length) {
+        hydrateLinkedCardsFromApi(p.id, p.cards)
+      }
+      cardsTick.value += 1
+    }
+  } catch {
+    /* keep local card preview */
+  }
+}
+
+function openPasswordModal() {
+  currentPassword.value = ''
+  newPassword.value = ''
+  confirmPassword.value = ''
+  loginFeedback.value = ''
+  loginFeedbackClass.value = 'text-xs text-center min-h-[1rem]'
+  showPasswordModal.value = true
+}
+
+async function saveLogin() {
+  if (!newPassword.value) {
+    loginFeedback.value = 'Enter a new password.'
+    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+    return
+  }
+  const current = loadProfile()
+  if (current.passwordHash) {
+    if (!currentPassword.value || hashPassword(currentPassword.value) !== current.passwordHash) {
+      loginFeedback.value = 'Current password is incorrect.'
+      loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+      return
+    }
+  }
+  if (String(newPassword.value).length < 6) {
+    loginFeedback.value = 'New password must be at least 6 characters.'
+    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+    return
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    loginFeedback.value = 'New passwords do not match.'
+    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+    return
+  }
+  try {
+    await ensureApiSession()
+    const remote = await apiChangePassword({
+      currentPasswordHash: hashPassword(currentPassword.value || ''),
+      newPasswordHash: hashPassword(newPassword.value)
+    })
+    if (!remote.ok) {
+      loginFeedback.value = remote.error || 'Could not update password on the server.'
+      loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+      return
+    }
+  } catch {
+    loginFeedback.value = 'Could not update password on the server.'
+    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+    return
+  }
+  const result = updateLoginCredentials({
+    loginEmail: String(current.loginEmail || '').trim(),
+    loginPhone: String(current.loginPhone || '').trim(),
+    currentPassword: currentPassword.value,
+    newPassword: newPassword.value,
+    confirmPassword: confirmPassword.value
+  })
+  if (!result.ok) {
+    loginFeedback.value = result.error
+    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+    return
+  }
+  currentPassword.value = ''
+  newPassword.value = ''
+  confirmPassword.value = ''
+  loginFeedback.value = 'Password updated.'
+  loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-emerald-400'
+  setTimeout(() => {
+    showPasswordModal.value = false
+    loginFeedback.value = ''
+  }, 700)
+}
+
+function confirmDelete() {
+  deleteProfile()
+  router.push('/')
+}
 
 async function refresh() {
   loading.value = true
@@ -163,9 +275,13 @@ async function refresh() {
       router.replace('/login')
       return
     }
+    await hydrateAccount()
     const res = await apiGetMyTeam({ includeDeleted: true })
     if (!res.ok) {
       flash(res.error || 'Could not load team')
+      canUseTeam.value = false
+      team.value = null
+      members.value = []
       return
     }
     canUseTeam.value = res.data.canUseTeam !== false
@@ -189,10 +305,6 @@ async function refresh() {
       res.data.canManage !== undefined
         ? !!res.data.canManage
         : canActAsTeamManager(myRole.value, isOwner.value)
-    canUseAssist.value =
-      res.data.canUseExecutiveAssist !== undefined
-        ? !!res.data.canUseExecutiveAssist
-        : canUseExecutiveAssistFeatures(myRole.value)
     pendingInvites.value = res.data.pendingInvites || []
     teamName.value = team.value?.name || ''
     meetingTool.value = team.value?.meetingTool || ''
@@ -203,13 +315,6 @@ async function refresh() {
 
     const mine = loadProfile()
     companyName.value = String(mine.company || '').trim()
-    assistantProfileId.value = String(mine.assistantProfileId || '').trim()
-    standinProfileId.value = String(mine.standinProfileId || '').trim()
-    standinActive.value = !!mine.standinActive
-    standinNote.value = String(mine.standinNote || '').trim()
-    standinUntil.value = mine.standinUntil
-      ? String(mine.standinUntil).slice(0, 16)
-      : ''
   } finally {
     loading.value = false
   }
@@ -271,45 +376,6 @@ async function saveCompanyDetails() {
       companyName.value = String(res.data.profile.company || '').trim()
     }
     flash('Company details saved')
-  } finally {
-    saving.value = false
-  }
-}
-
-async function saveAssistSettings() {
-  if (!canUseAssist.value) return
-  saving.value = true
-  try {
-    const payload = {
-      assistantProfileId: assistantProfileId.value || '',
-      standinProfileId: standinProfileId.value || '',
-      standinActive: !!standinActive.value,
-      standinNote: standinNote.value.trim(),
-      standinUntil: standinUntil.value ? new Date(standinUntil.value).toISOString() : ''
-    }
-    const res = await apiUpdateMe(payload)
-    if (!res.ok) {
-      flash(res.error || 'Could not save assistant / stand-in settings')
-      return
-    }
-    const p = res.data?.profile
-    if (p) {
-      saveProfile({
-        assistantProfileId: p.assistantProfileId || '',
-        assistantName: p.assistantName || '',
-        standinProfileId: p.standinProfileId || '',
-        standinActive: !!p.standinActive,
-        standinNote: p.standinNote || '',
-        standinUntil: p.standinUntil || '',
-        bookingProfileId: p.bookingProfileId || p.id || ''
-      })
-      assistantProfileId.value = p.assistantProfileId || ''
-      standinProfileId.value = p.standinProfileId || ''
-      standinActive.value = !!p.standinActive
-      standinNote.value = p.standinNote || ''
-      standinUntil.value = p.standinUntil ? String(p.standinUntil).slice(0, 16) : ''
-    }
-    flash('Assistant & stand-in saved')
   } finally {
     saving.value = false
   }
@@ -650,13 +716,9 @@ async function respondInvite(member, action) {
 }
 
 onMounted(() => {
-  document.title = 'Team - tap-na'
+  document.title = 'Settings - tap-na'
   if (!isLoggedIn()) {
     router.replace('/login')
-    return
-  }
-  if (isTableBusiness(loadProfile())) {
-    router.replace('/venue')
     return
   }
   refresh()
@@ -668,25 +730,53 @@ onMounted(() => {
     <main class="w-full max-w-md min-h-screen flex flex-col relative z-10 pb-28 px-6 pt-8">
       <header class="pb-4">
         <BrandMark size="sm" class="mb-3" />
-        <h1 class="text-2xl font-bold tracking-tight">Team</h1>
+        <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
       </header>
 
       <p v-if="loading" class="text-sm text-gray-500 py-8 text-center">Loading…</p>
 
-      <div v-else-if="!canUseTeam" class="card-item-bg rounded-2xl p-5 space-y-3">
-        <h2 class="text-lg font-bold">Team needs a Business or Executive card</h2>
-        <p class="text-sm text-gray-400 leading-relaxed">
-          This card is personal-only. Use a Business or Executive seat for shared team profiles, catalog sharing, and ownership.
-        </p>
-        <RouterLink
-          to="/#connect-team"
-          class="inline-flex w-full items-center justify-center py-3 rounded-full bg-white text-black text-sm font-bold no-underline"
-        >
-          View Business &amp; Executive
-        </RouterLink>
-      </div>
-
       <template v-else>
+        <div class="rounded-2xl border border-[var(--border)] bg-zinc-900/50 p-4 flex justify-center mb-4">
+          <img
+            :src="settingsCardSrc"
+            alt=""
+            class="max-h-44 w-auto object-contain drop-shadow-lg"
+          >
+        </div>
+
+        <div class="space-y-2 mb-6">
+          <button
+            type="button"
+            class="w-full py-3 rounded-full border border-[var(--border)] text-gray-200 font-semibold text-sm hover:bg-white/5 transition-colors flex items-center justify-center gap-2"
+            @click="openPasswordModal"
+          >
+            <span class="material-symbols-outlined text-[18px]">lock</span>
+            Change password
+          </button>
+          <button
+            type="button"
+            class="w-full py-3 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 font-semibold text-sm hover:bg-red-500/25 transition-colors flex items-center justify-center gap-2"
+            @click="showDeleteModal = true"
+          >
+            <span class="material-symbols-outlined text-[18px]">delete</span>
+            Delete profile
+          </button>
+        </div>
+
+        <div v-if="!canUseTeam && !isTableBusiness(loadProfile())" class="card-item-bg rounded-2xl p-5 space-y-3">
+          <h2 class="text-lg font-bold">Team needs a Business or Executive card</h2>
+          <p class="text-sm text-gray-400 leading-relaxed">
+            This card is personal-only. Use a Business or Executive seat for shared team profiles, catalog sharing, and ownership.
+          </p>
+          <RouterLink
+            to="/#connect-team"
+            class="inline-flex w-full items-center justify-center py-3 rounded-full bg-white text-black text-sm font-bold no-underline"
+          >
+            View Business &amp; Executive
+          </RouterLink>
+        </div>
+
+        <template v-else>
         <div v-if="pendingInvites.length" class="space-y-3 mb-6">
           <p class="text-[10px] uppercase tracking-wide text-gray-500">Pending invites for you</p>
           <div
@@ -702,60 +792,6 @@ onMounted(() => {
             </div>
             <p class="text-[11px] text-gray-500 mt-2">After you accept, you cannot leave the team yourself.</p>
           </div>
-        </div>
-
-        <div v-if="canUseAssist" class="card-item-bg rounded-2xl p-4 mb-4 space-y-3">
-          <h2 class="text-sm font-semibold">Personal assistant</h2>
-          <p class="text-xs text-gray-500 leading-relaxed">
-            Choose one teammate who can accept and update your meeting requests while your card stays the public face.
-          </p>
-          <select v-model="assistantProfileId" class="field-input w-full bg-transparent" :disabled="saving">
-            <option value="">No personal assistant</option>
-            <option v-for="m in activeTeammates" :key="'pa-' + m.profileId" :value="m.profileId">
-              {{ m.memberName || m.slug }} · {{ personalTypeLabel(m.role) }}
-            </option>
-          </select>
-
-          <h2 class="text-sm font-semibold pt-2">Stand-in (away / vacation)</h2>
-          <p class="text-xs text-gray-500 leading-relaxed">
-            When active, a tap or scan of your card opens your stand-in’s profile.
-          </p>
-          <select v-model="standinProfileId" class="field-input w-full bg-transparent" :disabled="saving">
-            <option value="">No stand-in</option>
-            <option v-for="m in activeTeammates" :key="'si-' + m.profileId" :value="m.profileId">
-              {{ m.memberName || m.slug }} · {{ personalTypeLabel(m.role) }}
-            </option>
-          </select>
-          <label class="flex items-center gap-2 text-sm text-gray-200">
-            <input v-model="standinActive" type="checkbox" class="rounded border-zinc-600 text-sky-500" :disabled="saving || !standinProfileId">
-            Stand-in is covering for me now
-          </label>
-          <label class="field-label" for="standin-note">Visitor note (optional)</label>
-          <input
-            id="standin-note"
-            v-model="standinNote"
-            type="text"
-            class="field-input w-full"
-            placeholder="e.g. Back on 22 Sep"
-            maxlength="280"
-            :disabled="saving"
-          >
-          <label class="field-label" for="standin-until">Auto-end (optional)</label>
-          <input
-            id="standin-until"
-            v-model="standinUntil"
-            type="datetime-local"
-            class="field-input w-full"
-            :disabled="saving"
-          >
-          <button
-            type="button"
-            class="w-full py-2.5 rounded-full bg-white text-black text-sm font-bold disabled:opacity-50"
-            :disabled="saving"
-            @click="saveAssistSettings"
-          >
-            Save assistant &amp; stand-in
-          </button>
         </div>
 
         <div class="card-item-bg rounded-2xl p-4 mb-4 space-y-3">
@@ -1021,7 +1057,72 @@ onMounted(() => {
           </li>
         </ul>
         </template>
+        </template>
       </template>
+
+      <Teleport to="body">
+        <div v-if="showPasswordModal" class="app-dialog-overlay fixed inset-0 z-[200] flex items-center justify-center p-6">
+          <div class="absolute inset-0 bg-black/70" @click="showPasswordModal = false" />
+          <div class="relative w-full max-w-sm card-item-bg rounded-3xl p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-lg font-bold">Change password</h2>
+              <button
+                type="button"
+                class="w-9 h-9 rounded-full bg-zinc-700 hover:bg-zinc-600 flex items-center justify-center"
+                aria-label="Close"
+                @click="showPasswordModal = false"
+              >
+                <span class="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="field-current-password">Current password</label>
+              <div class="field-shell">
+                <span class="material-symbols-outlined field-icon">lock</span>
+                <input id="field-current-password" v-model="currentPassword" type="password" class="field-input" placeholder="Leave blank if not set yet" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="field-new-password">New password</label>
+              <div class="field-shell">
+                <span class="material-symbols-outlined field-icon">key</span>
+                <input id="field-new-password" v-model="newPassword" type="password" class="field-input" placeholder="At least 6 characters" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="field-confirm-password">Confirm new password</label>
+              <div class="field-shell">
+                <span class="material-symbols-outlined field-icon">verified_user</span>
+                <input id="field-confirm-password" v-model="confirmPassword" type="password" class="field-input" placeholder="Repeat new password" />
+              </div>
+            </div>
+            <p :class="loginFeedbackClass">{{ loginFeedback }}</p>
+            <button
+              type="button"
+              class="w-full py-3.5 rounded-full bg-white text-black font-bold text-sm hover:bg-gray-200 transition-colors"
+              @click="saveLogin"
+            >
+              Update password
+            </button>
+          </div>
+        </div>
+      </Teleport>
+
+      <Teleport to="body">
+        <div v-if="showDeleteModal" class="app-dialog-overlay fixed inset-0 z-[200] flex items-center justify-center p-6">
+          <div class="absolute inset-0 bg-black/70" @click="showDeleteModal = false" />
+          <div class="relative w-full max-w-sm card-item-bg rounded-3xl p-6 shadow-2xl">
+            <h2 class="text-lg font-bold">Delete profile?</h2>
+            <p class="text-gray-400 text-sm mt-2">
+              Removes your profile from this device and signs you out. Your cloud account stays intact — ask an admin if you need the account permanently deleted.
+            </p>
+            <div class="mt-5 flex gap-3">
+              <button type="button" class="flex-1 py-3 rounded-full bg-zinc-700 hover:bg-zinc-600 font-semibold text-sm" @click="showDeleteModal = false">Cancel</button>
+              <button type="button" class="flex-1 py-3 rounded-full bg-red-500 hover:bg-red-600 text-white font-semibold text-sm" @click="confirmDelete">Delete profile</button>
+            </div>
+          </div>
+        </div>
+      </Teleport>
 
       <Teleport to="body">
         <p

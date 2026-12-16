@@ -231,14 +231,12 @@ const navItems = computed(() => {
   }
 
   if (loggedIn.value) {
-    if (canUseTeam.value) {
-      items.push({
-        to: '/team',
-        label: 'Settings',
-        icon: 'settings',
-        match: (p) => p === '/team'
-      })
-    }
+    items.push({
+      to: '/team',
+      label: 'Settings',
+      icon: 'settings',
+      match: (p) => p === '/team'
+    })
   } else {
     if (showCartNav.value) {
       const cartIndex = items.findIndex((i) => i.label === 'Catalog')

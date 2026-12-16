@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
 import BrandMark from '../components/BrandMark.vue'
-import BrandKitPanel from '../components/BrandKitPanel.vue'
 import AvatarCropModal from '../components/AvatarCropModal.vue'
 import BannerCropModal from '../components/BannerCropModal.vue'
 import {
@@ -10,9 +9,7 @@ import {
   saveProfile,
   clearViewedProfile,
   setDisabled,
-  updateLoginCredentials,
   logout,
-  deleteProfile,
   avatarUrl,
   logoUrl,
   bannerUrl,
@@ -22,21 +19,17 @@ import {
   publicPage,
   normalizeMenuImages,
   sessionPatchFromApiProfile,
-  isBdoProfile,
-  hashPassword
+  isBdoProfile
 } from '../lib/profileStore'
 import {
   listCardsForAccount,
   preferredShareSlug,
-  kindLabel,
-  cardImageSrc,
-  personalTypeLabel,
   hydrateLinkedCardsFromApi
 } from '../lib/cardLinkStore'
 import { LOCAL_ID } from '../lib/adminStore'
 import { profileShareUrl } from '../lib/shareHelpers'
-import { CARD_ID_HINT_SHORT, CARD_ID_LABEL } from '../lib/cardLabels'
-import { apiUploadAsset, apiUpdateMe, apiGetMe, apiChangePassword, ensureApiSession, getApiToken } from '../lib/api'
+import { apiUploadAsset, apiUpdateMe, apiGetMe, apiGetMyTeam, ensureApiSession, getApiToken } from '../lib/api'
+import { canUseExecutiveAssistFeatures } from '../lib/teamRoles'
 import {
   BUSINESS_LINK_DEFS,
   normalizeLinkOrder,
@@ -101,9 +94,6 @@ const tiktok = ref('')
 const website = ref('')
 const loginEmail = ref('')
 const loginPhone = ref('')
-const currentPassword = ref('')
-const newPassword = ref('')
-const confirmPassword = ref('')
 const disabled = ref(false)
 const avatarData = ref('/images/personal.png')
 const logoData = ref('')
@@ -115,9 +105,32 @@ const loginFeedback = ref('')
 const loginFeedbackClass = ref('text-xs text-center min-h-[1rem]')
 const socialFeedback = ref('')
 const socialFeedbackClass = ref('text-xs text-center min-h-[1rem] text-gray-500')
-const showDeleteModal = ref(false)
-const showPasswordModal = ref(false)
 const showToast = ref(false)
+const openedAddFields = ref({})
+const teamMembers = ref([])
+const showPaModal = ref(false)
+const showStandinModal = ref(false)
+const assistantProfileId = ref('')
+const assistantEmail = ref('')
+const assistantName = ref('')
+const paEmailDraft = ref('')
+const standinProfileId = ref('')
+const standinActive = ref(false)
+const standinNote = ref('')
+const standinUntil = ref('')
+const assistSaving = ref(false)
+const assistFeedback = ref('')
+const paButtonLabel = computed(() => {
+  if (assistantName.value) return assistantName.value
+  if (assistantEmail.value) return assistantEmail.value
+  return 'Add Personal assistant'
+})
+const standinButtonLabel = computed(() => {
+  if (standinName.value) {
+    return standinActive.value ? `${standinName.value} covering` : standinName.value
+  }
+  return 'Add stand-in'
+})
 const avatarUploading = ref(false)
 const avatarInput = ref(null)
 const showAvatarCrop = ref(false)
@@ -162,19 +175,12 @@ const linkedCards = computed(() => {
   cardsTick.value
   return listCardsForAccount(loadProfile())
 })
-const primaryLinkedCard = computed(() => linkedCards.value[0] || null)
-const linkedCardPreviewSrc = computed(() => {
-  if (primaryLinkedCard.value) return cardImageSrc(primaryLinkedCard.value)
-  return cardImageSrc({
-    kind: isTable.value ? 'table' : 'personal',
-    personalType: isTable.value ? '' : personalType.value || 'business'
-  })
-})
-const linkedCardPreviewLabel = computed(() => {
-  const c = primaryLinkedCard.value
-  if (!c) return isTable.value ? 'Table card' : 'Personal card'
-  const tier = c.kind === 'personal' && c.personalType ? personalTypeLabel(c.personalType) : ''
-  return tier ? `${kindLabel(c.kind)} · ${tier}` : kindLabel(c.kind)
+const canUseAssist = computed(
+  () => !isTable.value && canUseExecutiveAssistFeatures(personalType.value)
+)
+const standinName = computed(() => {
+  const hit = teamMembers.value.find((m) => m.profileId === standinProfileId.value)
+  return hit ? hit.memberName || hit.slug || 'Stand-in' : ''
 })
 const displaySlug = computed(() => {
   return (
@@ -232,6 +238,13 @@ function fillForm(profile) {
     cardType.value = 'personal'
     shareSlug.value = ''
     personalType.value = ''
+    assistantProfileId.value = ''
+    assistantEmail.value = ''
+    assistantName.value = ''
+    standinProfileId.value = ''
+    standinActive.value = false
+    standinNote.value = ''
+    standinUntil.value = ''
     applyFinance(null)
   } else {
     name.value = profile.name || ''
@@ -276,8 +289,16 @@ function fillForm(profile) {
     cardType.value = profile.cardType === 'table' ? 'table' : 'personal'
     shareSlug.value = profile.shareSlug || ''
     personalType.value = profile.personalType || ''
+    assistantProfileId.value = profile.assistantProfileId || ''
+    assistantEmail.value = profile.assistantEmail || ''
+    assistantName.value = profile.assistantName || profile.assistantEmail || ''
+    standinProfileId.value = profile.standinProfileId || ''
+    standinActive.value = !!profile.standinActive
+    standinNote.value = profile.standinNote || ''
+    standinUntil.value = profile.standinUntil ? String(profile.standinUntil).slice(0, 16) : ''
     applyFinance(profile)
   }
+  openedAddFields.value = {}
   updateVideoUI()
 }
 
@@ -609,6 +630,187 @@ function phonesMatch(a, b) {
   return !!(da && db && da === db)
 }
 
+function filledText(value) {
+  return !!String(value || '').trim()
+}
+
+function isAddFieldFilled(key) {
+  if (key === 'whatsapp') {
+    if (usePhoneAsWhatsapp.value && filledText(phone.value)) return true
+    return filledText(whatsapp.value)
+  }
+  const values = {
+    phone: phone.value,
+    workCell: workCell.value,
+    email: email.value,
+    address: address.value,
+    linkedin: linkedin.value,
+    youtube: youtube.value,
+    facebook: facebook.value,
+    x: x.value,
+    instagram: instagram.value,
+    tiktok: tiktok.value,
+    website: website.value,
+    menuUrl: menuUrl.value,
+    googleReview: googleReview.value
+  }
+  return filledText(values[key])
+}
+
+function showFilledField(key) {
+  return isAddFieldFilled(key) || !!openedAddFields.value[key]
+}
+
+function openAddField(key) {
+  openedAddFields.value = { ...openedAddFields.value, [key]: true }
+}
+
+const addFieldDefs = computed(() => {
+  if (isTable.value) {
+    return [
+      { key: 'phone', label: 'Phone', icon: 'call' },
+      { key: 'workCell', label: 'Work cell', icon: 'smartphone' },
+      { key: 'email', label: 'Email', icon: 'mail' },
+      { key: 'address', label: 'Physical address', icon: 'location_on' },
+      { key: 'menuUrl', label: 'Menu link', icon: 'restaurant_menu' },
+      { key: 'website', label: 'Website', icon: 'language' },
+      { key: 'googleReview', label: 'Google review', icon: 'star' },
+      { key: 'whatsapp', label: 'WhatsApp', icon: 'chat' },
+      { key: 'instagram', label: 'Instagram', icon: 'photo_camera' },
+      { key: 'tiktok', label: 'TikTok', icon: 'music_note' }
+    ]
+  }
+  return [
+    { key: 'phone', label: 'Phone', icon: 'call' },
+    { key: 'email', label: 'Email', icon: 'mail' },
+    { key: 'address', label: 'Physical address', icon: 'location_on' },
+    { key: 'whatsapp', label: 'WhatsApp', icon: 'chat' },
+    { key: 'linkedin', label: 'LinkedIn', icon: 'work' },
+    { key: 'youtube', label: 'YouTube', icon: 'play_circle' },
+    { key: 'facebook', label: 'Facebook', icon: 'groups' },
+    { key: 'x', label: 'X (Twitter)', icon: 'alternate_email' },
+    { key: 'instagram', label: 'Instagram', icon: 'photo_camera' },
+    { key: 'tiktok', label: 'TikTok', icon: 'music_note' },
+    { key: 'website', label: 'Website', icon: 'language' }
+  ]
+})
+
+const emptyAddFields = computed(() => addFieldDefs.value.filter((field) => !showFilledField(field.key)))
+
+async function loadAssistTeam() {
+  if (!canUseAssist.value) {
+    teamMembers.value = []
+    return
+  }
+  try {
+    const res = await apiGetMyTeam()
+    const mine = String(loadProfile()?.remoteProfileId || loadProfile()?.id || '').trim()
+    teamMembers.value = (res.data?.members || []).filter(
+      (m) => !m.deleted && m.status === 'active' && m.profileId && m.profileId !== mine
+    )
+  } catch {
+    teamMembers.value = []
+  }
+}
+
+function openPaModal() {
+  paEmailDraft.value = assistantEmail.value || ''
+  assistFeedback.value = ''
+  showPaModal.value = true
+}
+
+function openStandinModal() {
+  assistFeedback.value = ''
+  showStandinModal.value = true
+}
+
+async function saveAssist(payload) {
+  assistSaving.value = true
+  assistFeedback.value = ''
+  try {
+    await ensureApiSession()
+    const res = await apiUpdateMe(payload)
+    if (!res.ok) {
+      assistFeedback.value = res.error || 'Could not save.'
+      return false
+    }
+    const p = res.data?.profile || {}
+    assistantProfileId.value = p.assistantProfileId || ''
+    assistantEmail.value = p.assistantEmail || ''
+    assistantName.value = p.assistantName || p.assistantEmail || ''
+    standinProfileId.value = p.standinProfileId || ''
+    standinActive.value = !!p.standinActive
+    standinNote.value = p.standinNote || ''
+    standinUntil.value = p.standinUntil || ''
+    saveProfile({
+      assistantProfileId: assistantProfileId.value,
+      assistantEmail: assistantEmail.value,
+      assistantName: assistantName.value,
+      standinProfileId: standinProfileId.value,
+      standinActive: standinActive.value,
+      standinNote: standinNote.value,
+      standinUntil: standinUntil.value,
+      bookingProfileId: p.bookingProfileId || p.id || ''
+    })
+    return true
+  } catch {
+    assistFeedback.value = 'Could not save.'
+    return false
+  } finally {
+    assistSaving.value = false
+  }
+}
+
+async function chooseAssistant(member) {
+  const ok = await saveAssist({
+    assistantProfileId: member?.profileId || ''
+  })
+  if (ok) showPaModal.value = false
+}
+
+async function chooseStandin(member) {
+  standinProfileId.value = member?.profileId || ''
+  if (!standinProfileId.value) standinActive.value = false
+}
+
+async function clearStandin() {
+  standinProfileId.value = ''
+  standinActive.value = false
+  standinNote.value = ''
+  standinUntil.value = ''
+  const ok = await saveAssist({
+    standinProfileId: '',
+    standinActive: false,
+    standinNote: '',
+    standinUntil: ''
+  })
+  if (ok) showStandinModal.value = false
+}
+
+async function saveAssistantEmail() {
+  const ok = await saveAssist({
+    assistantProfileId: '',
+    assistantEmail: paEmailDraft.value.trim()
+  })
+  if (ok) showPaModal.value = false
+}
+
+async function clearAssistant() {
+  const ok = await saveAssist({ assistantProfileId: '', assistantEmail: '' })
+  if (ok) showPaModal.value = false
+}
+
+async function saveStandin() {
+  const until = standinUntil.value ? new Date(standinUntil.value).toISOString() : ''
+  const ok = await saveAssist({
+    standinProfileId: standinProfileId.value || '',
+    standinActive: !!standinActive.value,
+    standinNote: standinNote.value.trim(),
+    standinUntil: until
+  })
+  if (ok) showStandinModal.value = false
+}
+
 function syncWhatsappFromPhone() {
   if (!usePhoneAsWhatsapp.value) return
   whatsapp.value = phone.value.trim()
@@ -636,15 +838,6 @@ function testSocial(network) {
   socialFeedback.value = 'Opening ' + url
   socialFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-emerald-400'
   window.open(url, '_blank', 'noopener,noreferrer')
-}
-
-function openPasswordModal() {
-  currentPassword.value = ''
-  newPassword.value = ''
-  confirmPassword.value = ''
-  loginFeedback.value = ''
-  loginFeedbackClass.value = 'text-xs text-center min-h-[1rem]'
-  showPasswordModal.value = true
 }
 
 function moveTile(key, direction) {
@@ -780,69 +973,6 @@ function setCustomFieldOptions(field, text) {
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 20)
-}
-
-async function saveLogin() {
-  if (!newPassword.value) {
-    loginFeedback.value = 'Enter a new password.'
-    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
-    return
-  }
-  const current = loadProfile()
-  if (current.passwordHash) {
-    if (!currentPassword.value || hashPassword(currentPassword.value) !== current.passwordHash) {
-      loginFeedback.value = 'Current password is incorrect.'
-      loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
-      return
-    }
-  }
-  if (String(newPassword.value).length < 6) {
-    loginFeedback.value = 'New password must be at least 6 characters.'
-    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
-    return
-  }
-  if (newPassword.value !== confirmPassword.value) {
-    loginFeedback.value = 'New passwords do not match.'
-    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
-    return
-  }
-  try {
-    await ensureApiSession()
-    const remote = await apiChangePassword({
-      currentPasswordHash: hashPassword(currentPassword.value || ''),
-      newPasswordHash: hashPassword(newPassword.value)
-    })
-    if (!remote.ok) {
-      loginFeedback.value = remote.error || 'Could not update password on the server.'
-      loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
-      return
-    }
-  } catch {
-    loginFeedback.value = 'Could not update password on the server.'
-    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
-    return
-  }
-  const result = updateLoginCredentials({
-    loginEmail: loginEmail.value.trim(),
-    loginPhone: loginPhone.value.trim(),
-    currentPassword: currentPassword.value,
-    newPassword: newPassword.value,
-    confirmPassword: confirmPassword.value
-  })
-  if (!result.ok) {
-    loginFeedback.value = result.error
-    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
-    return
-  }
-  currentPassword.value = ''
-  newPassword.value = ''
-  confirmPassword.value = ''
-  loginFeedback.value = 'Password updated.'
-  loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-emerald-400'
-  setTimeout(() => {
-    showPasswordModal.value = false
-    loginFeedback.value = ''
-  }, 700)
 }
 
 async function onSave(e) {
@@ -1005,11 +1135,6 @@ function onLogout() {
   router.push('/')
 }
 
-function confirmDelete() {
-  deleteProfile()
-  router.push('/')
-}
-
 watch(isDataVideo, (val) => {
   if (val && videoPreview.value) {
     videoPreview.value.src = videoData.value
@@ -1021,18 +1146,6 @@ function onBrandTheme(next) {
   const onAccent = next?.onAccent || '#111111'
   document.documentElement.style.setProperty('--brand-accent', accent)
   document.documentElement.style.setProperty('--brand-on-accent', onAccent)
-}
-
-function onBrandKitApplied(payload) {
-  const applied = payload?.applied || {}
-  if (applied.logo) logoData.value = applied.logo
-  if (applied.banner) bannerData.value = applied.banner
-  if (applied.bio) bio.value = applied.bio
-  if (applied.linkedin) linkedin.value = applied.linkedin
-  if (applied.instagram) instagram.value = applied.instagram
-  if (applied.website) website.value = applied.website
-  if (payload?.theme) onBrandTheme(payload.theme)
-  onSave({ preventDefault() {} })
 }
 
 onMounted(async () => {
@@ -1055,6 +1168,7 @@ onMounted(async () => {
   } catch {
     /* keep local preview */
   }
+  await loadAssistTeam()
 })
 </script>
 
@@ -1212,30 +1326,6 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="card-item-bg rounded-2xl p-4 space-y-3">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-sm font-semibold">Your NFC card</p>
-            <p class="text-xs text-gray-400 mt-0.5">{{ linkedCardPreviewLabel }}</p>
-            <p v-if="primaryLinkedCard?.serial" class="mt-2">
-              <span class="text-[10px] uppercase tracking-wide text-gray-500">{{ CARD_ID_LABEL }}</span>
-              <span class="block text-[11px] font-mono text-gray-400 mt-0.5">{{ primaryLinkedCard.serial }}</span>
-              <span class="block text-[10px] text-gray-500 mt-1">{{ CARD_ID_HINT_SHORT }}</span>
-            </p>
-          </div>
-        </div>
-        <div class="rounded-2xl border border-[var(--border)] bg-zinc-900/50 p-4 flex justify-center">
-          <img
-            :src="linkedCardPreviewSrc"
-            :alt="linkedCardPreviewLabel"
-            class="max-h-44 w-auto object-contain drop-shadow-lg"
-          >
-        </div>
-        <p v-if="linkedCards.length > 1" class="text-[11px] text-gray-500">
-          {{ linkedCards.length }} cards linked to this profile
-        </p>
-      </div>
-
       <!-- Personal card fields -->
       <section v-if="!isTable" class="space-y-4">
         <div class="field-group">
@@ -1276,7 +1366,6 @@ onMounted(async () => {
           </div>
           <p class="field-hint">Included as the note when people import your digital contact.</p>
         </div>
-        <BrandKitPanel @applied="onBrandKitApplied" @theme="onBrandTheme" />
       </section>
 
       <!-- Business / table card fields -->
@@ -1312,8 +1401,7 @@ onMounted(async () => {
             />
           </div>
         </div>
-        <BrandKitPanel @applied="onBrandKitApplied" @theme="onBrandTheme" />
-        <div class="field-group">
+        <div v-if="showFilledField('phone')" class="field-group">
           <label class="field-label" for="field-phone">Phone</label>
           <div class="field-shell">
             <span class="material-symbols-outlined field-icon">call</span>
@@ -1325,7 +1413,7 @@ onMounted(async () => {
           </label>
           <p class="field-hint">Stored for your account — only shown publicly if you opt in.</p>
         </div>
-        <div class="field-group">
+        <div v-if="showFilledField('workCell')" class="field-group">
           <label class="field-label" for="field-work-cell">Work cell <span class="text-gray-500 font-normal">(optional)</span></label>
           <div class="field-shell">
             <span class="material-symbols-outlined field-icon">smartphone</span>
@@ -1333,7 +1421,7 @@ onMounted(async () => {
           </div>
           <p class="field-hint">Shown on your public card when filled.</p>
         </div>
-        <div class="field-group">
+        <div v-if="showFilledField('email')" class="field-group">
           <label class="field-label" for="field-email">Email</label>
           <div class="field-shell">
             <span class="material-symbols-outlined field-icon">mail</span>
@@ -1345,7 +1433,7 @@ onMounted(async () => {
           </label>
           <p class="field-hint">Stored for your account — only shown publicly if you opt in.</p>
         </div>
-        <div class="field-group">
+        <div v-if="showFilledField('address')" class="field-group">
           <label class="field-label" for="field-address-biz">Physical address</label>
           <div class="field-shell">
             <span class="material-symbols-outlined field-icon">location_on</span>
@@ -1366,7 +1454,7 @@ onMounted(async () => {
           <p class="text-gray-500 text-xs">
             Add a link, upload a PDF, and/or upload menu page images (up to 12).
           </p>
-          <div class="field-shell">
+          <div v-if="showFilledField('menuUrl')" class="field-shell">
             <span class="material-symbols-outlined field-icon">link</span>
             <input
               id="field-menu"
@@ -1471,7 +1559,7 @@ onMounted(async () => {
           </div>
           <p :class="menuFeedbackClass">{{ menuFeedback }}</p>
         </div>
-        <div class="field-group">
+        <div v-if="showFilledField('website')" class="field-group">
           <label class="field-label" for="field-website-biz">Website</label>
           <div class="social-row">
             <div class="social-icon"><span class="material-symbols-outlined text-[20px]">language</span></div>
@@ -1479,7 +1567,7 @@ onMounted(async () => {
             <button type="button" class="social-test-btn" @click="testSocial('website')">Visit</button>
           </div>
         </div>
-        <div class="field-group">
+        <div v-if="showFilledField('googleReview')" class="field-group">
           <label class="field-label" for="field-google-review">Google Review</label>
           <div class="field-shell">
             <span class="material-symbols-outlined field-icon">star</span>
@@ -1489,7 +1577,7 @@ onMounted(async () => {
       </section>
 
       <section v-if="!isTable" class="space-y-4">
-        <div class="field-group">
+        <div v-if="showFilledField('phone')" class="field-group">
           <label class="field-label" for="field-phone-personal">Phone</label>
           <div class="field-shell">
             <span class="material-symbols-outlined field-icon">call</span>
@@ -1497,14 +1585,14 @@ onMounted(async () => {
           </div>
           <p class="field-hint">Include country code for best results</p>
         </div>
-        <div class="field-group">
+        <div v-if="showFilledField('email')" class="field-group">
           <label class="field-label" for="field-email-personal">Email</label>
           <div class="field-shell">
             <span class="material-symbols-outlined field-icon">mail</span>
             <input id="field-email-personal" v-model="email" type="email" class="field-input" placeholder="you@example.com" />
           </div>
         </div>
-        <div class="field-group">
+        <div v-if="showFilledField('address')" class="field-group">
           <label class="field-label" for="field-address">Physical address</label>
           <div class="field-shell">
             <span class="material-symbols-outlined field-icon">location_on</span>
@@ -1532,7 +1620,7 @@ onMounted(async () => {
       <section class="space-y-4">
         <p class="text-gray-500 text-xs">Enter a full link or a handle (e.g. @username). Tap Visit to verify.</p>
 
-        <div class="field-group">
+        <div v-if="showFilledField('whatsapp')" class="field-group">
           <label class="field-label">WhatsApp</label>
           <div class="social-row">
             <div class="social-icon"><span class="material-symbols-outlined text-[20px]">chat</span></div>
@@ -1556,7 +1644,7 @@ onMounted(async () => {
           </label>
         </div>
         <template v-if="!isTable">
-          <div class="field-group">
+          <div v-if="showFilledField('linkedin')" class="field-group">
             <label class="field-label">LinkedIn</label>
             <div class="social-row">
               <div class="social-icon"><span class="material-symbols-outlined text-[20px]">work</span></div>
@@ -1564,7 +1652,7 @@ onMounted(async () => {
               <button type="button" class="social-test-btn" @click="testSocial('linkedin')">Visit</button>
             </div>
           </div>
-          <div class="field-group">
+          <div v-if="showFilledField('youtube')" class="field-group">
             <label class="field-label">YouTube</label>
             <div class="social-row">
               <div class="social-icon"><span class="material-symbols-outlined text-[20px]">play_circle</span></div>
@@ -1572,7 +1660,7 @@ onMounted(async () => {
               <button type="button" class="social-test-btn" @click="testSocial('youtube')">Visit</button>
             </div>
           </div>
-          <div class="field-group">
+          <div v-if="showFilledField('facebook')" class="field-group">
             <label class="field-label">Facebook</label>
             <div class="social-row">
               <div class="social-icon"><span class="material-symbols-outlined text-[20px]">groups</span></div>
@@ -1580,7 +1668,7 @@ onMounted(async () => {
               <button type="button" class="social-test-btn" @click="testSocial('facebook')">Visit</button>
             </div>
           </div>
-          <div class="field-group">
+          <div v-if="showFilledField('x')" class="field-group">
             <label class="field-label">X (Twitter)</label>
             <div class="social-row">
               <div class="social-icon"><span class="material-symbols-outlined text-[20px]">alternate_email</span></div>
@@ -1589,7 +1677,7 @@ onMounted(async () => {
             </div>
           </div>
         </template>
-        <div class="field-group">
+        <div v-if="showFilledField('instagram')" class="field-group">
           <label class="field-label">Instagram</label>
           <div class="social-row">
             <div class="social-icon"><span class="material-symbols-outlined text-[20px]">photo_camera</span></div>
@@ -1597,7 +1685,7 @@ onMounted(async () => {
             <button type="button" class="social-test-btn" @click="testSocial('instagram')">Visit</button>
           </div>
         </div>
-        <div class="field-group">
+        <div v-if="showFilledField('tiktok')" class="field-group">
           <label class="field-label">TikTok</label>
           <div class="social-row">
             <div class="social-icon"><span class="material-symbols-outlined text-[20px]">music_note</span></div>
@@ -1605,7 +1693,7 @@ onMounted(async () => {
             <button type="button" class="social-test-btn" @click="testSocial('tiktok')">Visit</button>
           </div>
         </div>
-        <div v-if="!isTable" class="field-group">
+        <div v-if="!isTable && showFilledField('website')" class="field-group">
           <label class="field-label">Website</label>
           <div class="social-row">
             <div class="social-icon"><span class="material-symbols-outlined text-[20px]">language</span></div>
@@ -1614,6 +1702,48 @@ onMounted(async () => {
           </div>
         </div>
         <p :class="socialFeedbackClass">{{ socialFeedback }}</p>
+      </section>
+
+      <section v-if="emptyAddFields.length" class="space-y-2">
+        <p class="text-sm font-semibold">Add</p>
+        <button
+          v-for="field in emptyAddFields"
+          :key="'add-' + field.key"
+          type="button"
+          class="card-item-bg rounded-2xl px-4 py-3 w-full flex items-center gap-3 text-left"
+          @click="openAddField(field.key)"
+        >
+          <span class="material-symbols-outlined text-[20px] text-gray-300">{{ field.icon }}</span>
+          <span class="flex-1 text-sm font-medium">{{ field.label }}</span>
+          <span class="material-symbols-outlined text-[20px] text-white">add</span>
+        </button>
+      </section>
+
+      <section v-if="canUseAssist" class="space-y-2">
+        <button
+          type="button"
+          class="card-item-bg rounded-2xl px-4 py-3 w-full flex items-center gap-3 text-left"
+          @click="openPaModal"
+        >
+          <span class="material-symbols-outlined text-[20px] text-gray-300">support_agent</span>
+          <span class="flex-1 min-w-0">
+            <span class="block text-[11px] uppercase tracking-wide text-gray-500">Personal assistant</span>
+            <span class="block text-sm font-medium truncate">{{ paButtonLabel }}</span>
+          </span>
+          <span class="material-symbols-outlined text-[20px] text-white">{{ assistantProfileId || assistantEmail ? 'edit' : 'add' }}</span>
+        </button>
+        <button
+          type="button"
+          class="card-item-bg rounded-2xl px-4 py-3 w-full flex items-center gap-3 text-left"
+          @click="openStandinModal"
+        >
+          <span class="material-symbols-outlined text-[20px] text-gray-300">person_pin</span>
+          <span class="flex-1 min-w-0">
+            <span class="block text-[11px] uppercase tracking-wide text-gray-500">Stand-in</span>
+            <span class="block text-sm font-medium truncate">{{ standinButtonLabel }}</span>
+          </span>
+          <span class="material-symbols-outlined text-[20px] text-white">{{ standinProfileId ? 'edit' : 'add' }}</span>
+        </button>
       </section>
 
       <section v-if="isTable" class="space-y-3">
@@ -1941,22 +2071,6 @@ onMounted(async () => {
           <span class="material-symbols-outlined text-[18px]">logout</span>
           Log out
         </button>
-        <button
-          type="button"
-          class="w-full py-3 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 font-semibold text-sm hover:bg-red-500/25 transition-colors flex items-center justify-center gap-2"
-          @click="showDeleteModal = true"
-        >
-          <span class="material-symbols-outlined text-[18px]">delete</span>
-          Delete profile
-        </button>
-        <button
-          type="button"
-          class="w-full py-3 rounded-full border border-[var(--border)] text-gray-200 font-semibold text-sm hover:bg-white/5 transition-colors flex items-center justify-center gap-2"
-          @click="openPasswordModal"
-        >
-          <span class="material-symbols-outlined text-[18px]">lock</span>
-          Change password
-        </button>
       </div>
     </form>
   </main>
@@ -1980,65 +2094,154 @@ onMounted(async () => {
       @reset="onBannerCropReset"
       @replace="(newSrc) => { bannerCropSource = newSrc }"
     />
-    <div v-if="showPasswordModal" class="app-dialog-overlay fixed inset-0 z-[200] flex items-center justify-center p-6">
-      <div class="absolute inset-0 bg-black/70" @click="showPasswordModal = false" />
+    <div v-if="showPaModal" class="app-dialog-overlay fixed inset-0 z-[200] flex items-center justify-center p-6">
+      <div class="absolute inset-0 bg-black/70" @click="showPaModal = false" />
       <div class="relative w-full max-w-sm card-item-bg rounded-3xl p-6 shadow-2xl space-y-4">
         <div class="flex items-center justify-between gap-3">
-          <h2 class="text-lg font-bold">Change password</h2>
+          <h2 class="text-lg font-bold">Personal assistant</h2>
           <button
             type="button"
             class="w-9 h-9 rounded-full bg-zinc-700 hover:bg-zinc-600 flex items-center justify-center"
             aria-label="Close"
-            @click="showPasswordModal = false"
+            @click="showPaModal = false"
           >
             <span class="material-symbols-outlined text-[20px]">close</span>
           </button>
         </div>
+        <p class="text-xs text-gray-400 leading-relaxed">
+          Choose a teammate, or type any email. The person does not need a tap-na account yet.
+        </p>
+        <div v-if="teamMembers.length" class="space-y-2 max-h-48 overflow-y-auto">
+          <button
+            v-for="member in teamMembers"
+            :key="'pa-' + member.profileId"
+            type="button"
+            class="w-full rounded-2xl px-3 py-2.5 text-left text-sm"
+            :class="assistantProfileId === member.profileId ? 'bg-white text-black' : 'bg-zinc-800 text-gray-100'"
+            :disabled="assistSaving"
+            @click="chooseAssistant(member)"
+          >
+            {{ member.memberName || member.slug }}
+          </button>
+        </div>
+        <p v-else class="text-xs text-gray-500">No teammates to pick. You can still add an email.</p>
         <div class="field-group">
-          <label class="field-label" for="field-current-password">Current password</label>
+          <label class="field-label" for="field-pa-email">PA email</label>
           <div class="field-shell">
-            <span class="material-symbols-outlined field-icon">lock</span>
-            <input id="field-current-password" v-model="currentPassword" type="password" class="field-input" placeholder="Leave blank if not set yet" />
+            <span class="material-symbols-outlined field-icon">mail</span>
+            <input
+              id="field-pa-email"
+              v-model="paEmailDraft"
+              type="email"
+              class="field-input"
+              placeholder="assistant@example.com"
+            />
           </div>
         </div>
-        <div class="field-group">
-          <label class="field-label" for="field-new-password">New password</label>
-          <div class="field-shell">
-            <span class="material-symbols-outlined field-icon">key</span>
-            <input id="field-new-password" v-model="newPassword" type="password" class="field-input" placeholder="At least 6 characters" />
-          </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="field-confirm-password">Confirm new password</label>
-          <div class="field-shell">
-            <span class="material-symbols-outlined field-icon">verified_user</span>
-            <input id="field-confirm-password" v-model="confirmPassword" type="password" class="field-input" placeholder="Repeat new password" />
-          </div>
-        </div>
-        <p :class="loginFeedbackClass">{{ loginFeedback }}</p>
+        <p v-if="assistFeedback" class="text-xs text-center text-red-400">{{ assistFeedback }}</p>
         <button
           type="button"
-          class="w-full py-3.5 rounded-full bg-white text-black font-bold text-sm hover:bg-gray-200 transition-colors"
-          @click="saveLogin"
+          class="w-full py-3 rounded-full bg-white text-black font-bold text-sm disabled:opacity-50"
+          :disabled="assistSaving"
+          @click="saveAssistantEmail"
         >
-          Update password
+          Save email
+        </button>
+        <button
+          v-if="assistantProfileId || assistantEmail"
+          type="button"
+          class="w-full py-3 rounded-full border border-[var(--border)] text-gray-200 font-semibold text-sm"
+          :disabled="assistSaving"
+          @click="clearAssistant"
+        >
+          Clear assistant
         </button>
       </div>
     </div>
   </Teleport>
 
   <Teleport to="body">
-    <div v-if="showDeleteModal" class="app-dialog-overlay fixed inset-0 z-[200] flex items-center justify-center p-6">
-      <div class="absolute inset-0 bg-black/70" @click="showDeleteModal = false" />
-      <div class="relative w-full max-w-sm card-item-bg rounded-3xl p-6 shadow-2xl">
-        <h2 class="text-lg font-bold">Delete profile?</h2>
-        <p class="text-gray-400 text-sm mt-2">
-          Removes your profile from this device and signs you out. Your cloud account stays intact — ask an admin if you need the account permanently deleted.
-        </p>
-        <div class="mt-5 flex gap-3">
-          <button type="button" class="flex-1 py-3 rounded-full bg-zinc-700 hover:bg-zinc-600 font-semibold text-sm" @click="showDeleteModal = false">Cancel</button>
-          <button type="button" class="flex-1 py-3 rounded-full bg-red-500 hover:bg-red-600 text-white font-semibold text-sm" @click="confirmDelete">Delete profile</button>
+    <div v-if="showStandinModal" class="app-dialog-overlay fixed inset-0 z-[200] flex items-center justify-center p-6">
+      <div class="absolute inset-0 bg-black/70" @click="showStandinModal = false" />
+      <div class="relative w-full max-w-sm card-item-bg rounded-3xl p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-lg font-bold">Stand-in</h2>
+          <button
+            type="button"
+            class="w-9 h-9 rounded-full bg-zinc-700 hover:bg-zinc-600 flex items-center justify-center"
+            aria-label="Close"
+            @click="showStandinModal = false"
+          >
+            <span class="material-symbols-outlined text-[20px]">close</span>
+          </button>
         </div>
+        <p class="text-xs text-gray-400 leading-relaxed">
+          A tap opens the stand-in’s public card. Choose a teammate, then turn cover on when you are away.
+        </p>
+        <div v-if="teamMembers.length" class="space-y-2 max-h-48 overflow-y-auto">
+          <button
+            v-for="member in teamMembers"
+            :key="'si-' + member.profileId"
+            type="button"
+            class="w-full rounded-2xl px-3 py-2.5 text-left text-sm"
+            :class="standinProfileId === member.profileId ? 'bg-white text-black' : 'bg-zinc-800 text-gray-100'"
+            @click="chooseStandin(member)"
+          >
+            {{ member.memberName || member.slug }}
+          </button>
+        </div>
+        <p v-else class="text-xs text-gray-500">Add a teammate first so you can pick a stand-in.</p>
+        <label class="flex items-center gap-2 text-sm text-gray-200">
+          <input
+            v-model="standinActive"
+            type="checkbox"
+            class="rounded border-zinc-600"
+            :disabled="!standinProfileId"
+          >
+          Stand-in is covering for me now
+        </label>
+        <div class="field-group">
+          <label class="field-label" for="field-standin-note">Visitor note (optional)</label>
+          <div class="field-shell">
+            <input
+              id="field-standin-note"
+              v-model="standinNote"
+              type="text"
+              class="field-input"
+              maxlength="280"
+              placeholder="e.g. Back on 22 Sep"
+            />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="field-standin-until">Auto-end (optional)</label>
+          <div class="field-shell">
+            <input
+              id="field-standin-until"
+              v-model="standinUntil"
+              type="datetime-local"
+              class="field-input"
+            />
+          </div>
+        </div>
+        <p v-if="assistFeedback" class="text-xs text-center text-red-400">{{ assistFeedback }}</p>
+        <button
+          type="button"
+          class="w-full py-3 rounded-full bg-white text-black font-bold text-sm disabled:opacity-50"
+          :disabled="assistSaving"
+          @click="saveStandin"
+        >
+          Save stand-in
+        </button>
+        <button
+          v-if="standinProfileId"
+          type="button"
+          class="w-full py-3 rounded-full border border-[var(--border)] text-gray-200 font-semibold text-sm"
+          :disabled="assistSaving"
+          @click="clearStandin"
+        >
+          Clear stand-in
+        </button>
       </div>
     </div>
   </Teleport>

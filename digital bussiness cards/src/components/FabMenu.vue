@@ -129,6 +129,15 @@ onUnmounted(() => {
           <span class="material-symbols-outlined">ios_share</span>
           Share profile
         </button>
+        <button
+          v-if="loggedIn"
+          type="button"
+          role="menuitem"
+          @click="setOpen(false); router.push('/team')"
+        >
+          <span class="material-symbols-outlined">settings</span>
+          Settings
+        </button>
       </div>
       <button
         type="button"

@@ -2760,7 +2760,7 @@ function mapPublicCardRow(c) {
   }
 }
 
-async function publicProfile(env, row, { includeCards = false } = {}) {
+async function publicProfile(env, row, { includeCards = false, includePrivate = false } = {}) {
   if (!row) return null
   row = await clearExpiredStandin(env, row)
   const cardRows =
@@ -2839,6 +2839,8 @@ async function publicProfile(env, row, { includeCards = false } = {}) {
     )
     assistantName = String(asst?.[0]?.name || asst?.[0]?.company || '').trim()
   }
+  const assistantEmail = String(row.assistant_email || '').trim()
+  if (includePrivate && !assistantName && assistantEmail) assistantName = assistantEmail
 
   return {
     id: row.id,
@@ -2888,6 +2890,7 @@ async function publicProfile(env, row, { includeCards = false } = {}) {
     shareSlug: shareHit?.slug || '',
     assistantProfileId: row.assistant_profile_id || '',
     assistantName,
+    ...(includePrivate ? { assistantEmail } : {}),
     standinProfileId: row.standin_profile_id || '',
     standinActive,
     standinNote: row.standin_note || '',
@@ -6873,7 +6876,7 @@ async function handleApi(request, env, url, ctx) {
       prefer: 'return=minimal'
     })
 
-    const pub = await publicProfile(env, newProfile || profiles?.[0], { includeCards: true })
+    const pub = await publicProfile(env, newProfile || profiles?.[0], { includeCards: true, includePrivate: true })
     // Fire-and-forget welcome email
     sendWelcomeEmail(env, {
       email,
@@ -6929,7 +6932,7 @@ async function handleApi(request, env, url, ctx) {
         context: { kind: 'login_alert_email' }
       }))
     }
-    return json({ ok: true, token, profile: await publicProfile(env, profile, { includeCards: true }) })
+    return json({ ok: true, token, profile: await publicProfile(env, profile, { includeCards: true, includePrivate: true }) })
   }
 
   if (pathname === '/api/me/password' && method === 'PUT') {
@@ -9689,13 +9692,13 @@ async function handleApi(request, env, url, ctx) {
   if (pathname === '/api/me' && method === 'GET') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
-    return json({ ok: true, profile: await publicProfile(env, profile, { includeCards: true }) })
+    return json({ ok: true, profile: await publicProfile(env, profile, { includeCards: true, includePrivate: true }) })
   }
 
   if (pathname === '/api/app/me' && method === 'GET') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
-    const pub = await publicProfile(env, profile, { includeCards: true })
+    const pub = await publicProfile(env, profile, { includeCards: true, includePrivate: true })
     const shareSlug = String(pub?.shareSlug || '').trim()
     return json({
       ok: true,
@@ -10390,6 +10393,7 @@ async function handleApi(request, env, url, ctx) {
     const myCardType = await getProfilePersonalType(env, profile.id)
 
     let assistantProfileId = profile.assistant_profile_id || null
+    let assistantEmail = String(profile.assistant_email || '').trim()
     let standinProfileId = profile.standin_profile_id || null
     let standinActive = profile.standin_active === true
     let standinNote = profile.standin_note || ''
@@ -10398,6 +10402,8 @@ async function handleApi(request, env, url, ctx) {
     const assistFieldsTouched =
       body?.assistantProfileId !== undefined ||
       body?.assistant_profile_id !== undefined ||
+      body?.assistantEmail !== undefined ||
+      body?.assistant_email !== undefined ||
       body?.standinProfileId !== undefined ||
       body?.standin_profile_id !== undefined ||
       body?.standinActive !== undefined ||
@@ -10411,12 +10417,37 @@ async function handleApi(request, env, url, ctx) {
       if (!canUseExecutiveAssistFeatures(myCardType)) {
         return bad('Personal assistant and stand-in require an Executive Exclusive card', 403)
       }
-      if (body?.assistantProfileId !== undefined || body?.assistant_profile_id !== undefined) {
+      if (body?.assistantEmail !== undefined || body?.assistant_email !== undefined) {
+        const nextEmail = String(body.assistantEmail ?? body.assistant_email ?? '').trim().toLowerCase()
+        if (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+          return bad('Enter a valid personal assistant email', 400)
+        }
+        assistantEmail = nextEmail
+        assistantProfileId = null
+        if (nextEmail) {
+          const matches = await sb(
+            env,
+            `profiles?or=(login_email.ilike.${encodeURIComponent(nextEmail)},email.ilike.${encodeURIComponent(nextEmail)})&deleted=eq.false&select=id,disabled&limit=5`
+          )
+          const match = (matches || []).find((row) => row?.id && row.id !== profile.id && !row.disabled)
+          if (match) {
+            const teammate = await profilesShareActiveTeam(env, profile.id, match.id)
+            if (teammate) assistantProfileId = match.id
+          }
+        }
+      } else if (body?.assistantProfileId !== undefined || body?.assistant_profile_id !== undefined) {
         const nextAssistant = String(body.assistantProfileId ?? body.assistant_profile_id ?? '').trim() || null
         if (nextAssistant) {
           if (nextAssistant === profile.id) return bad('You cannot assign yourself as personal assistant', 400)
           const ok = await profilesShareActiveTeam(env, profile.id, nextAssistant)
           if (!ok) return bad('Personal assistant must be an active teammate', 400)
+          const asstRows = await sb(
+            env,
+            `profiles?id=eq.${encodeURIComponent(nextAssistant)}&select=id,email,login_email&limit=1`
+          )
+          assistantEmail = String(asstRows?.[0]?.login_email || asstRows?.[0]?.email || '').trim().toLowerCase()
+        } else {
+          assistantEmail = ''
         }
         assistantProfileId = nextAssistant
       }
@@ -10525,6 +10556,7 @@ async function handleApi(request, env, url, ctx) {
         video: body.video ?? profile.video,
         disabled: body.disabled !== undefined ? !!body.disabled : !!profile.disabled,
         assistant_profile_id: assistFieldsTouched ? assistantProfileId : (profile.assistant_profile_id || null),
+        assistant_email: assistFieldsTouched ? assistantEmail : (profile.assistant_email || ''),
         standin_profile_id: assistFieldsTouched ? standinProfileId : (profile.standin_profile_id || null),
         standin_active: assistFieldsTouched ? standinActive : profile.standin_active === true,
         standin_note: assistFieldsTouched ? standinNote : (profile.standin_note || ''),
@@ -10534,7 +10566,7 @@ async function handleApi(request, env, url, ctx) {
       prefer: 'return=minimal'
     })
     const next = await sb(env, `profiles?id=eq.${encodeURIComponent(profile.id)}&select=*`)
-    return json({ ok: true, profile: await publicProfile(env, next?.[0]) })
+    return json({ ok: true, profile: await publicProfile(env, next?.[0], { includeCards: true, includePrivate: true }) })
   }
 
   if (pathname === '/api/venue/checkins' && method === 'GET') {
@@ -11599,6 +11631,9 @@ async function handleApi(request, env, url, ctx) {
         if (assistant && !assistant.disabled) {
           hostEmails = uniqueEmails(...hostEmails, ...ownerNotifyEmails(assistant))
         }
+      }
+      if (owner?.assistant_email) {
+        hostEmails = uniqueEmails(...hostEmails, owner.assistant_email)
       }
 
       const guestReplyTo = hostEmails[0] || ownerEmail || 'welcome@tapnam.com'
