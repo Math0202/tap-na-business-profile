@@ -1706,17 +1706,19 @@ onMounted(async () => {
 
       <section v-if="emptyAddFields.length" class="space-y-2">
         <p class="text-sm font-semibold">Add</p>
-        <button
-          v-for="field in emptyAddFields"
-          :key="'add-' + field.key"
-          type="button"
-          class="card-item-bg rounded-2xl px-4 py-3 w-full flex items-center gap-3 text-left"
-          @click="openAddField(field.key)"
-        >
-          <span class="material-symbols-outlined text-[20px] text-gray-300">{{ field.icon }}</span>
-          <span class="flex-1 text-sm font-medium">{{ field.label }}</span>
-          <span class="material-symbols-outlined text-[20px] text-white">add</span>
-        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            v-for="field in emptyAddFields"
+            :key="'add-' + field.key"
+            type="button"
+            class="card-item-bg rounded-2xl px-3 py-3 w-full flex items-center gap-2 text-left min-w-0"
+            @click="openAddField(field.key)"
+          >
+            <span class="material-symbols-outlined text-[20px] text-gray-300 shrink-0">{{ field.icon }}</span>
+            <span class="flex-1 min-w-0 text-sm font-medium truncate">{{ field.label }}</span>
+            <span class="material-symbols-outlined text-[20px] text-white shrink-0">add</span>
+          </button>
+        </div>
       </section>
 
       <section v-if="canUseAssist" class="space-y-2">
