@@ -9,7 +9,8 @@ import {
   markLoggedIn,
   hashPassword,
   loadProfile,
-  isTableBusiness
+  isTableBusiness,
+  sessionPatchFromApiProfile
 } from '../lib/profileStore'
 import { apiForgotPassword, apiLogin, setApiToken } from '../lib/api'
 import {
@@ -55,55 +56,13 @@ onMounted(() => {
 })
 
 function applyProfileSession(p, passwordHash, token) {
-  saveProfile({
-    cardType: p.cardType,
-    name: p.name,
-    title: p.title,
-    company: p.company,
-    phone: p.phone,
-    email: p.email,
-    whatsapp: p.whatsapp,
-    linkedin: p.linkedin,
-    youtube: p.youtube,
-    x: p.x,
-    instagram: p.instagram,
-    tiktok: p.tiktok,
-    website: p.website,
-    address: p.address,
-    menuUrl: p.menuUrl,
-    menuPdf: p.menuPdf || '',
-    menuImages: Array.isArray(p.menuImages) ? p.menuImages : [],
-    googleReview: p.googleReview,
-    showPhone: !!p.showPhone,
-    showEmail: !!p.showEmail,
-    showCheckin: !!p.showCheckin,
-    showFeedback: !!p.showFeedback,
-    showBooking: p.showBooking !== false,
-    catalogItems: Array.isArray(p.catalogItems) ? p.catalogItems : [],
-    checkinForm: p.checkinForm && typeof p.checkinForm === 'object' ? p.checkinForm : {},
-    feedbackForm: p.feedbackForm && typeof p.feedbackForm === 'object' ? p.feedbackForm : {},
-    checkInUrl: p.checkInUrl,
-    feedbackUrl: p.feedbackUrl,
-    linkOrder: Array.isArray(p.linkOrder) ? p.linkOrder : [],
-    avatar: p.avatar || '',
-    logo: p.logo || '',
-    video: p.video || '',
-    disabled: !!p.disabled,
-    loginEmail: p.email || identifier.value.trim(),
-    loginPhone: p.phone || '',
-    passwordHash,
-    remoteProfileId: p.id,
-    shareSlug: p.shareSlug || '',
-    personalType: p.personalType || p.personal_type || '',
-    assistantProfileId: p.assistantProfileId || '',
-    assistantName: p.assistantName || '',
-    standinProfileId: p.standinProfileId || '',
-    standinActive: !!p.standinActive,
-    standinNote: p.standinNote || '',
-    standinUntil: p.standinUntil || '',
-    standinCover: p.standinCover || null,
-    bookingProfileId: p.bookingProfileId || p.id || ''
-  })
+  saveProfile(
+    sessionPatchFromApiProfile(p, {
+      passwordHash,
+      loginEmail: p.loginEmail || p.email || identifier.value.trim(),
+      loginPhone: p.loginPhone || p.phone || ''
+    })
+  )
   markLoggedIn()
   if (token) setApiToken(token)
   if (p.id && Array.isArray(p.cards) && p.cards.length) {

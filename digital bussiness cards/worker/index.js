@@ -6932,6 +6932,23 @@ async function handleApi(request, env, url, ctx) {
     return json({ ok: true, token, profile: await publicProfile(env, profile, { includeCards: true }) })
   }
 
+  if (pathname === '/api/me/password' && method === 'PUT') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const currentHash = String(body?.currentPasswordHash || '').trim().toLowerCase()
+    const nextHash = String(body?.newPasswordHash || '').trim().toLowerCase()
+    if (!/^[0-9a-f]{8}$/.test(nextHash)) return bad('Invalid new password')
+    const stored = String(profile.password_hash || '').trim().toLowerCase()
+    if (stored && stored !== currentHash) return bad('Current password is incorrect.', 401)
+    await sb(env, `profiles?id=eq.${encodeURIComponent(profile.id)}`, {
+      method: 'PATCH',
+      body: { password_hash: nextHash, updated_at: new Date().toISOString() },
+      prefer: 'return=minimal'
+    })
+    return json({ ok: true })
+  }
+
   if (pathname === '/api/auth/forgot-password' && method === 'POST') {
     const body = await readJson(request)
     const id = String(body?.identifier || body?.email || '').trim()

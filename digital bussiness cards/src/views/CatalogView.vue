@@ -10,7 +10,8 @@ import {
   saveProfile,
   isLoggedIn,
   isTableBusiness,
-  displayName
+  displayName,
+  isBdoProfile
 } from '../lib/profileStore'
 import {
   apiUpdateMe,
@@ -546,7 +547,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col items-center overflow-x-hidden">
+  <div
+    class="min-h-screen flex flex-col items-center overflow-x-hidden"
+    :class="{ 'bdo-font': isBdoProfile(publicProfile) }"
+  >
     <main class="w-full max-w-md min-h-screen flex flex-col relative z-10 pb-28 px-6 pt-8">
       <header class="pb-4">
         <BrandMark size="sm" class="mb-3" />

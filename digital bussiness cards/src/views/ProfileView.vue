@@ -20,7 +20,10 @@ import {
   normalizeSocialFields,
   resolveSocialUrl,
   publicPage,
-  normalizeMenuImages
+  normalizeMenuImages,
+  sessionPatchFromApiProfile,
+  isBdoProfile,
+  hashPassword
 } from '../lib/profileStore'
 import {
   listCardsForAccount,
@@ -33,7 +36,7 @@ import {
 import { LOCAL_ID } from '../lib/adminStore'
 import { profileShareUrl } from '../lib/shareHelpers'
 import { CARD_ID_HINT_SHORT, CARD_ID_LABEL } from '../lib/cardLabels'
-import { apiUploadAsset, apiUpdateMe, apiGetMe, ensureApiSession, getApiToken } from '../lib/api'
+import { apiUploadAsset, apiUpdateMe, apiGetMe, apiChangePassword, ensureApiSession, getApiToken } from '../lib/api'
 import {
   BUSINESS_LINK_DEFS,
   normalizeLinkOrder,
@@ -779,9 +782,43 @@ function setCustomFieldOptions(field, text) {
     .slice(0, 20)
 }
 
-function saveLogin() {
+async function saveLogin() {
   if (!newPassword.value) {
     loginFeedback.value = 'Enter a new password.'
+    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+    return
+  }
+  const current = loadProfile()
+  if (current.passwordHash) {
+    if (!currentPassword.value || hashPassword(currentPassword.value) !== current.passwordHash) {
+      loginFeedback.value = 'Current password is incorrect.'
+      loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+      return
+    }
+  }
+  if (String(newPassword.value).length < 6) {
+    loginFeedback.value = 'New password must be at least 6 characters.'
+    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+    return
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    loginFeedback.value = 'New passwords do not match.'
+    loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+    return
+  }
+  try {
+    await ensureApiSession()
+    const remote = await apiChangePassword({
+      currentPasswordHash: hashPassword(currentPassword.value || ''),
+      newPasswordHash: hashPassword(newPassword.value)
+    })
+    if (!remote.ok) {
+      loginFeedback.value = remote.error || 'Could not update password on the server.'
+      loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
+      return
+    }
+  } catch {
+    loginFeedback.value = 'Could not update password on the server.'
     loginFeedbackClass.value = 'text-xs text-center min-h-[1rem] text-red-400'
     return
   }
@@ -1006,11 +1043,7 @@ onMounted(async () => {
     const me = await apiGetMe()
     if (me.ok && me.data?.profile) {
       const p = me.data.profile
-      saveProfile({
-        personalType: p.personalType || loadProfile().personalType,
-        industry: p.industry || '',
-        vehicleFinance: p.vehicleFinance || {}
-      })
+      saveProfile(sessionPatchFromApiProfile(p))
       window.dispatchEvent(new CustomEvent('tapna-view-profile-changed'))
       if (p.id && Array.isArray(p.cards) && p.cards.length) {
         hydrateLinkedCardsFromApi(p.id, p.cards)
@@ -1026,7 +1059,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="w-full max-w-md min-h-screen mx-auto flex flex-col relative pb-32">
+  <main
+    class="w-full max-w-md min-h-screen mx-auto flex flex-col relative pb-32"
+    :class="{ 'bdo-font': isBdoProfile({ company: company, name: name }) }"
+  >
     <!-- Hero Profile Banner with Avatar in front (matches public card layout) -->
     <header class="relative w-full">
       <!-- Banner Background fitting width without stretching -->
@@ -1526,6 +1562,14 @@ onMounted(async () => {
               <div class="social-icon"><span class="material-symbols-outlined text-[20px]">work</span></div>
               <input v-model="linkedin" type="text" class="field-input" placeholder="Paste your LinkedIn profile link" />
               <button type="button" class="social-test-btn" @click="testSocial('linkedin')">Visit</button>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">YouTube</label>
+            <div class="social-row">
+              <div class="social-icon"><span class="material-symbols-outlined text-[20px]">play_circle</span></div>
+              <input v-model="youtube" type="text" class="field-input" placeholder="Channel or YouTube link" />
+              <button type="button" class="social-test-btn" @click="testSocial('youtube')">Visit</button>
             </div>
           </div>
           <div class="field-group">

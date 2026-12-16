@@ -67,6 +67,21 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+.bdo-font,
+.bdo-font h1,
+.bdo-font h2,
+.bdo-font h3,
+.bdo-font p,
+.bdo-font span:not(.material-symbols-outlined),
+.bdo-font a,
+.bdo-font button,
+.bdo-font input,
+.bdo-font textarea,
+.bdo-font label,
+.bdo-font select {
+  font-family: 'Trebuchet MS', Trebuchet, sans-serif;
+}
+
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .pt-safe { padding-top: env(safe-area-inset-top); }
 

@@ -19,13 +19,16 @@ import {
   isProfileDisabled,
   resolveSocialUrl,
   mapsSearchUrl,
-  isLoggedIn
+  isLoggedIn,
+  saveProfile,
+  sessionPatchFromApiProfile,
+  isBdoProfile
 } from '../lib/profileStore'
 import { downloadVcard, profileShareUrl, youtubeEmbedUrl, vcardPhotoLine } from '../lib/shareHelpers'
 import { ownerReachPhone } from '../lib/connectShare'
 import { preferredShareSlug, listCardsForAccount, cardImageSrc, kindLabel, personalTypeLabel } from '../lib/cardLinkStore'
 import { trackVisit, trackShare, trackClick, LOCAL_ID } from '../lib/adminStore'
-import { apiLogCardEvent, apiPublicCatalog } from '../lib/api'
+import { apiLogCardEvent, apiPublicCatalog, apiGetMe, ensureApiSession } from '../lib/api'
 import { personalPagePath } from '../lib/profilePaths'
 import { insuranceEnabled } from '../lib/insurance'
 import { prepareProfileAppInstall, promptProfileAppInstall, canInstallProfileApp, isAndroidDevice } from '../lib/profileAppInstall'
@@ -242,6 +245,30 @@ function refresh() {
   }
   loadSharedCatalogPreview()
   syncVisitorAppInstall()
+}
+
+async function hydrateOwnProfileFromApi() {
+  if (!isLoggedIn()) return
+  const mine = loadProfile()
+  const myId = String(mine.remoteProfileId || mine.id || '').trim()
+  const viewed = loadViewedProfile()
+  const viewedId = String(viewed?.remoteProfileId || viewed?.id || '').trim()
+  const viewingOwn =
+    route.path === '/me' ||
+    !viewed ||
+    !viewedId ||
+    (myId && viewedId === myId)
+  if (!viewingOwn) return
+  try {
+    await ensureApiSession()
+    const me = await apiGetMe()
+    if (me.ok && me.data?.profile) {
+      saveProfile(sessionPatchFromApiProfile(me.data.profile))
+      profile.value = loadProfile()
+    }
+  } catch {
+    /* keep local profile */
+  }
 }
 
 function syncVisitorAppInstall() {
@@ -490,6 +517,7 @@ function onVisibilityChange() {
 
 onMounted(() => {
   refresh()
+  hydrateOwnProfileFromApi()
   visitStartedAt.value = Date.now()
   dwellSent = false
   if (!deleted.value && !disabled.value) trackVisit(LOCAL_ID)
@@ -524,7 +552,10 @@ watch(() => route.path, () => {
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col items-center overflow-x-hidden">
+  <div
+    class="min-h-screen flex flex-col items-center overflow-x-hidden"
+    :class="{ 'bdo-font': isBdoProfile(profile) }"
+  >
     <PageBanner :src="bannerSrc" />
     <main class="w-full max-w-md min-h-screen flex flex-col relative z-10 pb-32">
       <section class="relative w-full">
@@ -692,6 +723,16 @@ watch(() => route.path, () => {
             track-key="linkedin"
             :detail="contactDetail('linkedin', profile.linkedin)"
             :href="filledHref(profile.linkedin, 'linkedin')"
+            :external="true"
+            @track="onLinkTrack"
+          />
+          <LinkRow
+            v-if="filledHref(profile.youtube, 'youtube')"
+            icon="youtube"
+            label="YouTube"
+            track-key="youtube"
+            :detail="contactDetail('youtube', profile.youtube)"
+            :href="filledHref(profile.youtube, 'youtube')"
             :external="true"
             @track="onLinkTrack"
           />

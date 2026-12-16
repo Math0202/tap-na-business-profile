@@ -130,6 +130,79 @@ export function loadPublicProfile() {
   return loadViewedProfile() || loadProfile()
 }
 
+/** True when this card belongs to BDO Namibia (company branding / Trebuchet MS). */
+export function isBdoProfile(profile) {
+  const company = String(profile?.company || '')
+  const name = String(profile?.name || '')
+  return /\bBDO\b/i.test(company) || /\bBDO\b/i.test(name)
+}
+
+/**
+ * Fields to copy from a live `/api/me` or login profile into localStorage.
+ * Keeps banner, bio, socials, and work cell so the owner sees the same card they published.
+ */
+export function sessionPatchFromApiProfile(p, extras = {}) {
+  if (!p || typeof p !== 'object') return {}
+  const patch = {
+    cardType: p.cardType === 'table' ? 'table' : 'personal',
+    name: p.name || '',
+    title: p.title || '',
+    company: p.company || '',
+    phone: p.phone || '',
+    workCell: p.workCell || p.work_cell || '',
+    email: p.email || '',
+    whatsapp: p.whatsapp || '',
+    linkedin: p.linkedin || '',
+    youtube: p.youtube || '',
+    x: p.x || '',
+    facebook: p.facebook || '',
+    instagram: p.instagram || '',
+    tiktok: p.tiktok || '',
+    website: p.website || '',
+    address: p.address || '',
+    menuUrl: p.menuUrl || '',
+    menuPdf: p.menuPdf || '',
+    menuImages: Array.isArray(p.menuImages) ? p.menuImages : [],
+    googleReview: p.googleReview || '',
+    showPhone: !!p.showPhone,
+    showEmail: !!p.showEmail,
+    showCheckin: !!p.showCheckin,
+    showFeedback: !!p.showFeedback,
+    showBooking: p.showBooking !== false,
+    catalogItems: Array.isArray(p.catalogItems) ? p.catalogItems : [],
+    checkinForm: p.checkinForm && typeof p.checkinForm === 'object' ? p.checkinForm : {},
+    feedbackForm: p.feedbackForm && typeof p.feedbackForm === 'object' ? p.feedbackForm : {},
+    checkInUrl: p.checkInUrl || '',
+    feedbackUrl: p.feedbackUrl || '',
+    linkOrder: Array.isArray(p.linkOrder) ? p.linkOrder : [],
+    avatar: p.avatar || '',
+    logo: p.logo || '',
+    banner: p.banner || '',
+    bio: p.bio || '',
+    video: p.video || '',
+    disabled: !!p.disabled,
+    loginEmail: extras.loginEmail || p.loginEmail || p.email || '',
+    loginPhone: extras.loginPhone || p.loginPhone || p.phone || '',
+    remoteProfileId: p.id || '',
+    shareSlug: p.shareSlug || extras.shareSlug || '',
+    personalType: p.personalType || p.personal_type || '',
+    industry: p.industry || '',
+    vehicleFinance: p.vehicleFinance || {},
+    assistantProfileId: p.assistantProfileId || '',
+    assistantName: p.assistantName || '',
+    standinProfileId: p.standinProfileId || '',
+    standinActive: !!p.standinActive,
+    standinNote: p.standinNote || '',
+    standinUntil: p.standinUntil || '',
+    standinCover: p.standinCover || null,
+    bookingProfileId: p.bookingProfileId || p.id || '',
+    brandTheme: p.brandTheme || null,
+    brandKit: p.brandKit || null
+  }
+  if (extras.passwordHash) patch.passwordHash = extras.passwordHash
+  return patch
+}
+
 export function saveProfile(data) {
   const current = loadProfile()
   const next = Object.assign({}, current, data, { deleted: false })

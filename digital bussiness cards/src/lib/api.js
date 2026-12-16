@@ -706,6 +706,10 @@ export function apiUpdateMe(profile) {
   return request('/api/me', { method: 'PUT', body: profile })
 }
 
+export function apiChangePassword(payload) {
+  return request('/api/me/password', { method: 'PUT', body: payload })
+}
+
 // ---- Venue customer data ----
 
 export function apiSubmitCheckin(payload) {
