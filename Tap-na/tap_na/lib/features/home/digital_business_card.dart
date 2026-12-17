@@ -443,14 +443,22 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
+String? _absoluteMediaUrl(String? raw) {
+  if (raw == null) return null;
+  var value = raw.trim();
+  if (value.isEmpty || value.startsWith('data:')) return null;
+  if (value.startsWith('//')) return 'https:$value';
+  if (value.startsWith('http://') || value.startsWith('https://')) return value;
+  if (value.startsWith('/')) return '${AppConstants.baseUrl}$value';
+  return '${AppConstants.baseUrl}/$value';
+}
+
 String? _faceBanner(BusinessCardFace face) {
   final local = face.localBannerPath?.trim();
   if (local != null && local.isNotEmpty && File(local).existsSync()) {
     return local;
   }
-  final url = face.bannerUrl?.trim();
-  if (url != null && url.isNotEmpty) return url;
-  return null;
+  return _absoluteMediaUrl(face.bannerUrl);
 }
 
 String? _profileCountry(ProfileData profile) {
@@ -509,19 +517,32 @@ class _CardAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final faceLocal = face.localAvatarPath;
-    final faceUrl = face.avatarUrl;
-    final path = (faceLocal != null && faceLocal.isNotEmpty)
-        ? faceLocal
-        : profile.localImagePath;
-    final url = (faceUrl != null && faceUrl.trim().isNotEmpty)
-        ? faceUrl
-        : profile.profileImageUrl;
+    // Prefer this face's own photo (local, then URL) before the shared profile
+    // cache — same order as banner. Otherwise a primary localImagePath shadows
+    // card 2+'s uploaded avatarUrl and the photo only appears in the editor.
     ImageProvider? image;
-    if (path != null && path.isNotEmpty && File(path).existsSync()) {
-      image = FileImage(File(path));
-    } else if (url != null && url.trim().isNotEmpty) {
-      image = NetworkImage(url.trim());
+    final faceLocal = face.localAvatarPath?.trim();
+    if (faceLocal != null &&
+        faceLocal.isNotEmpty &&
+        File(faceLocal).existsSync()) {
+      image = FileImage(File(faceLocal));
+    } else {
+      final faceUrl = _absoluteMediaUrl(face.avatarUrl);
+      if (faceUrl != null) {
+        image = NetworkImage(faceUrl);
+      } else {
+        final profileLocal = profile.localImagePath?.trim();
+        if (profileLocal != null &&
+            profileLocal.isNotEmpty &&
+            File(profileLocal).existsSync()) {
+          image = FileImage(File(profileLocal));
+        } else {
+          final profileUrl = _absoluteMediaUrl(profile.profileImageUrl);
+          if (profileUrl != null) {
+            image = NetworkImage(profileUrl);
+          }
+        }
+      }
     }
 
     final name = (face.name?.trim().isNotEmpty ?? false)
