@@ -96,7 +96,7 @@ class DigitalBusinessCard extends StatelessWidget {
                   final h = constraints.maxHeight;
                   final bannerH = h * 0.28;
                   final avatar = (h * 0.17).clamp(64.0, 88.0);
-                  final qrSize = (h * 0.32).clamp(120.0, 168.0);
+                  final qrSize = (h * 0.24).clamp(96.0, 128.0);
 
                   return Stack(
                     children: [
@@ -305,89 +305,80 @@ class DigitalBusinessCard extends StatelessWidget {
                                 ),
                               ],
                               const Spacer(flex: 2),
-                              Flexible(
-                                child: Align(
-                                  alignment: Alignment.center,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Transform.translate(
-                                      offset: Offset(0, -(h * 0.035)),
-                                      child: Container(
-                                        width: qrSize + 24,
-                                        padding: const EdgeInsets.fromLTRB(
-                                          10,
-                                          10,
-                                          10,
-                                          8,
+                              Align(
+                                alignment: Alignment.center,
+                                child: Transform.translate(
+                                  offset: Offset(0, -(h * 0.035)),
+                                  child: Container(
+                                    width: qrSize + 24,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      10,
+                                      10,
+                                      10,
+                                      8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: border,
+                                        width: 1.4,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SizedBox(
+                                          width: qrSize,
+                                          height: qrSize,
+                                          child: qrData.isEmpty
+                                              ? Icon(
+                                                  Icons.qr_code_2,
+                                                  color: muted,
+                                                  size: qrSize * 0.45,
+                                                )
+                                              : Builder(
+                                                  builder: (context) {
+                                                    final ink =
+                                                        AppConstants.isDark(
+                                                      context,
+                                                    )
+                                                            ? Colors.white
+                                                            : Colors.black;
+                                                    return QrImageView(
+                                                      data: qrData,
+                                                      version: QrVersions.auto,
+                                                      backgroundColor:
+                                                          Colors.transparent,
+                                                      eyeStyle: QrEyeStyle(
+                                                        eyeShape:
+                                                            QrEyeShape.circle,
+                                                        color: ink,
+                                                      ),
+                                                      dataModuleStyle:
+                                                          QrDataModuleStyle(
+                                                        dataModuleShape:
+                                                            QrDataModuleShape
+                                                                .circle,
+                                                        color: ink,
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
                                         ),
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          border: Border.all(
-                                            color: border,
-                                            width: 1.4,
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Scan to share card',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: muted,
+                                            fontSize: (h * 0.022).clamp(
+                                              10.0,
+                                              11.5,
+                                            ),
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            SizedBox(
-                                              width: qrSize,
-                                              height: qrSize,
-                                              child: qrData.isEmpty
-                                                  ? Icon(
-                                                      Icons.qr_code_2,
-                                                      color: muted,
-                                                      size: qrSize * 0.45,
-                                                    )
-                                                  : Builder(
-                                                      builder: (context) {
-                                                        final ink =
-                                                            AppConstants
-                                                                    .isDark(
-                                                          context,
-                                                        )
-                                                                ? Colors.white
-                                                                : Colors.black;
-                                                        return QrImageView(
-                                                          data: qrData,
-                                                          version:
-                                                              QrVersions.auto,
-                                                          backgroundColor:
-                                                              Colors
-                                                                  .transparent,
-                                                          eyeStyle: QrEyeStyle(
-                                                            eyeShape: QrEyeShape
-                                                                .circle,
-                                                            color: ink,
-                                                          ),
-                                                          dataModuleStyle:
-                                                              QrDataModuleStyle(
-                                                            dataModuleShape:
-                                                                QrDataModuleShape
-                                                                    .circle,
-                                                            color: ink,
-                                                          ),
-                                                        );
-                                                      },
-                                                    ),
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              'Scan to share card',
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                color: muted,
-                                                fontSize: (h * 0.022).clamp(
-                                                  10.0,
-                                                  11.5,
-                                                ),
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
+                                      ],
                                     ),
                                   ),
                                 ),
