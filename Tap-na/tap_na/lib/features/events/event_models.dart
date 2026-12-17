@@ -1,5 +1,11 @@
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
+enum ParticipantRole { sponsor, partner, exhibitor, delegate }
+
+enum ChatStatus { pending, accepted, declined }
+
+enum ChatDirection { incoming, outgoing }
+
 class EventItem {
   const EventItem({
     required this.id,
@@ -7,6 +13,7 @@ class EventItem {
     required this.venue,
     required this.dateLabel,
     required this.blurb,
+    required this.imageUrl,
   });
 
   final String id;
@@ -14,6 +21,7 @@ class EventItem {
   final String venue;
   final String dateLabel;
   final String blurb;
+  final String imageUrl;
 }
 
 class EventFeature {
@@ -30,6 +38,154 @@ class EventFeature {
   final lucide.LucideAnimatedIconData icon;
 }
 
+class EventParticipant {
+  const EventParticipant({
+    required this.id,
+    required this.name,
+    required this.company,
+    required this.role,
+    this.title = '',
+  });
+
+  final String id;
+  final String name;
+  final String company;
+  final ParticipantRole role;
+  final String title;
+
+  String get roleLabel {
+    switch (role) {
+      case ParticipantRole.sponsor:
+        return 'Sponsor';
+      case ParticipantRole.partner:
+        return 'Partner';
+      case ParticipantRole.exhibitor:
+        return 'Exhibitor';
+      case ParticipantRole.delegate:
+        return 'Delegate';
+    }
+  }
+}
+
+class EventProduct {
+  const EventProduct({
+    required this.id,
+    required this.name,
+    required this.company,
+    required this.category,
+  });
+
+  final String id;
+  final String name;
+  final String company;
+  final String category;
+}
+
+class MatchLead {
+  const MatchLead({
+    required this.id,
+    required this.name,
+    required this.company,
+    required this.reason,
+    required this.scoreLabel,
+  });
+
+  final String id;
+  final String name;
+  final String company;
+  final String reason;
+  final String scoreLabel;
+}
+
+class ProgrammeSession {
+  const ProgrammeSession({
+    required this.id,
+    required this.title,
+    required this.timeLabel,
+    required this.venue,
+    required this.speaker,
+  });
+
+  final String id;
+  final String title;
+  final String timeLabel;
+  final String venue;
+  final String speaker;
+}
+
+class FloorZone {
+  const FloorZone({
+    required this.id,
+    required this.name,
+    required this.hall,
+    required this.note,
+  });
+
+  final String id;
+  final String name;
+  final String hall;
+  final String note;
+}
+
+class TapConnection {
+  const TapConnection({
+    required this.id,
+    required this.name,
+    required this.company,
+    required this.tappedAtLabel,
+  });
+
+  final String id;
+  final String name;
+  final String company;
+  final String tappedAtLabel;
+}
+
+class ChatMessage {
+  ChatMessage({
+    required this.id,
+    required this.text,
+    required this.fromMe,
+    required this.sentAt,
+  });
+
+  final String id;
+  final String text;
+  final bool fromMe;
+  final DateTime sentAt;
+}
+
+class EventChatRoom {
+  EventChatRoom({
+    required this.id,
+    required this.eventId,
+    required this.peerId,
+    required this.peerName,
+    required this.peerCompany,
+    required this.direction,
+    required this.status,
+    this.topic = '',
+    this.meetTimeLabel,
+    this.meetVenue,
+    List<ChatMessage>? messages,
+  }) : messages = List<ChatMessage>.from(messages ?? const []);
+
+  final String id;
+  final String eventId;
+  final String peerId;
+  final String peerName;
+  final String peerCompany;
+  final ChatDirection direction;
+  ChatStatus status;
+  final String topic;
+  String? meetTimeLabel;
+  String? meetVenue;
+  final List<ChatMessage> messages;
+
+  bool get isPending => status == ChatStatus.pending;
+  bool get isAccepted => status == ChatStatus.accepted;
+}
+
 const mockEvents = <EventItem>[
   EventItem(
     id: 'africa-tech-summit',
@@ -38,6 +194,8 @@ const mockEvents = <EventItem>[
     dateLabel: '12-14 Mar 2026',
     blurb:
         'Connect with sponsors, exhibitors, investors, and partners across African tech.',
+    imageUrl:
+        'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1200&q=80',
   ),
   EventItem(
     id: 'east-africa-trade-expo',
@@ -46,6 +204,8 @@ const mockEvents = <EventItem>[
     dateLabel: '5-7 May 2026',
     blurb:
         'B2B matchmaking for manufacturers, distributors, and growth-stage buyers.',
+    imageUrl:
+        'https://images.unsplash.com/photo-1511578314322-379afb476865?w=1200&q=80',
   ),
   EventItem(
     id: 'fintech-connect',
@@ -54,6 +214,8 @@ const mockEvents = <EventItem>[
     dateLabel: '18-19 Jun 2026',
     blurb:
         'Meet founders, banks, and investors shaping the next wave of payments.',
+    imageUrl:
+        'https://images.unsplash.com/photo-1556761175-5973dc0f32e7?w=1200&q=80',
   ),
   EventItem(
     id: 'green-energy-forum',
@@ -62,6 +224,8 @@ const mockEvents = <EventItem>[
     dateLabel: '2-3 Sep 2026',
     blurb:
         'Discover products, services, and partners in renewable energy and climate tech.',
+    imageUrl:
+        'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=1200&q=80',
   ),
 ];
 
@@ -70,15 +234,20 @@ const eventFeatures = <EventFeature>[
     id: 'participants',
     title: 'Participants',
     description:
-        'Browse profiles of sponsors, exhibitors, investors, and partners at this event.',
+        'Browse sponsors, partners, exhibitors, and delegates at this event.',
     icon: lucide.users,
   ),
   EventFeature(
     id: 'meet-requests',
     title: 'Meet requests',
-    description:
-        'Request a meeting with a reason, chat, time, venue, reminders, and calendar.',
+    description: 'Pending requests and scheduled meetings.',
     icon: lucide.calendar_days,
+  ),
+  EventFeature(
+    id: 'my-network',
+    title: 'My Network',
+    description: 'Chat rooms, taps, and connections for this event.',
+    icon: lucide.heart_handshake,
   ),
   EventFeature(
     id: 'products-services',
@@ -90,7 +259,7 @@ const eventFeatures = <EventFeature>[
     id: 'matchmaking',
     title: 'Matchmaking',
     description:
-        'Get matched with leads and prospects based on your interests, products, and services.',
+        'Get matched with leads and prospects based on your interests.',
     icon: lucide.sparkles,
   ),
   EventFeature(
@@ -113,3 +282,23 @@ const eventFeatures = <EventFeature>[
     icon: lucide.smartphone_nfc,
   ),
 ];
+
+EventItem? eventById(String id) {
+  for (final event in mockEvents) {
+    if (event.id == id) return event;
+  }
+  return null;
+}
+
+String participantRoleLabel(ParticipantRole role) {
+  switch (role) {
+    case ParticipantRole.sponsor:
+      return 'Sponsor';
+    case ParticipantRole.partner:
+      return 'Partner';
+    case ParticipantRole.exhibitor:
+      return 'Exhibitor';
+    case ParticipantRole.delegate:
+      return 'Delegate';
+  }
+}

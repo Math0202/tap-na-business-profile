@@ -57,8 +57,8 @@ class _EventTile extends StatelessWidget {
     return Material(
       color: AppConstants.cardColor(context),
       borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -66,11 +66,24 @@ class _EventTile extends StatelessWidget {
             ),
           );
         },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          child: Row(
-            children: [
-              Expanded(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 96,
+              height: 96,
+              child: Image.network(
+                event.imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => ColoredBox(
+                  color: AppConstants.elevatedColor(context),
+                  child: Icon(Icons.event, color: muted),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -78,7 +91,7 @@ class _EventTile extends StatelessWidget {
                       event.name,
                       style: TextStyle(
                         color: text,
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -87,7 +100,7 @@ class _EventTile extends StatelessWidget {
                       '${event.dateLabel} · ${event.venue}',
                       style: TextStyle(
                         color: muted,
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -101,10 +114,12 @@ class _EventTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              TapIcon(lucide.chevron_right, color: muted, size: 20),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 36, right: 8),
+              child: TapIcon(lucide.chevron_right, color: muted, size: 20),
+            ),
+          ],
         ),
       ),
     );
