@@ -96,7 +96,7 @@ class DigitalBusinessCard extends StatelessWidget {
                   final h = constraints.maxHeight;
                   final bannerH = h * 0.28;
                   final avatar = (h * 0.17).clamp(64.0, 88.0);
-                  final qrSize = (h * 0.24).clamp(64.0, 128.0);
+                  final qrSize = (h * 0.24).clamp(96.0, 128.0);
 
                   return Stack(
                     children: [
