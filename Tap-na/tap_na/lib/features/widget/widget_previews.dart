@@ -297,6 +297,15 @@ class _QrPlate extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   backgroundColor: Colors.white,
                   errorCorrectionLevel: QrErrorCorrectLevel.H,
+                  // Match digital business card: circular eyes + dots.
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.circle,
+                    color: Colors.black,
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.circle,
+                    color: Colors.black,
+                  ),
                 ),
           Container(
             width: iconSize * 0.55,
