@@ -4,7 +4,6 @@ import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.cardemulation.HostApduService
 import android.os.Bundle
-import java.nio.charset.StandardCharsets
 import java.util.Arrays
 
 class NdefHostApduService : HostApduService() {
@@ -81,8 +80,8 @@ class NdefHostApduService : HostApduService() {
         )
 
         private fun ndefFile(): ByteArray {
-            val text = payload.ifBlank { "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Tap Na\r\nEND:VCARD" }
-            val record = NdefRecord.createMime("text/vcard", text.toByteArray(StandardCharsets.UTF_8))
+            val url = payload.trim().ifBlank { "https://tapnam.com" }
+            val record = NdefRecord.createUri(url)
             val message = NdefMessage(record)
             val bytes = message.toByteArray()
             val file = ByteArray(bytes.size + 2)

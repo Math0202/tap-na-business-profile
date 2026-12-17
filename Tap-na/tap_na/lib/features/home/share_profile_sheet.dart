@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -5,6 +7,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
+import '../nfc/nfc_share.dart';
+import '../nfc/tap_share_sheet.dart';
 
 Future<void> showShareProfileSheet(
   BuildContext context, {
@@ -23,15 +27,36 @@ Future<void> showShareProfileSheet(
   );
 }
 
-class ShareProfileSheet extends StatelessWidget {
+class ShareProfileSheet extends StatefulWidget {
   const ShareProfileSheet({super.key, required this.url, required this.name});
 
   final String url;
   final String name;
 
-  String get _message => url.isEmpty
+  @override
+  State<ShareProfileSheet> createState() => _ShareProfileSheetState();
+}
+
+class _ShareProfileSheetState extends State<ShareProfileSheet> {
+  String get _message => widget.url.isEmpty
       ? 'Check out this digital business card on tap-na.'
-      : 'Check out this digital business card: $url';
+      : 'Check out this digital business card: ${widget.url}';
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isAndroid && widget.url.trim().isNotEmpty) {
+      NfcShare.armUrlShare(widget.url);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isAndroid) {
+      NfcShare.clearAndroidPayload();
+    }
+    super.dispose();
+  }
 
   Future<void> _open(String href) async {
     final uri = Uri.parse(href);
@@ -42,9 +67,17 @@ class ShareProfileSheet extends StatelessWidget {
     await SharePlus.instance.share(
       ShareParams(
         text: _message,
-        subject: '$name \u2014 Digital Business Card',
+        subject: '${widget.name} \u2014 Digital Business Card',
       ),
     );
+  }
+
+  Future<void> _tapPhones() async {
+    await showTapShareSheet(context, url: widget.url);
+    if (!mounted) return;
+    if (Platform.isAndroid && widget.url.trim().isNotEmpty) {
+      await NfcShare.armUrlShare(widget.url);
+    }
   }
 
   @override
@@ -54,6 +87,8 @@ class ShareProfileSheet extends StatelessWidget {
     final border = AppConstants.borderColor(context);
     final ink = AppConstants.isDark(context) ? Colors.white : Colors.black;
     final bottom = MediaQuery.paddingOf(context).bottom;
+    final url = widget.url;
+    final name = widget.name;
 
     return SafeArea(
       child: Padding(
@@ -93,7 +128,7 @@ class ShareProfileSheet extends StatelessWidget {
                 ],
               ),
               Text(
-                'Scan to open this profile.',
+                'Scan to open this profile, or tap phones to open it in their browser.',
                 style: TextStyle(color: muted, fontSize: 13),
               ),
               const SizedBox(height: 16),
@@ -144,6 +179,12 @@ class ShareProfileSheet extends StatelessWidget {
                 childAspectRatio: 0.78,
                 children: [
                   _Channel(
+                    label: 'Tap',
+                    color: const Color(0xFF111111),
+                    icon: Icons.nfc,
+                    onTap: _tapPhones,
+                  ),
+                  _Channel(
                     label: 'WhatsApp',
                     color: const Color(0xFF25D366),
                     icon: Icons.chat,
@@ -189,14 +230,6 @@ class ShareProfileSheet extends StatelessWidget {
                     icon: Icons.alternate_email,
                     onTap: () => _open(
                       'https://twitter.com/intent/tweet?text=${Uri.encodeComponent(_message)}&url=${Uri.encodeComponent(url)}',
-                    ),
-                  ),
-                  _Channel(
-                    label: 'Facebook',
-                    color: const Color(0xFF1877F2),
-                    icon: Icons.facebook,
-                    onTap: () => _open(
-                      'https://www.facebook.com/sharer/sharer.php?u=${Uri.encodeComponent(url)}',
                     ),
                   ),
                   _Channel(

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -8,6 +10,8 @@ import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/models/vcard.dart';
 import '../../core/services/wallet_card_service.dart';
+import '../nfc/nfc_share.dart';
+import '../nfc/tap_share_sheet.dart';
 
 Future<void> showShareCardSheet(
   BuildContext context, {
@@ -67,6 +71,31 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
   String get _message => _url.isEmpty
       ? 'Check out my digital business card on tap-na.'
       : 'Check out my digital business card: $_url';
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isAndroid && _url.isNotEmpty) {
+      NfcShare.armUrlShare(_url);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isAndroid) {
+      NfcShare.clearAndroidPayload();
+    }
+    super.dispose();
+  }
+
+  Future<void> _tapPhones() async {
+    await showTapShareSheet(context, url: _url);
+    if (!mounted) return;
+    // Re-arm after the tap sheet closes so sharing stays live here.
+    if (Platform.isAndroid && _url.isNotEmpty) {
+      await NfcShare.armUrlShare(_url);
+    }
+  }
 
   Future<void> _shareSystem() async {
     await SharePlus.instance.share(
@@ -223,6 +252,11 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
                 ),
               ),
               const SizedBox(height: 16),
+              _ShareActionTile(
+                icon: Icons.nfc,
+                label: 'Tap phones to share',
+                onTap: _tapPhones,
+              ),
               _ShareActionTile(
                 icon: Icons.ios_share,
                 label: 'Share Your Card',
