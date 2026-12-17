@@ -7,6 +7,7 @@ import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
 import '../contacts/contacts_page.dart';
+import '../events/events_page.dart';
 import '../home/cards_page.dart';
 import '../notes/note_recording_session.dart';
 import '../notes/notes_page.dart';
@@ -14,6 +15,15 @@ import '../notes/record_note_page.dart';
 import '../notes/recording_floater.dart';
 import '../scan/scan_page.dart';
 import '../settings/settings_page.dart';
+
+/// Bottom-nav tab indices for [AppShell].
+abstract final class _ShellTab {
+  static const cards = 0;
+  static const scan = 1;
+  static const events = 2;
+  static const notes = 3;
+  static const contacts = 4;
+}
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -83,14 +93,14 @@ class _AppShellState extends State<AppShell> {
     _floaterKey.currentState?.minimize();
     setState(() {
       _index = next;
-      if (next != 2) _immersive = false;
+      if (next != _ShellTab.notes) _immersive = false;
     });
   }
 
   void _openActiveRecording() {
     final note = NoteRecordingSession.instance.note;
     if (note == null) return;
-    _selectTab(2);
+    _selectTab(_ShellTab.notes);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final nav = _notesNavKey.currentState;
       if (nav == null) return;
@@ -113,10 +123,35 @@ class _AppShellState extends State<AppShell> {
       Navigator.of(context).pop();
       return;
     }
-    if (_index != 0) {
-      _selectTab(0);
+    if (_index != _ShellTab.cards) {
+      _selectTab(_ShellTab.cards);
     }
   }
+
+  String? get _headerTitle {
+    switch (_index) {
+      case _ShellTab.cards:
+        return 'Cards';
+      case _ShellTab.events:
+        return 'Events';
+      default:
+        return null;
+    }
+  }
+
+  TextEditingController? get _headerSearch {
+    switch (_index) {
+      case _ShellTab.notes:
+        return _noteSearch;
+      case _ShellTab.contacts:
+        return _contactSearch;
+      default:
+        return null;
+    }
+  }
+
+  String get _headerSearchHint =>
+      _index == _ShellTab.contacts ? 'Search contact' : 'Find my ai note';
 
   void _showNotifications() {
     final text = AppConstants.textColor(context);
@@ -158,7 +193,7 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final iconColor = AppConstants.textColor(context);
-    final showChrome = _index != 1 && !_immersive;
+    final showChrome = _index != _ShellTab.scan && !_immersive;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final floaterBottom = showChrome ? 96.0 + bottomInset : 24.0 + bottomInset;
     return PopScope(
@@ -183,28 +218,27 @@ class _AppShellState extends State<AppShell> {
           ? _FixedGlassHeader(
               iconColor: iconColor,
               onNotifications: _showNotifications,
-              title: _index == 0 ? 'Cards' : null,
-              search: _index == 2
-                  ? _noteSearch
-                  : (_index == 3 ? _contactSearch : null),
-              searchHint: _index == 3 ? 'Search contact' : 'Find my ai note',
+              title: _headerTitle,
+              search: _headerSearch,
+              searchHint: _headerSearchHint,
             )
           : null,
       body: Stack(
         children: [
           Positioned.fill(
             child: switch (_index) {
-              0 => CardsPage(
+              _ShellTab.cards => CardsPage(
                 profile: widget.profile,
                 errorMessage: widget.errorMessage,
                 offline: widget.offline,
                 onProfileUpdated: widget.onProfileUpdated,
               ),
-              1 => ScanPage(
-                onBack: () => _selectTab(0),
-                onContactSaved: (_) => _selectTab(3),
+              _ShellTab.scan => ScanPage(
+                onBack: () => _selectTab(_ShellTab.cards),
+                onContactSaved: (_) => _selectTab(_ShellTab.contacts),
               ),
-              2 => NotesPage(
+              _ShellTab.events => const EventsPage(),
+              _ShellTab.notes => NotesPage(
                 search: _noteSearch,
                 navigatorKey: _notesNavKey,
                 onImmersiveChanged: (immersive) {
@@ -245,6 +279,7 @@ class _NavDestination {
 const _destinations = <_NavDestination>[
   _NavDestination(lucide.id_card, 'Cards'),
   _NavDestination(lucide.scan_text, 'Scan'),
+  _NavDestination(lucide.calendar_days, 'Events'),
   _NavDestination(lucide.mic, 'AI Notetaker'),
   _NavDestination(lucide.users, 'Contacts'),
 ];
@@ -380,8 +415,8 @@ class _GlassNavItemState extends State<_GlassNavItem> {
                   style: TextStyle(
                     color: color,
                     fontSize: widget.destination.label == 'AI Notetaker'
-                        ? 8.5
-                        : 9.5,
+                        ? 7.5
+                        : 8.5,
                     fontWeight: FontWeight.w600,
                     height: 1.1,
                   ),

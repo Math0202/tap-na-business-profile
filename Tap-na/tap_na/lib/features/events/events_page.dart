@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
+
+import '../../core/app_constants.dart';
+import '../../core/tap_icon.dart';
+import 'event_detail_page.dart';
+import 'event_models.dart';
+
+class EventsPage extends StatelessWidget {
+  const EventsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final navClearance = 120 + bottomInset;
+    return Scaffold(
+      backgroundColor: AppConstants.backgroundColor(context),
+      extendBody: true,
+      body: SafeArea(
+        bottom: false,
+        child: mockEvents.isEmpty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Text(
+                    'No events yet.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppConstants.textSecondaryColor(context),
+                    ),
+                  ),
+                ),
+              )
+            : ListView.separated(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, navClearance),
+                itemCount: mockEvents.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final event = mockEvents[index];
+                  return _EventTile(event: event);
+                },
+              ),
+      ),
+    );
+  }
+}
+
+class _EventTile extends StatelessWidget {
+  const _EventTile({required this.event});
+
+  final EventItem event;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppConstants.textColor(context);
+    final muted = AppConstants.textSecondaryColor(context);
+    return Material(
+      color: AppConstants.cardColor(context),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => EventDetailPage(event: event),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      event.name,
+                      style: TextStyle(
+                        color: text,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${event.dateLabel} · ${event.venue}',
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      event.blurb,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted, fontSize: 12, height: 1.3),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              TapIcon(lucide.chevron_right, color: muted, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
