@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_constants.dart';
 import 'event_demo_store.dart';
+import 'event_media_widgets.dart';
 import 'event_models.dart';
 
 class EventChatPage extends StatefulWidget {
@@ -61,6 +62,11 @@ class _EventChatPageState extends State<EventChatPage> {
         final canChat = room.isAccepted;
         final showAccept =
             room.isPending && room.direction == ChatDirection.incoming;
+        final avatar = _store.avatarForPeer(
+          widget.event.id,
+          room.peerId,
+          peerName: room.peerName,
+        );
 
         return Scaffold(
           backgroundColor: AppConstants.backgroundColor(context),
@@ -68,20 +74,32 @@ class _EventChatPageState extends State<EventChatPage> {
             backgroundColor: AppConstants.backgroundColor(context),
             foregroundColor: text,
             elevation: 0,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            title: Row(
               children: [
-                Text(
-                  room.peerName,
-                  style: TextStyle(
-                    color: text,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
+                EventAvatar(
+                  name: room.peerName,
+                  url: avatar,
+                  size: 36,
                 ),
-                Text(
-                  room.peerCompany,
-                  style: TextStyle(color: muted, fontSize: 12),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        room.peerName,
+                        style: TextStyle(
+                          color: text,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      Text(
+                        room.peerCompany,
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

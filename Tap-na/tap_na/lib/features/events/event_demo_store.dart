@@ -70,6 +70,27 @@ class EventDemoStore extends ChangeNotifier {
     return null;
   }
 
+  EventParticipant? participantById(String eventId, String peerId) {
+    for (final peer in participants(eventId)) {
+      if (peer.id == peerId) return peer;
+    }
+    return null;
+  }
+
+  String? avatarForPeer(String eventId, String peerId, {String? peerName}) {
+    final peer = participantById(eventId, peerId);
+    if (peer != null && peer.avatarUrl.isNotEmpty) return peer.avatarUrl;
+    for (final tap in taps(eventId)) {
+      if (tap.name == peerName && tap.avatarUrl.isNotEmpty) {
+        return tap.avatarUrl;
+      }
+    }
+    if (peerName != null && peerName.isNotEmpty) {
+      return eventAvatarUrl(peerName);
+    }
+    return null;
+  }
+
   int countFor(String eventId, String featureId) {
     switch (featureId) {
       case 'participants':
@@ -184,7 +205,6 @@ class EventDemoStore extends ChangeNotifier {
       _taps[event.id] = _buildTaps(event.id);
     }
 
-    // Seed incoming pending + one accepted for first event.
     final first = mockEvents.first;
     final peers = _participants[first.id]!;
     final incomingPeer = peers.firstWhere(
@@ -245,7 +265,6 @@ class EventDemoStore extends ChangeNotifier {
     ]);
     _rooms.add(accepted);
 
-    // Second event: one incoming pending.
     if (mockEvents.length > 1) {
       final second = mockEvents[1];
       final p = _participants[second.id]!.first;
@@ -274,89 +293,131 @@ class EventDemoStore extends ChangeNotifier {
 
   List<EventParticipant> _buildParticipants(String eventId) {
     final base = <EventParticipant>[
-      const EventParticipant(
+      EventParticipant(
         id: 'p-ama',
         name: 'Ama Mensah',
         company: 'Orbit Capital',
-        role: ParticipantRole.sponsor,
-        title: 'Partner',
+        role: ParticipantRole.speaker,
+        title: 'Keynote speaker',
+        avatarUrl: eventAvatarUrl('$eventId-ama'),
+        logoUrl: eventLogoUrl('Orbit Capital'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-james',
         name: 'James Okello',
         company: 'Nile Soft',
         role: ParticipantRole.exhibitor,
         title: 'CEO',
+        avatarUrl: eventAvatarUrl('$eventId-james'),
+        logoUrl: eventLogoUrl('Nile Soft'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-lindiwe',
         name: 'Lindiwe Dlamini',
         company: 'Savanna Pay',
         role: ParticipantRole.partner,
         title: 'Head of Growth',
+        avatarUrl: eventAvatarUrl('$eventId-lindiwe'),
+        logoUrl: eventLogoUrl('Savanna Pay'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-noah',
         name: 'Noah Kamau',
         company: 'GridForge',
-        role: ParticipantRole.exhibitor,
+        role: ParticipantRole.speaker,
         title: 'Founder',
+        avatarUrl: eventAvatarUrl('$eventId-noah'),
+        logoUrl: eventLogoUrl('GridForge'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-fatima',
         name: 'Fatima Hassan',
         company: 'Atlas Bank',
         role: ParticipantRole.sponsor,
         title: 'Innovation Lead',
+        avatarUrl: eventAvatarUrl('$eventId-fatima'),
+        logoUrl: eventLogoUrl('Atlas Bank'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-thabo',
         name: 'Thabo Molefe',
         company: 'BrightPath Logistics',
         role: ParticipantRole.partner,
         title: 'BD Manager',
+        avatarUrl: eventAvatarUrl('$eventId-thabo'),
+        logoUrl: eventLogoUrl('BrightPath Logistics'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-elena',
         name: 'Elena Costa',
         company: 'Horizon Ventures',
-        role: ParticipantRole.delegate,
+        role: ParticipantRole.speaker,
         title: 'Investor',
+        avatarUrl: eventAvatarUrl('$eventId-elena'),
+        logoUrl: eventLogoUrl('Horizon Ventures'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-kwame',
         name: 'Kwame Boateng',
         company: 'Accra Labs',
         role: ParticipantRole.delegate,
         title: 'Product Manager',
+        avatarUrl: eventAvatarUrl('$eventId-kwame'),
+        logoUrl: eventLogoUrl('Accra Labs'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-sara',
         name: 'Sara Njoroge',
         company: 'EcoWatt',
         role: ParticipantRole.exhibitor,
         title: 'Sales Director',
+        avatarUrl: eventAvatarUrl('$eventId-sara'),
+        logoUrl: eventLogoUrl('EcoWatt'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-daniel',
         name: 'Daniel Moyo',
         company: 'TradeLink EA',
         role: ParticipantRole.delegate,
         title: 'Buyer',
+        avatarUrl: eventAvatarUrl('$eventId-daniel'),
+        logoUrl: eventLogoUrl('TradeLink EA'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-priya',
         name: 'Priya Shah',
         company: 'CloudNest',
         role: ParticipantRole.partner,
         title: 'Partnerships',
+        avatarUrl: eventAvatarUrl('$eventId-priya'),
+        logoUrl: eventLogoUrl('CloudNest'),
       ),
-      const EventParticipant(
+      EventParticipant(
         id: 'p-ibrahim',
         name: 'Ibrahim Diallo',
         company: 'Sahel Mobility',
         role: ParticipantRole.delegate,
         title: 'COO',
+        avatarUrl: eventAvatarUrl('$eventId-ibrahim'),
+        logoUrl: eventLogoUrl('Sahel Mobility'),
+      ),
+      EventParticipant(
+        id: 'p-zara',
+        name: 'Zara Ndhlovu',
+        company: 'SecureNam',
+        role: ParticipantRole.sponsor,
+        title: 'CISO',
+        avatarUrl: eventAvatarUrl('$eventId-zara'),
+        logoUrl: eventLogoUrl('SecureNam'),
+      ),
+      EventParticipant(
+        id: 'p-marcus',
+        name: 'Marcus Adeyemi',
+        company: 'Lagos Cyber Lab',
+        role: ParticipantRole.speaker,
+        title: 'Security researcher',
+        avatarUrl: eventAvatarUrl('$eventId-marcus'),
+        logoUrl: eventLogoUrl('Lagos Cyber Lab'),
       ),
     ];
     return [
@@ -367,6 +428,8 @@ class EventDemoStore extends ChangeNotifier {
           company: p.company,
           role: p.role,
           title: p.title,
+          avatarUrl: p.avatarUrl,
+          logoUrl: p.logoUrl,
         ),
     ];
   }
@@ -377,36 +440,42 @@ class EventDemoStore extends ChangeNotifier {
           name: 'Smart POS terminal',
           company: 'Savanna Pay',
           category: 'Payments',
+          imageUrl: eventProductImageUrl('$eventId-prod-1'),
         ),
         EventProduct(
           id: '$eventId-prod-2',
           name: 'Fleet tracking API',
           company: 'BrightPath Logistics',
           category: 'Logistics',
+          imageUrl: eventProductImageUrl('$eventId-prod-2'),
         ),
         EventProduct(
           id: '$eventId-prod-3',
           name: 'Solar microgrid kit',
           company: 'EcoWatt',
           category: 'Energy',
+          imageUrl: eventProductImageUrl('$eventId-prod-3'),
         ),
         EventProduct(
           id: '$eventId-prod-4',
           name: 'KYC onboarding suite',
           company: 'Atlas Bank',
           category: 'Fintech',
+          imageUrl: eventProductImageUrl('$eventId-prod-4'),
         ),
         EventProduct(
           id: '$eventId-prod-5',
           name: 'B2B marketplace',
           company: 'TradeLink EA',
           category: 'Commerce',
+          imageUrl: eventProductImageUrl('$eventId-prod-5'),
         ),
         EventProduct(
           id: '$eventId-prod-6',
           name: 'Cloud CRM for SMEs',
           company: 'CloudNest',
           category: 'SaaS',
+          imageUrl: eventProductImageUrl('$eventId-prod-6'),
         ),
       ];
 
@@ -417,6 +486,8 @@ class EventDemoStore extends ChangeNotifier {
           company: 'Horizon Ventures',
           reason: 'Looking for Series A fintech in East Africa',
           scoreLabel: '94% match',
+          avatarUrl: eventAvatarUrl('$eventId-elena'),
+          logoUrl: eventLogoUrl('Horizon Ventures'),
         ),
         MatchLead(
           id: '$eventId-lead-2',
@@ -424,6 +495,8 @@ class EventDemoStore extends ChangeNotifier {
           company: 'BrightPath Logistics',
           reason: 'Needs payments partner for cross-border fleets',
           scoreLabel: '88% match',
+          avatarUrl: eventAvatarUrl('$eventId-thabo'),
+          logoUrl: eventLogoUrl('BrightPath Logistics'),
         ),
         MatchLead(
           id: '$eventId-lead-3',
@@ -431,6 +504,8 @@ class EventDemoStore extends ChangeNotifier {
           company: 'EcoWatt',
           reason: 'Interested in distributor intros',
           scoreLabel: '81% match',
+          avatarUrl: eventAvatarUrl('$eventId-sara'),
+          logoUrl: eventLogoUrl('EcoWatt'),
         ),
         MatchLead(
           id: '$eventId-lead-4',
@@ -438,6 +513,8 @@ class EventDemoStore extends ChangeNotifier {
           company: 'CloudNest',
           reason: 'Shared ICP: mid-market SaaS buyers',
           scoreLabel: '76% match',
+          avatarUrl: eventAvatarUrl('$eventId-priya'),
+          logoUrl: eventLogoUrl('CloudNest'),
         ),
       ];
 
@@ -448,6 +525,7 @@ class EventDemoStore extends ChangeNotifier {
           timeLabel: 'Day 1 · 09:00',
           venue: 'Main Hall',
           speaker: 'Ama Mensah',
+          speakerAvatarUrl: eventAvatarUrl('$eventId-ama'),
         ),
         ProgrammeSession(
           id: '$eventId-ses-2',
@@ -455,6 +533,7 @@ class EventDemoStore extends ChangeNotifier {
           timeLabel: 'Day 1 · 11:30',
           venue: 'Hall A',
           speaker: 'Fatima Hassan',
+          speakerAvatarUrl: eventAvatarUrl('$eventId-fatima'),
         ),
         ProgrammeSession(
           id: '$eventId-ses-3',
@@ -462,6 +541,7 @@ class EventDemoStore extends ChangeNotifier {
           timeLabel: 'Day 1 · 14:00',
           venue: 'Room 3',
           speaker: 'Elena Costa',
+          speakerAvatarUrl: eventAvatarUrl('$eventId-elena'),
         ),
         ProgrammeSession(
           id: '$eventId-ses-4',
@@ -469,6 +549,7 @@ class EventDemoStore extends ChangeNotifier {
           timeLabel: 'Day 2 · 10:00',
           venue: 'Main Hall',
           speaker: 'Noah Kamau',
+          speakerAvatarUrl: eventAvatarUrl('$eventId-noah'),
         ),
         ProgrammeSession(
           id: '$eventId-ses-5',
@@ -476,6 +557,7 @@ class EventDemoStore extends ChangeNotifier {
           timeLabel: 'Day 2 · 17:00',
           venue: 'Terrace',
           speaker: 'Event hosts',
+          speakerAvatarUrl: eventLogoUrl('Event hosts'),
         ),
       ];
 
@@ -485,24 +567,28 @@ class EventDemoStore extends ChangeNotifier {
           name: 'Sponsor village',
           hall: 'Hall A',
           note: 'Booths A1-A20',
+          imageUrl: eventZoneImageUrl('$eventId-z-1'),
         ),
         FloorZone(
           id: '$eventId-z-2',
           name: 'Startup alley',
           hall: 'Hall B',
           note: 'Booths B1-B40',
+          imageUrl: eventZoneImageUrl('$eventId-z-2'),
         ),
         FloorZone(
           id: '$eventId-z-3',
           name: 'Meeting lounges',
           hall: 'Level 2',
           note: 'Book via Meet requests',
+          imageUrl: eventZoneImageUrl('$eventId-z-3'),
         ),
         FloorZone(
           id: '$eventId-z-4',
           name: 'Registration & badges',
           hall: 'Lobby',
           note: 'Open from 08:00',
+          imageUrl: eventZoneImageUrl('$eventId-z-4'),
         ),
       ];
 
@@ -512,18 +598,21 @@ class EventDemoStore extends ChangeNotifier {
           name: 'Kwame Boateng',
           company: 'Accra Labs',
           tappedAtLabel: 'Yesterday, 16:12',
+          avatarUrl: eventAvatarUrl('$eventId-kwame'),
         ),
         TapConnection(
           id: '$eventId-tap-2',
           name: 'Daniel Moyo',
           company: 'TradeLink EA',
           tappedAtLabel: 'Today, 09:40',
+          avatarUrl: eventAvatarUrl('$eventId-daniel'),
         ),
         TapConnection(
           id: '$eventId-tap-3',
           name: 'Ibrahim Diallo',
           company: 'Sahel Mobility',
           tappedAtLabel: 'Today, 10:05',
+          avatarUrl: eventAvatarUrl('$eventId-ibrahim'),
         ),
       ];
 }

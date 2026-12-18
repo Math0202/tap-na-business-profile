@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_constants.dart';
 import 'event_chat_page.dart';
+import 'event_contact_bridge.dart';
 import 'event_demo_store.dart';
+import 'event_media_widgets.dart';
 import 'event_models.dart';
 
 class EventParticipantsPage extends StatefulWidget {
@@ -17,16 +19,49 @@ class EventParticipantsPage extends StatefulWidget {
 class _EventParticipantsPageState extends State<EventParticipantsPage> {
   ParticipantRole? _filter;
   final _store = EventDemoStore.instance;
+  final _search = TextEditingController();
 
-  List<EventParticipant> get _filtered {
-    final all = _store.participants(widget.event.id);
-    if (_filter == null) return all;
-    return all.where((p) => p.role == _filter).toList(growable: false);
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => setState(() {}));
   }
 
-  Future<void> _connect(EventParticipant peer) async {
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<EventParticipant> get _filtered {
+    final q = _search.text.trim().toLowerCase();
+    var all = _store.participants(widget.event.id);
+    if (_filter != null) {
+      all = all.where((p) => p.role == _filter).toList(growable: false);
+    }
+    if (q.isEmpty) return all;
+    return all
+        .where((p) {
+          return p.name.toLowerCase().contains(q) ||
+              p.company.toLowerCase().contains(q) ||
+              p.title.toLowerCase().contains(q) ||
+              p.roleLabel.toLowerCase().contains(q);
+        })
+        .toList(growable: false);
+  }
+
+  Future<void> _onAction(EventParticipant peer) async {
     final existing = _store.roomWithPeer(widget.event.id, peer.id);
-    if (existing != null) {
+    if (existing != null && existing.isAccepted) {
+      await openEventPeerProfile(
+        context: context,
+        event: widget.event,
+        peerId: peer.id,
+        roomId: existing.id,
+      );
+      return;
+    }
+    if (existing != null && existing.isPending) {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -133,7 +168,10 @@ class _EventParticipantsPageState extends State<EventParticipantsPage> {
         backgroundColor: AppConstants.backgroundColor(context),
         foregroundColor: text,
         elevation: 0,
-        title: const Text('Participants'),
+        title: EventAppBarSearch(
+          controller: _search,
+          hintText: 'Search participants',
+        ),
       ),
       body: ListenableBuilder(
         listenable: _store,
@@ -171,6 +209,12 @@ class _EventParticipantsPageState extends State<EventParticipantsPage> {
                           setState(() => _filter = ParticipantRole.exhibitor),
                     ),
                     _FilterChip(
+                      label: 'Speakers',
+                      selected: _filter == ParticipantRole.speaker,
+                      onTap: () =>
+                          setState(() => _filter = ParticipantRole.speaker),
+                    ),
+                    _FilterChip(
                       label: 'Delegates',
                       selected: _filter == ParticipantRole.delegate,
                       onTap: () =>
@@ -183,7 +227,7 @@ class _EventParticipantsPageState extends State<EventParticipantsPage> {
                 child: people.isEmpty
                     ? Center(
                         child: Text(
-                          'No participants in this category.',
+                          'No participants match.',
                           style: TextStyle(color: muted),
                         ),
                       )
@@ -207,20 +251,25 @@ class _EventParticipantsPageState extends State<EventParticipantsPage> {
                               ),
                               child: Row(
                                 children: [
-                                  CircleAvatar(
-                                    backgroundColor:
-                                        AppConstants.elevatedColor(context),
-                                    child: Text(
-                                      peer.name.isEmpty
-                                          ? '?'
-                                          : peer.name[0].toUpperCase(),
-                                      style: TextStyle(
-                                        color: text,
-                                        fontWeight: FontWeight.w700,
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      EventAvatar(
+                                        name: peer.name,
+                                        url: peer.avatarUrl,
                                       ),
-                                    ),
+                                      Positioned(
+                                        right: -4,
+                                        bottom: -2,
+                                        child: EventLogoMark(
+                                          company: peer.company,
+                                          url: peer.logoUrl,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 12),
+                                  const SizedBox(width: 14),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -272,15 +321,9 @@ class _EventParticipantsPageState extends State<EventParticipantsPage> {
                                       ],
                                     ),
                                   ),
-                                  TextButton(
-                                    onPressed: () => _connect(peer),
-                                    child: Text(
-                                      room == null
-                                          ? 'Connect'
-                                          : room.isPending
-                                              ? 'Pending'
-                                              : 'Chat',
-                                    ),
+                                  _ConnectStateButton(
+                                    room: room,
+                                    onPressed: () => _onAction(peer),
                                   ),
                                 ],
                               ),
@@ -293,6 +336,54 @@ class _EventParticipantsPageState extends State<EventParticipantsPage> {
           );
         },
       ),
+    );
+  }
+}
+
+class _ConnectStateButton extends StatelessWidget {
+  const _ConnectStateButton({
+    required this.room,
+    required this.onPressed,
+  });
+
+  final EventChatRoom? room;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    late final Color bg;
+    late final Color fg;
+    late final IconData icon;
+    late final String label;
+
+    if (room == null) {
+      bg = Colors.white;
+      fg = Colors.black;
+      icon = Icons.person_add_alt_1;
+      label = 'Connect';
+    } else if (room!.isPending) {
+      bg = const Color(0xFFFFB300);
+      fg = const Color(0xFF3E2723);
+      icon = Icons.hourglass_top_rounded;
+      label = 'Pending';
+    } else {
+      bg = const Color(0xFF2E7D32);
+      fg = Colors.white;
+      icon = Icons.chat_bubble_outline;
+      label = 'Chat';
+    }
+
+    return TextButton.icon(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        backgroundColor: bg,
+        foregroundColor: fg,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+      ),
+      icon: Icon(icon, size: 16),
+      label: Text(label),
     );
   }
 }

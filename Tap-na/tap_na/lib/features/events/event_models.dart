@@ -1,6 +1,6 @@
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
-enum ParticipantRole { sponsor, partner, exhibitor, delegate }
+enum ParticipantRole { sponsor, partner, exhibitor, speaker, delegate }
 
 enum ChatStatus { pending, accepted, declined }
 
@@ -45,6 +45,8 @@ class EventParticipant {
     required this.company,
     required this.role,
     this.title = '',
+    this.avatarUrl = '',
+    this.logoUrl = '',
   });
 
   final String id;
@@ -52,6 +54,8 @@ class EventParticipant {
   final String company;
   final ParticipantRole role;
   final String title;
+  final String avatarUrl;
+  final String logoUrl;
 
   String get roleLabel {
     switch (role) {
@@ -61,6 +65,8 @@ class EventParticipant {
         return 'Partner';
       case ParticipantRole.exhibitor:
         return 'Exhibitor';
+      case ParticipantRole.speaker:
+        return 'Speaker';
       case ParticipantRole.delegate:
         return 'Delegate';
     }
@@ -73,12 +79,14 @@ class EventProduct {
     required this.name,
     required this.company,
     required this.category,
+    this.imageUrl = '',
   });
 
   final String id;
   final String name;
   final String company;
   final String category;
+  final String imageUrl;
 }
 
 class MatchLead {
@@ -88,6 +96,8 @@ class MatchLead {
     required this.company,
     required this.reason,
     required this.scoreLabel,
+    this.avatarUrl = '',
+    this.logoUrl = '',
   });
 
   final String id;
@@ -95,6 +105,8 @@ class MatchLead {
   final String company;
   final String reason;
   final String scoreLabel;
+  final String avatarUrl;
+  final String logoUrl;
 }
 
 class ProgrammeSession {
@@ -104,6 +116,7 @@ class ProgrammeSession {
     required this.timeLabel,
     required this.venue,
     required this.speaker,
+    this.speakerAvatarUrl = '',
   });
 
   final String id;
@@ -111,6 +124,7 @@ class ProgrammeSession {
   final String timeLabel;
   final String venue;
   final String speaker;
+  final String speakerAvatarUrl;
 }
 
 class FloorZone {
@@ -119,12 +133,14 @@ class FloorZone {
     required this.name,
     required this.hall,
     required this.note,
+    this.imageUrl = '',
   });
 
   final String id;
   final String name;
   final String hall;
   final String note;
+  final String imageUrl;
 }
 
 class TapConnection {
@@ -133,12 +149,14 @@ class TapConnection {
     required this.name,
     required this.company,
     required this.tappedAtLabel,
+    this.avatarUrl = '',
   });
 
   final String id;
   final String name;
   final String company;
   final String tappedAtLabel;
+  final String avatarUrl;
 }
 
 class ChatMessage {
@@ -227,6 +245,16 @@ const mockEvents = <EventItem>[
     imageUrl:
         'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=1200&q=80',
   ),
+  EventItem(
+    id: 'nicsc-2027',
+    name: 'Namibia International Cybersecurity Conference',
+    venue: 'Windhoek, Namibia',
+    dateLabel: '21-23 Apr 2027',
+    blurb:
+        'EOIs open for speakers, sponsors, exhibitors, and delegates at Namibia\'s premier cybersecurity gathering.',
+    imageUrl:
+        'https://www.dstech.com.na/assets/custom/images/cyber-conference/flyers/flyer-1.jpeg',
+  ),
 ];
 
 const eventFeatures = <EventFeature>[
@@ -234,7 +262,7 @@ const eventFeatures = <EventFeature>[
     id: 'participants',
     title: 'Participants',
     description:
-        'Browse sponsors, partners, exhibitors, and delegates at this event.',
+        'Browse sponsors, partners, exhibitors, speakers, and delegates at this event.',
     icon: lucide.users,
   ),
   EventFeature(
@@ -298,7 +326,22 @@ String participantRoleLabel(ParticipantRole role) {
       return 'Partner';
     case ParticipantRole.exhibitor:
       return 'Exhibitor';
+    case ParticipantRole.speaker:
+      return 'Speaker';
     case ParticipantRole.delegate:
       return 'Delegate';
   }
 }
+
+String eventAvatarUrl(String seed, {int size = 150}) =>
+    'https://i.pravatar.cc/$size?u=${Uri.encodeComponent(seed)}';
+
+String eventLogoUrl(String company) =>
+    'https://ui-avatars.com/api/?name=${Uri.encodeComponent(company)}'
+    '&background=1f2937&color=ffffff&size=128&bold=true&format=png';
+
+String eventProductImageUrl(String seed) =>
+    'https://picsum.photos/seed/${Uri.encodeComponent(seed)}/240/240';
+
+String eventZoneImageUrl(String seed) =>
+    'https://picsum.photos/seed/${Uri.encodeComponent(seed)}/320/200';

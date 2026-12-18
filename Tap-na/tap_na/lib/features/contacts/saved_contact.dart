@@ -292,6 +292,8 @@ class SavedContact {
         return 'Business card';
       case 'event_badge':
         return 'Event badge';
+      case 'event':
+        return 'Event';
       case 'note':
         return 'Note';
       case 'phonebook':

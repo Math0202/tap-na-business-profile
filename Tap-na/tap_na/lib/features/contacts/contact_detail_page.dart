@@ -28,10 +28,12 @@ class ContactDetailPage extends StatefulWidget {
     super.key,
     required this.contactId,
     this.startInReview = false,
+    this.onOpenChat,
   });
 
   final String contactId;
   final bool startInReview;
+  final VoidCallback? onOpenChat;
 
   @override
   State<ContactDetailPage> createState() => _ContactDetailPageState();
@@ -1006,6 +1008,22 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              if (widget.onOpenChat != null)
+                ActionChip(
+                  onPressed: widget.onOpenChat,
+                  avatar: const Icon(
+                    Icons.chat_bubble_outline,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                  label: const Text('Chatroom'),
+                  backgroundColor: const Color(0xFF1B5E20),
+                  side: BorderSide.none,
+                  labelStyle: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
             ],
           ),
         ),

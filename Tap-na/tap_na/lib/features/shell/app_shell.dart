@@ -6,7 +6,9 @@ import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
+import '../contacts/contact_store.dart';
 import '../contacts/contacts_page.dart';
+import '../contacts/export_contacts_sheet.dart';
 import '../events/events_page.dart';
 import '../home/cards_page.dart';
 import '../notes/note_recording_session.dart';
@@ -153,6 +155,29 @@ class _AppShellState extends State<AppShell> {
   String get _headerSearchHint =>
       _index == _ShellTab.contacts ? 'Search contact' : 'Find my ai note';
 
+  Future<void> _exportContacts() async {
+    await ContactStore.instance.ensureLoaded();
+    final q = _contactSearch.text.trim().toLowerCase();
+    final contacts = ContactStore.instance.contacts.where((contact) {
+      if (q.isEmpty) return true;
+      final haystack = [
+        contact.name,
+        contact.company,
+        contact.phone,
+        contact.email,
+        contact.title,
+        ...contact.tags,
+      ].join(' ').toLowerCase();
+      return haystack.contains(q);
+    }).toList();
+    if (!mounted) return;
+    await showExportContactsSheet(
+      context: context,
+      people: contacts.map(ExportablePerson.fromContact).toList(),
+      fileStem: 'tap-na-contacts',
+    );
+  }
+
   void _showNotifications() {
     final text = AppConstants.textColor(context);
     showModalBottomSheet<void>(
@@ -218,6 +243,7 @@ class _AppShellState extends State<AppShell> {
           ? _FixedGlassHeader(
               iconColor: iconColor,
               onNotifications: _showNotifications,
+              onExport: _index == _ShellTab.contacts ? _exportContacts : null,
               title: _headerTitle,
               search: _headerSearch,
               searchHint: _headerSearchHint,
@@ -434,6 +460,7 @@ class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
   const _FixedGlassHeader({
     required this.iconColor,
     required this.onNotifications,
+    this.onExport,
     this.search,
     this.searchHint = 'Find my ai note',
     this.title,
@@ -441,6 +468,7 @@ class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
 
   final Color iconColor;
   final VoidCallback onNotifications;
+  final VoidCallback? onExport;
   final TextEditingController? search;
   final String searchHint;
   final String? title;
@@ -494,6 +522,12 @@ class _FixedGlassHeader extends StatelessWidget implements PreferredSizeWidget {
                               ),
                             ),
                     ),
+                    if (onExport != null)
+                      IconButton(
+                        tooltip: 'Export',
+                        onPressed: onExport,
+                        icon: Icon(Icons.ios_share_outlined, color: iconColor),
+                      ),
                     IconButton(
                       tooltip: 'Notifications',
                       onPressed: onNotifications,
