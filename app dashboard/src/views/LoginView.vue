@@ -21,15 +21,15 @@ async function submit() {
 
 <template>
   <main class="wrap">
-    <h1>Sign in</h1>
-    <div class="card">
-      <label>Email or phone</label>
-      <input v-model="identifier" />
-      <label>Password</label>
-      <input v-model="password" type="password" />
-      <p v-if="error" class="muted">{{ error }}</p>
-      <p v-if="done" class="muted">Signed in. Open the Tap-na app to continue.</p>
-      <button class="btn" style="margin-top:16px;" @click="submit">Sign in</button>
-    </div>
+    <h1>Login</h1>
+    <p class="muted">Sign in to open event badges and invites.</p>
+    <label>Email or phone</label>
+    <input v-model="identifier" autocomplete="username" />
+    <label>Password</label>
+    <input v-model="password" type="password" autocomplete="current-password" />
+    <p v-if="error" class="muted">{{ error }}</p>
+    <p v-if="done" class="muted">Signed in. Open the Tap-na app to continue.</p>
+    <button class="btn block" style="margin-top:16px;" @click="submit">Login</button>
   </main>
 </template>
+

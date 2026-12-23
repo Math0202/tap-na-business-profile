@@ -92,7 +92,7 @@ onMounted(load)
         <option>published</option>
         <option>archived</option>
       </select>
-      <button class="btn" style="margin-top:12px;" @click="save">Save event</button>
+      <button class="btn block" style="margin-top:12px;" @click="save">Save event</button>
     </div>
 
     <div class="card" style="margin-bottom:16px;">

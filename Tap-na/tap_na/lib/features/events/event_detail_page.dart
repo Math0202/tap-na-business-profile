@@ -51,9 +51,9 @@ class _EventDetailPageState extends State<EventDetailPage> {
       await _store.join(widget.event.id);
     } catch (err) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err.toString())),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(err.toString())));
     } finally {
       if (mounted) setState(() => _joining = false);
     }
@@ -92,10 +92,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [
-                              Color(0x33000000),
-                              Color(0x99000000),
-                            ],
+                            colors: [Color(0x33000000), Color(0x99000000)],
                           ),
                         ),
                       ),
@@ -130,19 +127,30 @@ class _EventDetailPageState extends State<EventDetailPage> {
                       const SizedBox(height: 10),
                       Text(
                         event.blurb,
-                        style:
-                            TextStyle(color: muted, fontSize: 14, height: 1.4),
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 14,
+                          height: 1.4,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       if (!event.joined)
-                        FilledButton(
-                          onPressed: _joining ? null : _join,
-                          child: Text(_joining ? 'Joining…' : 'Join this event'),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: _joining ? null : _join,
+                            child: Text(
+                              _joining ? 'Joining…' : 'Join this event',
+                            ),
+                          ),
                         )
                       else
                         Text(
                           'You are registered${event.myRole.isEmpty ? '' : ' as ${event.myRole}'}.',
-                          style: TextStyle(color: text, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            color: text,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       const SizedBox(height: 28),
                       Text(
@@ -160,11 +168,11 @@ class _EventDetailPageState extends State<EventDetailPage> {
                         itemCount: eventFeatures.length,
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 1.15,
-                        ),
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 12,
+                              crossAxisSpacing: 12,
+                              childAspectRatio: 1.15,
+                            ),
                         itemBuilder: (context, index) {
                           final feature = eventFeatures[index];
                           final count = _store.countFor(event.id, feature.id);
@@ -218,8 +226,10 @@ class _FeatureTile extends StatelessWidget {
                   TapIcon(feature.icon, size: 24, color: text),
                   const Spacer(),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: AppConstants.elevatedColor(context),
                       borderRadius: BorderRadius.circular(999),

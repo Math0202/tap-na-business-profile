@@ -65,7 +65,7 @@ onMounted(load)
       <input v-model="venue" />
       <label>Dates</label>
       <input v-model="dateLabel" placeholder="12-14 Mar 2026" />
-      <button class="btn" style="margin-top:12px;" @click="createEvent">Create</button>
+      <button class="btn block" style="margin-top:12px;" @click="createEvent">Create</button>
     </div>
     <div class="card">
       <table>

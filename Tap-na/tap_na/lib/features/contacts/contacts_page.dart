@@ -61,12 +61,17 @@ class _ContactsPageState extends State<ContactsPage> {
       final data = await _eventsApi.connectRequests();
       if (!mounted) return;
       setState(() {
-        _pending = data.incoming.where((row) => row.status == 'pending').toList();
+        _pending = data.incoming
+            .where((row) => row.status == 'pending')
+            .toList();
       });
     } catch (_) {}
   }
 
-  Future<void> _resolveConnect(ConnectRequestRow row, {required bool accept}) async {
+  Future<void> _resolveConnect(
+    ConnectRequestRow row, {
+    required bool accept,
+  }) async {
     try {
       if (accept) {
         await _eventsApi.acceptConnect(row.id);
@@ -76,9 +81,9 @@ class _ContactsPageState extends State<ContactsPage> {
       await _loadPendingConnects();
     } catch (err) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err.toString())),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(err.toString())));
     }
   }
 
@@ -120,14 +125,16 @@ class _ContactsPageState extends State<ContactsPage> {
                   ? (isJunkPhotoUrl(snap.photoUrl) ? '' : snap.photoUrl)
                   : (isJunkPhotoUrl(contact.photoUrl) ? '' : contact.photoUrl),
               bannerUrl: resolvedContactBannerUrl(
-                logoUrl:
-                    snap.logoUrl.isNotEmpty ? snap.logoUrl : contact.logoUrl,
+                logoUrl: snap.logoUrl.isNotEmpty
+                    ? snap.logoUrl
+                    : contact.logoUrl,
                 photoUrl: '',
               ),
               title: snap.title.isNotEmpty ? snap.title : contact.title,
               about: snap.about.isNotEmpty ? snap.about : contact.about,
-              location:
-                  snap.location.isNotEmpty ? snap.location : contact.location,
+              location: snap.location.isNotEmpty
+                  ? snap.location
+                  : contact.location,
               company: snap.company.isNotEmpty ? snap.company : contact.company,
             ),
           );
@@ -283,10 +290,7 @@ class _ContactsPageState extends State<ContactsPage> {
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
-          listenable: Listenable.merge([
-            ContactStore.instance,
-            widget.search,
-          ]),
+          listenable: Listenable.merge([ContactStore.instance, widget.search]),
           builder: (context, _) {
             final query = widget.search.text.trim();
             final contacts = _filtered(ContactStore.instance.contacts);
@@ -301,32 +305,71 @@ class _ContactsPageState extends State<ContactsPage> {
                     child: Column(
                       children: [
                         for (final row in _pending)
-                          Card(
-                            child: ListTile(
-                              title: Text(
-                                row.peerName.isEmpty
-                                    ? 'Pending connection'
-                                    : row.peerName,
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppConstants.cardColor(context),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppConstants.borderColor(context),
                               ),
-                              subtitle: Text(
-                                row.peerCompany.isEmpty
-                                    ? 'Accept to share your personal details'
-                                    : '${row.peerCompany} · Accept to reveal details',
-                              ),
-                              trailing: Wrap(
-                                children: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        _resolveConnect(row, accept: false),
-                                    child: const Text('Decline'),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  row.peerName.isEmpty
+                                      ? 'Pending connection'
+                                      : row.peerName,
+                                  style: TextStyle(
+                                    color: AppConstants.textColor(context),
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                  TextButton(
-                                    onPressed: () =>
-                                        _resolveConnect(row, accept: true),
-                                    child: const Text('Accept'),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  row.peerCompany.isEmpty
+                                      ? 'Accept to share your personal details'
+                                      : '${row.peerCompany} · Accept to reveal details',
+                                  style: TextStyle(
+                                    color: AppConstants.textSecondaryColor(
+                                      context,
+                                    ),
                                   ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              AppConstants.btnSecondaryColor(
+                                                context,
+                                              ),
+                                          foregroundColor:
+                                              AppConstants.textColor(context),
+                                          minimumSize: const Size.fromHeight(
+                                            44,
+                                          ),
+                                        ),
+                                        onPressed: () =>
+                                            _resolveConnect(row, accept: false),
+                                        child: const Text('Decline'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: FilledButton(
+                                        onPressed: () =>
+                                            _resolveConnect(row, accept: true),
+                                        child: const Text('Accept'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                       ],
@@ -337,41 +380,48 @@ class _ContactsPageState extends State<ContactsPage> {
                 pendingBanner,
                 Expanded(
                   child: contacts.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        query.isEmpty
-                            ? 'Add a lead to build a rich profile with photo, logo, and company details.'
-                            : 'No leads match your search.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppConstants.textSecondaryColor(context),
-                        ),
-                      ),
-                    ),
-                  )
-                : ListView(
-                    padding: EdgeInsets.fromLTRB(20, 8, 20, 120 + fabBottom),
-                    children: [
-                      for (final group in groups) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                          child: Text(
-                            group.label,
-                            style: TextStyle(
-                              color: AppConstants.textSecondaryColor(context),
-                              fontWeight: FontWeight.w700,
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Text(
+                              query.isEmpty
+                                  ? 'Add a lead to build a rich profile with photo, logo, and company details.'
+                                  : 'No leads match your search.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppConstants.textSecondaryColor(context),
+                              ),
                             ),
                           ),
+                        )
+                      : ListView(
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            8,
+                            20,
+                            120 + fabBottom,
+                          ),
+                          children: [
+                            for (final group in groups) ...[
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                                child: Text(
+                                  group.label,
+                                  style: TextStyle(
+                                    color: AppConstants.textSecondaryColor(
+                                      context,
+                                    ),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              for (final contact in group.items) ...[
+                                _contactDismissible(contact),
+                                const SizedBox(height: 8),
+                              ],
+                            ],
+                          ],
                         ),
-                        for (final contact in group.items) ...[
-                          _contactDismissible(contact),
-                          const SizedBox(height: 8),
-                        ],
-                      ],
-                    ],
-                  ),
                 ),
               ],
             );
@@ -516,4 +566,3 @@ class _ContactTile extends StatelessWidget {
     );
   }
 }
-

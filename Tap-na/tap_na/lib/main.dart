@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 
 import 'core/app_constants.dart';
@@ -30,6 +30,18 @@ class TapNaApp extends StatelessWidget {
           primary: AppConstants.lightText,
           secondary: AppConstants.lightTextSecondary,
         ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: Colors.black,
+            disabledBackgroundColor: const Color(0xFFD4D4D8),
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
@@ -39,6 +51,18 @@ class TapNaApp extends StatelessWidget {
           surface: AppConstants.bg,
           primary: Colors.white,
           secondary: AppConstants.textSecondary,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: Colors.black,
+            disabledBackgroundColor: const Color(0xFF3F3F46),
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
       ),
       home: const SessionGate(),

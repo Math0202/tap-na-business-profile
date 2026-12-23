@@ -264,7 +264,9 @@ class _SessionGateState extends State<SessionGate> {
       _cachedProfile = null;
       _needsInterests = false;
       _showAppSignup = false;
-      _errorMessage = fromExpiredSession ? 'Your session expired. Please log in.' : null;
+      _errorMessage = fromExpiredSession
+          ? 'Your session expired. Please log in.'
+          : null;
     });
     try {
       await controller?.loadRequest(Uri.parse(AppConstants.loginUrl));
@@ -284,9 +286,7 @@ class _SessionGateState extends State<SessionGate> {
     if (!_ready) {
       return const Scaffold(
         backgroundColor: AppConstants.bg,
-        body: Center(
-          child: CircularProgressIndicator(color: Colors.white),
-        ),
+        body: Center(child: CircularProgressIndicator(color: Colors.white)),
       );
     }
 
@@ -326,16 +326,12 @@ class _SessionGateState extends State<SessionGate> {
     if (_loggedIn) {
       return const Scaffold(
         backgroundColor: AppConstants.bg,
-        body: Center(
-          child: CircularProgressIndicator(color: Colors.white),
-        ),
+        body: Center(child: CircularProgressIndicator(color: Colors.white)),
       );
     }
 
     if (_showAppSignup) {
-      return AppSignupPage(
-        onSignedUp: _onTokenCaptured,
-      );
+      return AppSignupPage(onSignedUp: _onTokenCaptured);
     }
 
     return Stack(
@@ -356,6 +352,16 @@ class _SessionGateState extends State<SessionGate> {
           bottom: 24,
           child: SafeArea(
             child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                minimumSize: const Size.fromHeight(56),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               onPressed: () => setState(() => _showAppSignup = true),
               child: const Text('Create app profile'),
             ),

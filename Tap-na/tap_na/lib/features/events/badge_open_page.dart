@@ -90,7 +90,8 @@ class _BadgeOpenPageState extends State<BadgeOpenPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_error != null) Text(_error!, style: TextStyle(color: muted)),
+                  if (_error != null)
+                    Text(_error!, style: TextStyle(color: muted)),
                   if (_card != null) ...[
                     Text(
                       _card!.name,
@@ -121,22 +122,25 @@ class _BadgeOpenPageState extends State<BadgeOpenPage> {
                       Text(_notice!, style: TextStyle(color: text)),
                     ],
                     const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: () async {
-                        if (_card == null || _event == null) return;
-                        final contact = await upsertEventContact(
-                          peer: _card!,
-                          event: _event!,
-                        );
-                        if (!context.mounted) return;
-                        await Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                ContactDetailPage(contactId: contact.id),
-                          ),
-                        );
-                      },
-                      child: const Text('Open lead'),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () async {
+                          if (_card == null || _event == null) return;
+                          final contact = await upsertEventContact(
+                            peer: _card!,
+                            event: _event!,
+                          );
+                          if (!context.mounted) return;
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ContactDetailPage(contactId: contact.id),
+                            ),
+                          );
+                        },
+                        child: const Text('Open lead'),
+                      ),
                     ),
                   ],
                 ],

@@ -69,7 +69,7 @@ async function finish() {
         <label>Phone</label><input v-model="form.phone" />
         <label>Email</label><input v-model="form.email" type="email" />
         <label>Password</label><input v-model="form.password" type="password" />
-        <button class="btn" style="margin-top:16px;" @click="step = 2">Continue</button>
+        <button class="btn block" style="margin-top:16px;" @click="step = 2">Continue</button>
       </template>
       <template v-else-if="step === 2">
         <h2>Profile setup</h2>
@@ -83,7 +83,7 @@ async function finish() {
         <label>Physical address</label><input v-model="form.address" />
         <div class="row" style="margin-top:16px;">
           <button class="btn secondary" @click="step = 1">Back</button>
-          <button class="btn" @click="step = 3">Continue</button>
+          <button class="btn" style="flex:1;" @click="step = 3">Continue</button>
         </div>
       </template>
       <template v-else>
@@ -107,7 +107,7 @@ async function finish() {
         <p v-if="error" class="muted">{{ error }}</p>
         <div class="row" style="margin-top:16px;">
           <button class="btn secondary" @click="step = 2">Back</button>
-          <button class="btn" @click="finish">Finish</button>
+          <button class="btn" style="flex:1;" @click="finish">Finish</button>
         </div>
       </template>
     </div>

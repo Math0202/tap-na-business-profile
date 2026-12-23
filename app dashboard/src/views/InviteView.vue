@@ -104,7 +104,7 @@ async function decline() {
       <template v-if="invite.existingAccount">
         <p>Sign in with the existing account, then tap complete.</p>
         <p><a href="/login">Sign in</a></p>
-        <button class="btn" @click="complete">Join with current session</button>
+        <button class="btn block" @click="complete">Join with current session</button>
       </template>
       <template v-else>
         <div v-if="step === 1">
@@ -115,7 +115,7 @@ async function decline() {
           <label>Phone</label><input v-model="form.phone" />
           <label>Email</label><input v-model="form.email" />
           <label>Password</label><input v-model="form.password" type="password" />
-          <button class="btn" style="margin-top:16px;" @click="step = 2">Continue</button>
+          <button class="btn block" style="margin-top:16px;" @click="step = 2">Continue</button>
         </div>
         <div v-else-if="step === 2">
           <h2>Profile setup</h2>
@@ -150,7 +150,7 @@ async function decline() {
             <input v-model="custom" />
             <button class="btn secondary" type="button" @click="addCustom">Add</button>
           </div>
-          <button class="btn" style="margin-top:16px;" @click="complete">Complete profile</button>
+          <button class="btn block" style="margin-top:16px;" @click="complete">Complete profile</button>
         </div>
       </template>
       <button class="btn secondary" style="margin-top:12px;" @click="decline">Delete this profile invite</button>

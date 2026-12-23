@@ -39,7 +39,7 @@ onMounted(async () => {
       <p v-if="card.personalHidden" class="muted">Phone and email stay hidden until this person accepts your connect request.</p>
       <p v-else>{{ card.phone }} {{ card.email }}</p>
       <p v-if="notice" class="muted">{{ notice }}</p>
-      <p v-if="!getToken()"><a href="/login">Sign in</a> to add this person to your leads.</p>
+      <p v-if="!getToken()"><a class="btn block" href="/login" style="margin-top:16px;text-decoration:none;">Login to add this lead</a></p>
     </div>
   </main>
 </template>

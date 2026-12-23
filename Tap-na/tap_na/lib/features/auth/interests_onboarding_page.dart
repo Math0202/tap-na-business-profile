@@ -9,7 +9,8 @@ class InterestsOnboardingPage extends StatefulWidget {
   final VoidCallback onDone;
 
   @override
-  State<InterestsOnboardingPage> createState() => _InterestsOnboardingPageState();
+  State<InterestsOnboardingPage> createState() =>
+      _InterestsOnboardingPageState();
 }
 
 class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
@@ -112,7 +113,17 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
           TextField(
             controller: _custom,
             style: TextStyle(color: text),
-            decoration: const InputDecoration(labelText: 'Add your own'),
+            decoration: InputDecoration(
+              labelText: 'Add your own',
+              filled: true,
+              fillColor: AppConstants.elevatedColor(context),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(
+                  color: AppConstants.borderColor(context),
+                ),
+              ),
+            ),
             onSubmitted: (_) {
               final label = _custom.text.trim();
               if (label.isEmpty) return;
@@ -127,9 +138,12 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
             Text(_error!, style: TextStyle(color: muted)),
           ],
           const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Saving…' : 'Continue'),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Saving…' : 'Continue'),
+            ),
           ),
         ],
       ),

@@ -20,14 +20,14 @@ async function load() {
 </script>
 
 <template>
-  <main class="wrap" style="max-width:900px;">
+  <main class="wrap wide">
     <h1>App activity</h1>
     <p class="muted">Usage, user logs, and event activity. Current card admin stays on admin.tapnam.com.</p>
     <div class="card" v-if="!data">
       <label>Staff email</label><input v-model="email" />
       <label>Password</label><input v-model="password" type="password" />
       <p v-if="error" class="muted">{{ error }}</p>
-      <button class="btn" style="margin-top:12px;" @click="load">Load logs</button>
+      <button class="btn block" style="margin-top:16px;" @click="load">Load logs</button>
     </div>
     <div v-else>
       <div class="card" style="margin-bottom:12px;">

@@ -84,7 +84,9 @@ class _AppSignupPageState extends State<AppSignupPage> {
             },
         ],
       });
-      if (token.isEmpty) throw EventsApiException('Signup did not return a session');
+      if (token.isEmpty) {
+        throw EventsApiException('Signup did not return a session');
+      }
       await widget.onSignedUp(token);
     } catch (err) {
       if (!mounted) return;
@@ -121,9 +123,12 @@ class _AppSignupPageState extends State<AppSignupPage> {
             _field(_phone, 'Phone'),
             _field(_email, 'Email'),
             _field(_password, 'Password', obscure: true),
-            FilledButton(
-              onPressed: () => setState(() => _step = 2),
-              child: const Text('Continue'),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => setState(() => _step = 2),
+                child: const Text('Continue'),
+              ),
             ),
           ] else if (_step == 2) ...[
             _field(_banner, 'Banner URL'),
@@ -202,13 +207,30 @@ class _AppSignupPageState extends State<AppSignupPage> {
     );
   }
 
-  Widget _field(TextEditingController controller, String label, {bool obscure = false}) {
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    bool obscure = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
         obscureText: obscure,
-        decoration: InputDecoration(labelText: label),
+        style: TextStyle(color: AppConstants.textColor(context)),
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: AppConstants.elevatedColor(context),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: AppConstants.borderColor(context)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: AppConstants.borderColor(context)),
+          ),
+        ),
       ),
     );
   }
