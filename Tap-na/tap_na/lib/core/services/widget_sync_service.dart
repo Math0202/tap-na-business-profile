@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../app_constants.dart';
 import '../models/profile_data.dart';
 import '../models/vcard.dart';
+import 'lock_screen_qr_service.dart';
 
 class WidgetSyncService {
   Future<void> configure() async {
@@ -59,6 +60,7 @@ class WidgetSyncService {
       }
 
       await _updateAll();
+      await LockScreenQrService.instance.refreshQr();
     } catch (_) {}
   }
 

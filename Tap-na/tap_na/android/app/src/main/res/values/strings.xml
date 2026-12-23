@@ -17,4 +17,6 @@
     <string name="widget_qr_prev_description">Show previous QR</string>
     <string name="widget_qr_next_description">Show next QR</string>
     <string name="nfc_hce_description">Share Tap Na contact details over NFC</string>
+    <string name="lock_qr_leads">Leads</string>
+    <string name="lock_qr_scan">Scan</string>
 </resources>

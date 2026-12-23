@@ -46,4 +46,17 @@ class DeepLinkService {
     }
     return null;
   }
+
+  /// AppShell tab for lock-screen / widget shortcuts, or null if this is not one.
+  static int? shellTabFrom(Uri uri) {
+    if (uri.scheme != 'tapna') return null;
+    switch (uri.host.toLowerCase()) {
+      case 'scan':
+        return 1;
+      case 'leads':
+        return 4;
+      default:
+        return null;
+    }
+  }
 }

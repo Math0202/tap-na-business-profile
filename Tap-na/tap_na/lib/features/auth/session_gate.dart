@@ -10,6 +10,7 @@ import '../../core/services/profile_api_service.dart';
 import '../../core/services/profile_cache_service.dart';
 import '../../core/services/session_service.dart';
 import '../../core/services/deep_link_service.dart';
+import '../../core/services/lock_screen_qr_service.dart';
 import '../../core/services/widget_sync_service.dart';
 import '../contacts/contact_store.dart';
 import '../events/badge_open_page.dart';
@@ -87,6 +88,11 @@ class _SessionGateState extends State<SessionGate> {
 
   void _handleDeepLink(Uri? uri) {
     if (uri == null) return;
+    final tab = DeepLinkService.shellTabFrom(uri);
+    if (tab != null) {
+      _openShellTab(tab, fromLaunch: !_loggedIn);
+      return;
+    }
     final slug = DeepLinkService.badgeSlugFrom(uri);
     if (slug == null || slug.isEmpty) return;
     _pendingBadgeSlug = slug;
@@ -127,17 +133,21 @@ class _SessionGateState extends State<SessionGate> {
         uri.pathSegments.contains('scan') ||
         raw.contains('://scan');
     if (!isScan) return;
+    _openShellTab(1, fromLaunch: fromLaunch);
+  }
+
+  void _openShellTab(int tab, {required bool fromLaunch}) {
     if (!mounted) {
-      _initialTab = 1;
+      _initialTab = tab;
       return;
     }
     setState(() {
       if (fromLaunch && !_loggedIn) {
-        _initialTab = 1;
+        _initialTab = tab;
       }
-      _openTab = 1;
+      _openTab = tab;
       _openTabToken++;
-      if (fromLaunch) _initialTab = 1;
+      if (fromLaunch) _initialTab = tab;
     });
   }
 
@@ -172,6 +182,11 @@ class _SessionGateState extends State<SessionGate> {
     if (cached != null) {
       await _bindTenant(cached);
       await _widgetSync.sync(cached);
+    }
+    if (hasSession && cached != null) {
+      await LockScreenQrService.instance.show(cached);
+    } else {
+      await LockScreenQrService.instance.hide();
     }
     if (hasSession && online) {
       await _refreshProfile(loadHomeIfLogin: true);
@@ -248,6 +263,7 @@ class _SessionGateState extends State<SessionGate> {
     await _sessionService.clearSession();
     await _cacheService.clearCache();
     await _widgetSync.clear();
+    await LockScreenQrService.instance.hide();
     await _bindTenant(null);
     if (!mounted) return;
     setState(() {
@@ -277,12 +293,14 @@ class _SessionGateState extends State<SessionGate> {
     final previousId = _cachedProfile?.profileId ?? '';
     final nextId = profile.profileId;
     if (previousId.isNotEmpty && nextId.isNotEmpty && previousId != nextId) {
+      await LockScreenQrService.instance.hide();
       await _widgetSync.clear();
       await _cacheService.clearCache();
     }
     await _bindTenant(profile);
     final saved = await _cacheService.saveProfile(profile);
     await _widgetSync.sync(saved);
+    await LockScreenQrService.instance.show(saved);
     if (!mounted) return;
     setState(() {
       _cachedProfile = saved;
@@ -340,7 +358,10 @@ class _SessionGateState extends State<SessionGate> {
             _cachedProfile = profile;
             _errorMessage = null;
           });
-          unawaited(_widgetSync.sync(profile));
+          unawaited(() async {
+            await _widgetSync.sync(profile);
+            await LockScreenQrService.instance.refresh(profile);
+          }());
         },
       );
     }

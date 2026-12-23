@@ -11,8 +11,18 @@ class MainActivity : FlutterActivity() {
     private var pendingLink: String? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        // Drop a leftover notification from a previous process so the QR
+        // only appears while this app session is running.
+        LockQrNotification.hide(this)
         super.onCreate(savedInstanceState)
         pendingLink = intent?.dataString
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            LockQrNotification.hide(this)
+        }
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -48,5 +58,28 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.tapna.app/lock_qr")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "show" -> {
+                        LockQrNotification.show(
+                            this,
+                            call.argument<String>("name") ?: "",
+                            call.argument<String>("title") ?: "",
+                            call.argument<String>("company") ?: "",
+                        )
+                        result.success(true)
+                    }
+                    "refresh" -> {
+                        LockQrNotification.refreshIfActive(this)
+                        result.success(true)
+                    }
+                    "hide" -> {
+                        LockQrNotification.hide(this)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 }

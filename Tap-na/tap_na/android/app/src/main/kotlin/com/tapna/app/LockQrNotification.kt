@@ -1,0 +1,196 @@
+package com.tapna.app
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import es.antonborri.home_widget.HomeWidgetPlugin
+import java.io.File
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+object LockQrNotification {
+    const val CHANNEL_ID = "tapna_lock_qr"
+    const val NOTIFICATION_ID = 7101
+    private const val PREFS = "tapna_lock_qr"
+    private const val KEY_ACTIVE = "active"
+    private const val KEY_NAME = "name"
+    private const val KEY_TITLE = "title"
+    private const val KEY_COMPANY = "company"
+
+    fun show(context: Context, name: String, title: String, company: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ACTIVE, true)
+            .putString(KEY_NAME, name)
+            .putString(KEY_TITLE, title)
+            .putString(KEY_COMPANY, company)
+            .apply()
+        post(context)
+    }
+
+    fun refreshIfActive(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_ACTIVE, false)) post(context)
+    }
+
+    fun hide(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ACTIVE, false)
+            .apply()
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    private fun post(context: Context) {
+        ensureChannel(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val name = prefs.getString(KEY_NAME, "")?.ifBlank { "Tap Na" } ?: "Tap Na"
+        val title = prefs.getString(KEY_TITLE, "") ?: ""
+        val company = prefs.getString(KEY_COMPANY, "") ?: ""
+        val qr = loadQr(context)
+        val compact = bindViews(context, R.layout.notification_lock_qr_compact, name, title, company, qr, false)
+        val expanded = bindViews(context, R.layout.notification_lock_qr, name, title, company, qr, true)
+
+        val subtitle = listOf(title, company).filter { it.isNotBlank() }.joinToString(" · ")
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setContentTitle(name)
+            .setContentText(subtitle.ifBlank { "Tap Na QR" })
+            .setCustomContentView(compact)
+            .setCustomBigContentView(expanded)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setContentIntent(openApp(context, null, 7100))
+            .addAction(R.drawable.ic_lock_leads, context.getString(R.string.lock_qr_leads), openApp(context, "tapna://leads", 7102))
+            .addAction(R.drawable.ic_lock_scan, context.getString(R.string.lock_qr_scan), openApp(context, "tapna://scan", 7103))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(false)
+
+        if (qr != null) builder.setLargeIcon(qr)
+
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+        } catch (_: SecurityException) {
+            /* Notification permission not granted yet. */
+        }
+    }
+
+    private fun bindViews(
+        context: Context,
+        layoutId: Int,
+        name: String,
+        title: String,
+        company: String,
+        qr: Bitmap?,
+        withActions: Boolean,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, layoutId)
+        views.setTextViewText(R.id.lock_qr_name, name)
+        setTextOrGone(views, R.id.lock_qr_title, title)
+        setTextOrGone(views, R.id.lock_qr_company, company)
+        if (qr != null) {
+            views.setImageViewBitmap(R.id.lock_qr_image, qr)
+            views.setViewVisibility(R.id.lock_qr_image, View.VISIBLE)
+        } else {
+            views.setViewVisibility(R.id.lock_qr_image, View.GONE)
+        }
+        views.setOnClickPendingIntent(R.id.lock_qr_root, openApp(context, null, 7100))
+        if (withActions) {
+            views.setOnClickPendingIntent(R.id.lock_qr_leads, openApp(context, "tapna://leads", 7102))
+            views.setOnClickPendingIntent(R.id.lock_qr_scan, openApp(context, "tapna://scan", 7103))
+        }
+        return views
+    }
+
+    private fun loadQr(context: Context): Bitmap? {
+        val data = HomeWidgetPlugin.getData(context)
+        val path = sequenceOf("widget_qr_online", "widget_qr")
+            .mapNotNull { data.getString(it, null) }
+            .firstOrNull { it.isNotBlank() }
+            ?: return null
+        val file = File(path)
+        if (!file.exists()) return null
+        return decodeScaledBitmap(file.absolutePath, 256)
+    }
+
+    private fun decodeScaledBitmap(path: String, maxEdge: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > maxEdge * 2 || bounds.outHeight / sample > maxEdge * 2) {
+            sample *= 2
+        }
+        val decoded = BitmapFactory.decodeFile(
+            path,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            },
+        ) ?: return null
+        val edge = max(decoded.width, decoded.height)
+        if (edge <= maxEdge) return decoded
+        val scale = maxEdge.toFloat() / edge.toFloat()
+        val width = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(decoded, width, height, true)
+        if (scaled !== decoded) decoded.recycle()
+        return scaled
+    }
+
+    private fun openApp(context: Context, uri: String?, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_NEW_TASK
+            if (!uri.isNullOrBlank()) data = Uri.parse(uri)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun setTextOrGone(views: RemoteViews, viewId: Int, value: String) {
+        if (value.isBlank()) {
+            views.setViewVisibility(viewId, View.GONE)
+        } else {
+            views.setViewVisibility(viewId, View.VISIBLE)
+            views.setTextViewText(viewId, value)
+        }
+    }
+
+    private fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val existing = manager.getNotificationChannel(CHANNEL_ID)
+        if (existing != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Lock screen QR",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Shows your Tap Na QR while the app is open"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+    }
+}

@@ -9,7 +9,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/models/vcard.dart';
+import '../../core/services/lock_screen_qr_service.dart';
 import '../../core/services/wallet_card_service.dart';
+import '../../core/services/widget_sync_service.dart';
 import '../nfc/nfc_share.dart';
 import '../nfc/tap_share_sheet.dart';
 import '../widget/pin_widget.dart';
@@ -113,6 +115,38 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Link copied')),
+    );
+  }
+
+  Future<void> _showLockScreenQr(BuildContext context) async {
+    if (!Platform.isAndroid) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'The lock-screen QR appears while Tap Na is open on Android.',
+          ),
+        ),
+      );
+      return;
+    }
+    await WidgetSyncService().sync(widget.profile);
+    final allowed = await LockScreenQrService.instance.ensurePermission();
+    if (!allowed) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Allow notifications to show your QR on the lock screen.'),
+        ),
+      );
+      return;
+    }
+    await LockScreenQrService.instance.show(widget.profile);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Your QR stays on the lock screen while Tap Na is open.'),
+      ),
     );
   }
 
@@ -289,7 +323,7 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
               _ShareActionTile(
                 icon: Icons.lock_outline,
                 label: 'Add QR to lock screen',
-                onTap: () => pinHomeWidget(context, AppConstants.widgetQrName),
+                onTap: () => _showLockScreenQr(context),
               ),
               _ShareActionTile(
                 icon: Icons.work_outline,
