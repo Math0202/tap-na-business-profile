@@ -58,7 +58,9 @@ class _BrandPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     for (final data in spec.paths) {
-      canvas.drawPath(parseSvgPathData(data), paint);
+      final path = parseSvgPathData(data);
+      if (spec.fill) path.fillType = PathFillType.evenOdd;
+      canvas.drawPath(path, paint);
     }
   }
 

@@ -48,6 +48,10 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
   }
 
   Future<void> _save() async {
+    if (_selected.isEmpty) {
+      setState(() => _error = 'Choose at least one interest to continue.');
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _api.saveInterests([

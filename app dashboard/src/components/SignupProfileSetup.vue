@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import BrandIcon from './BrandIcon.vue'
 
 const props = defineProps({
   form: { type: Object, required: true },
@@ -10,14 +11,14 @@ const emit = defineEmits(['pick-banner', 'pick-avatar'])
 
 const opened = ref({})
 const addFields = [
-  { key: 'website', label: 'Website' },
-  { key: 'address', label: 'Physical address' },
-  { key: 'linkedin', label: 'LinkedIn' },
-  { key: 'instagram', label: 'Instagram' },
-  { key: 'facebook', label: 'Facebook' },
-  { key: 'x', label: 'X' },
-  { key: 'youtube', label: 'YouTube' },
-  { key: 'tiktok', label: 'TikTok' }
+  { key: 'website', label: 'Website', icon: 'website' },
+  { key: 'address', label: 'Physical address', icon: 'address' },
+  { key: 'linkedin', label: 'LinkedIn', icon: 'linkedin' },
+  { key: 'instagram', label: 'Instagram', icon: 'instagram' },
+  { key: 'facebook', label: 'Facebook', icon: 'facebook' },
+  { key: 'x', label: 'X', icon: 'x' },
+  { key: 'youtube', label: 'YouTube', icon: 'youtube' },
+  { key: 'tiktok', label: 'TikTok', icon: 'tiktok' }
 ]
 
 function filled(key) {
@@ -40,6 +41,12 @@ function clearField(key) {
   delete next[key]
   opened.value = next
 }
+
+function incompleteOpenFields() {
+  return addFields.filter((field) => shown(field.key) && !filled(field.key))
+}
+
+defineExpose({ incompleteOpenFields })
 </script>
 
 <template>
@@ -64,6 +71,7 @@ function clearField(key) {
     <div v-if="shown(field.key)" class="add-field-open">
       <label>{{ field.label }}</label>
       <div class="add-field-row">
+        <span class="add-field-icon"><BrandIcon :name="field.icon" /></span>
         <input v-model="form[field.key]" :placeholder="field.label" />
         <button type="button" class="btn secondary" @click="clearField(field.key)">Remove</button>
       </div>
@@ -79,7 +87,10 @@ function clearField(key) {
       class="add-chip"
       @click="openField(field.key)"
     >
-      <span>{{ field.label }}</span>
+      <span class="add-chip-label">
+        <BrandIcon :name="field.icon" />
+        {{ field.label }}
+      </span>
       <span>+</span>
     </button>
   </div>

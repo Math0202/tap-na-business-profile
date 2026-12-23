@@ -21,6 +21,7 @@ class WebLoginShell extends StatefulWidget {
     this.onUrlChanged,
     this.controllerHandle,
     this.enableTokenCapture = true,
+    this.onAppSignup,
   });
 
   final String initialUrl;
@@ -31,6 +32,7 @@ class WebLoginShell extends StatefulWidget {
   final Future<void> Function(String url)? onUrlChanged;
   final WebViewControllerHandle? controllerHandle;
   final bool enableTokenCapture;
+  final VoidCallback? onAppSignup;
 
   @override
   State<WebLoginShell> createState() => _WebLoginShellState();
@@ -53,6 +55,12 @@ class _WebLoginShellState extends State<WebLoginShell> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
+      ..addJavaScriptChannel(
+        'TapNaAppSignup',
+        onMessageReceived: (_) {
+          widget.onAppSignup?.call();
+        },
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (url) {
@@ -63,6 +71,7 @@ class _WebLoginShellState extends State<WebLoginShell> {
             if (!mounted) return;
             setState(() => _isLoaded = true);
             await widget.onUrlChanged?.call(url);
+            await _injectSignupButton();
             await _tryCaptureToken();
             if (widget.offline) {
               await injectOfflineWriteGuard(_controller);
@@ -106,6 +115,38 @@ class _WebLoginShellState extends State<WebLoginShell> {
     return host == 'tapnam.com' ||
         host == 'www.tapnam.com' ||
         host.endsWith('.tapnam.com');
+  }
+
+  Future<void> _injectSignupButton() async {
+    if (widget.onAppSignup == null) return;
+    try {
+      await _controller.runJavaScript('''
+        (function () {
+          function place() {
+            if (document.getElementById("tapna-app-signup")) return;
+            var buttons = Array.prototype.slice.call(document.querySelectorAll("button"));
+            var login = buttons.find(function (b) {
+              return ((b.textContent || "").trim() === "Login");
+            });
+            if (!login) return;
+            var btn = document.createElement("button");
+            btn.id = "tapna-app-signup";
+            btn.type = "button";
+            btn.textContent = "Sign-up";
+            btn.style.cssText = "display:block;width:100%;margin-top:12px;padding:16px 18px;border-radius:999px;border:1px solid #a1a1aa;background:transparent;color:inherit;font:inherit;font-weight:700;font-size:16px;";
+            btn.onclick = function () {
+              if (window.TapNaAppSignup) TapNaAppSignup.postMessage("signup");
+            };
+            login.insertAdjacentElement("afterend", btn);
+          }
+          place();
+          if (!window.__tapnaSignupObserver) {
+            window.__tapnaSignupObserver = new MutationObserver(place);
+            window.__tapnaSignupObserver.observe(document.documentElement, { childList: true, subtree: true });
+          }
+        })();
+      ''');
+    } catch (_) {}
   }
 
   Future<void> _tryCaptureToken() async {

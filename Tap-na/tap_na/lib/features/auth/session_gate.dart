@@ -352,31 +352,7 @@ class _SessionGateState extends State<SessionGate> {
           onTokenCaptured: _onTokenCaptured,
           onLogout: _logout,
           onUrlChanged: _onUrlChanged,
-        ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 24,
-          child: SafeArea(
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppConstants.isDark(context)
-                    ? Colors.white
-                    : AppConstants.ink,
-                foregroundColor: AppConstants.isDark(context)
-                    ? Colors.black
-                    : Colors.white,
-                minimumSize: const Size.fromHeight(56),
-                shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              onPressed: () => setState(() => _showAppSignup = true),
-              child: const Text('Create app profile'),
-            ),
-          ),
+          onAppSignup: () => setState(() => _showAppSignup = true),
         ),
       ],
     );

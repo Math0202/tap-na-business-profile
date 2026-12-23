@@ -4,6 +4,16 @@ export function previewUrl(file) {
   return file ? URL.createObjectURL(file) : ''
 }
 
+export function accountError(form) {
+  if (!String(form.name || '').trim()) return 'Enter your name.'
+  if (!String(form.phone || '').trim()) return 'Enter your phone number.'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(form.email || '').trim())) {
+    return 'Enter a valid email.'
+  }
+  if (!String(form.password || '')) return 'Enter a password.'
+  return ''
+}
+
 export async function applySignupMedia({ avatarFile, bannerFile, form }) {
   const patch = {
     website: String(form.website || '').trim(),

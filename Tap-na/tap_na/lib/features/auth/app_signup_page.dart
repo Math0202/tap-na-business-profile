@@ -8,6 +8,7 @@ import '../../core/app_constants.dart';
 import '../../core/services/profile_api_service.dart';
 import '../../core/services/session_service.dart';
 import '../contacts/country_dial_codes.dart';
+import '../home/brand_icons.dart';
 import '../events/event_models.dart';
 import '../events/events_api.dart';
 import '../events/interest_picker.dart';
@@ -60,15 +61,15 @@ class _AppSignupPageState extends State<AppSignupPage> {
   bool _usePhoto = true;
   bool _useLogoBanner = true;
 
-  static const _addFields = <(String, String)>[
-    ('website', 'Website'),
-    ('address', 'Physical address'),
-    ('linkedin', 'LinkedIn'),
-    ('instagram', 'Instagram'),
-    ('facebook', 'Facebook'),
-    ('x', 'X'),
-    ('youtube', 'YouTube'),
-    ('tiktok', 'TikTok'),
+  static const _addFields = <(String, String, String)>[
+    ('website', 'Website', 'website'),
+    ('address', 'Physical address', 'location'),
+    ('linkedin', 'LinkedIn', 'linkedin'),
+    ('instagram', 'Instagram', 'instagram'),
+    ('facebook', 'Facebook', 'facebook'),
+    ('x', 'X', 'x'),
+    ('youtube', 'YouTube', 'youtube'),
+    ('tiktok', 'TikTok', 'tiktok'),
   ];
 
   Set<String> get _presets => {
@@ -173,7 +174,68 @@ class _AppSignupPageState extends State<AppSignupPage> {
     setState(() => _localAvatarPath = picked.path);
   }
 
+  bool _validEmail(String value) {
+    return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value);
+  }
+
+  void _continueFromAccount() {
+    final name = _name.text.trim();
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (name.isEmpty || _fullPhone.isEmpty || !_validEmail(email) || password.isEmpty) {
+      setState(() {
+        _error = 'Enter your name, phone, email, and password to continue.';
+      });
+      return;
+    }
+    setState(() {
+      _error = null;
+      _step = 2;
+    });
+  }
+
+  void _continueFromProfile() {
+    for (final key in _openFields) {
+      if (_controllerFor(key).text.trim().isEmpty) {
+        setState(() {
+          _error = 'Fill in each added field, or remove it, before continuing.';
+        });
+        return;
+      }
+    }
+    setState(() {
+      _error = null;
+      _step = 3;
+    });
+  }
+
+  Future<void> _continueFromInterests() async {
+    if (_interests.isEmpty) {
+      setState(() => _error = 'Choose at least one interest to continue.');
+      return;
+    }
+    await _finish();
+  }
+
   Future<void> _finish() async {
+    final name = _name.text.trim();
+    final email = _email.text.trim();
+    if (name.isEmpty || _fullPhone.isEmpty || !_validEmail(email) || _password.text.isEmpty) {
+      setState(() {
+        _error = 'Enter your name, phone, email, and password to continue.';
+        _step = 1;
+      });
+      return;
+    }
+    for (final key in _openFields) {
+      if (_controllerFor(key).text.trim().isEmpty) {
+        setState(() {
+          _error = 'Fill in each added field, or remove it, before continuing.';
+          _step = 2;
+        });
+        return;
+      }
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -376,7 +438,7 @@ class _AppSignupPageState extends State<AppSignupPage> {
                       ),
                       const Spacer(),
                       FilledButton(
-                        onPressed: _saving ? null : _finish,
+                        onPressed: _saving ? null : _continueFromInterests,
                         child: Text(_saving ? 'Saving…' : 'Finish'),
                       ),
                     ],
@@ -387,12 +449,11 @@ class _AppSignupPageState extends State<AppSignupPage> {
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                if (_step != 4)
-                  Text(
-                    'This creates an app profile. NFC card claiming on tapnam.com is unchanged.',
-                    style: TextStyle(color: muted),
+                if (_error != null && _step != 3)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(_error!, style: TextStyle(color: muted)),
                   ),
-                const SizedBox(height: 16),
                 if (_step == 1) ...[
                   _field(_name, 'Name'),
                   _field(_role, 'Role'),
@@ -403,7 +464,7 @@ class _AppSignupPageState extends State<AppSignupPage> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed: () => setState(() => _step = 2),
+                      onPressed: _continueFromAccount,
                       child: const Text('Continue'),
                     ),
                   ),
@@ -419,7 +480,7 @@ class _AppSignupPageState extends State<AppSignupPage> {
                       ),
                       const Spacer(),
                       FilledButton(
-                        onPressed: () => setState(() => _step = 3),
+                        onPressed: _continueFromProfile,
                         child: const Text('Continue'),
                       ),
                     ],
@@ -647,6 +708,12 @@ class _AppSignupPageState extends State<AppSignupPage> {
           padding: const EdgeInsets.only(bottom: 12),
           child: Row(
             children: [
+              BrandMark(
+                iconKey: field.$3,
+                size: 22,
+                color: text,
+              ),
+              const SizedBox(width: 8),
               Expanded(child: _field(controller, field.$2, padded: false)),
               IconButton(
                 onPressed: () {
@@ -680,9 +747,10 @@ class _AppSignupPageState extends State<AppSignupPage> {
           runSpacing: 8,
           children: [
             for (final field in empty)
-              OutlinedButton(
+              OutlinedButton.icon(
                 onPressed: () => setState(() => _openFields.add(field.$1)),
-                child: Text('+ ${field.$2}'),
+                icon: BrandMark(iconKey: field.$3, size: 18, color: text),
+                label: Text(field.$2),
               ),
           ],
         ),

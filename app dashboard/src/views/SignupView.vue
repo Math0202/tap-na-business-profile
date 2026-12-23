@@ -6,7 +6,7 @@ import InterestPicker from '../components/InterestPicker.vue'
 import SignupProfileSetup from '../components/SignupProfileSetup.vue'
 import { api, setToken } from '../lib/api'
 import { DEFAULT_COUNTRY, splitPhone } from '../lib/countryDialCodes'
-import { applySignupMedia, maybeEnrichSignup, previewUrl } from '../lib/signupMedia'
+import { accountError, applySignupMedia, maybeEnrichSignup, previewUrl } from '../lib/signupMedia'
 
 const router = useRouter()
 const step = ref(1)
@@ -39,6 +39,7 @@ const bannerPreview = ref('')
 const avatarPreview = ref('')
 const bannerInput = ref(null)
 const avatarInput = ref(null)
+const profileSetup = ref(null)
 const enrich = ref({ photo: '', logo: '', banner: '' })
 const usePhoto = ref(true)
 const useLogoBanner = ref(true)
@@ -90,6 +91,22 @@ function onBanner(event) {
   bannerPreview.value = previewUrl(file)
 }
 
+function continueFromAccount() {
+  error.value = accountError(form.value)
+  if (error.value) return
+  step.value = 2
+}
+
+function continueFromProfile() {
+  const missing = profileSetup.value?.incompleteOpenFields?.() || []
+  if (missing.length) {
+    error.value = 'Fill in each added field, or remove it, before continuing.'
+    return
+  }
+  error.value = ''
+  step.value = 3
+}
+
 function onAvatar(event) {
   const file = event.target.files && event.target.files[0]
   event.target.value = ''
@@ -100,6 +117,22 @@ function onAvatar(event) {
 }
 
 async function finish() {
+  const accountIssue = accountError(form.value)
+  if (accountIssue) {
+    error.value = accountIssue
+    step.value = 1
+    return
+  }
+  const missing = profileSetup.value?.incompleteOpenFields?.() || []
+  if (missing.length) {
+    error.value = 'Fill in each added field, or remove it, before continuing.'
+    step.value = 2
+    return
+  }
+  if (!selected.value.length) {
+    error.value = 'Choose at least one interest to continue.'
+    return
+  }
   error.value = ''
   status.value = 'Creating your profile…'
   saving.value = true
@@ -172,8 +205,8 @@ async function confirmEnrich() {
   <main class="wrap" :class="{ 'wrap-lock': step === 3 }">
     <template v-if="step !== 3">
       <h1>Create your tap-na profile</h1>
-      <p class="muted">This app signup does not change NFC card claiming on tapnam.com.</p>
     </template>
+    <p v-if="error && step !== 3" class="muted">{{ error }}</p>
     <div class="card" :class="{ 'card-lock': step === 3 }">
       <template v-if="step === 1">
         <h2>Account</h2>
@@ -184,11 +217,12 @@ async function confirmEnrich() {
         <CountryPhoneField v-model="form.phone" />
         <label>Email</label><input v-model="form.email" type="email" />
         <label>Password</label><input v-model="form.password" type="password" />
-        <button class="btn block" style="margin-top:16px;" @click="step = 2">Continue</button>
+        <button class="btn block" style="margin-top:16px;" @click="continueFromAccount">Continue</button>
       </template>
       <template v-else-if="step === 2">
         <h2>Profile setup</h2>
         <SignupProfileSetup
+          ref="profileSetup"
           :form="form"
           :banner-preview="bannerPreview"
           :avatar-preview="avatarPreview"
@@ -199,7 +233,7 @@ async function confirmEnrich() {
         <input ref="avatarInput" type="file" accept="image/*" hidden @change="onAvatar" />
         <div class="row" style="margin-top:16px;">
           <button class="btn secondary" @click="step = 1">Back</button>
-          <button class="btn" style="flex:1;" @click="step = 3">Continue</button>
+          <button class="btn" style="flex:1;" @click="continueFromProfile">Continue</button>
         </div>
       </template>
       <template v-else-if="step === 3">

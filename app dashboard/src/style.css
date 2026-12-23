@@ -333,6 +333,13 @@ html.interests-lock #app {
   gap: 8px;
   margin-top: 12px;
 }
+.add-chip-label,
+.add-field-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand-icon { flex: 0 0 auto; }
 .add-chip {
   display: flex;
   align-items: center;

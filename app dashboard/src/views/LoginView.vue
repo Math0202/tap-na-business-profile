@@ -30,6 +30,7 @@ async function submit() {
     <p v-if="error" class="muted">{{ error }}</p>
     <p v-if="done" class="muted">Signed in. Open the Tap-na app to continue.</p>
     <button class="btn block" style="margin-top:16px;" @click="submit">Login</button>
+    <a class="btn secondary block" href="/signup" style="margin-top:12px;text-decoration:none;">Sign-up</a>
   </main>
 </template>
 
