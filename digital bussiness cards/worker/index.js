@@ -1303,11 +1303,61 @@ function parseNoteDraft(raw, fallbackTitle, sourceTranscript) {
       .replace(/^Summary:\s*/i, '')
       .trim()
   }
-  if (!title || title === 'New note') title = titleFromSummary(summary, fallbackTitle)
+  if (!usableNoteTitle(title)) title = titleFromSummary(summary || sourceTranscript, fallbackTitle)
   if (!summary) summary = sourceTranscript.length > 600 ? `${sourceTranscript.slice(0, 600).trim()}…` : sourceTranscript
   if (!insights.length) insights = insightsFromSummary(summary)
   if (!transcript) transcript = sourceTranscript
   return { title: title.slice(0, 80), summary, insights, transcript }
+}
+
+const NOTE_TEXT_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct'
+
+function aiMessageText(result) {
+  if (!result) return ''
+  if (typeof result === 'string') return result.trim()
+  const direct = result.response || result.result?.response
+  if (typeof direct === 'string' && direct.trim()) return direct.trim()
+  const content = result.choices?.[0]?.message?.content || result.result?.choices?.[0]?.message?.content
+  if (typeof content === 'string') return content.trim()
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === 'string' ? part : part?.text || ''))
+      .join('')
+      .trim()
+  }
+  return ''
+}
+
+async function runNoteTextModel(env, messages, maxTokens) {
+  const result = await env.AI.run(NOTE_TEXT_MODEL, {
+    messages,
+    max_tokens: maxTokens
+  })
+  return aiMessageText(result)
+}
+
+function usableNoteTitle(title) {
+  const value = String(title || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!value) return false
+  const lower = value.toLowerCase().replace(/[:.]+$/, '')
+  if (lower === 'new note' || lower === 'summary' || lower === 'title' || lower === 'voice note') return false
+  if (/^(here is|here's|here’s) a summary\b/.test(lower)) return false
+  if (/^(i cannot|i can't|i can’t|unfortunately)\b/.test(lower)) return false
+  if (/^no (information|input|speech|voice note)\b/.test(lower)) return false
+  if (value.split(' ').length > 8) return false
+  return true
+}
+
+function weakNoteSummary(summary, transcript) {
+  const text = String(summary || '').trim()
+  const spoken = String(transcript || '').trim()
+  if (!text) return true
+  if (spoken && text === spoken) return true
+  if (/^(here is|here's|here’s) a summary\b/i.test(text)) return true
+  if (/^(i cannot|i can't|i can’t|unfortunately)\b/i.test(text)) return true
+  return false
 }
 
 async function labelSpeakers(env, transcript, contacts) {
@@ -1316,8 +1366,9 @@ async function labelSpeakers(env, transcript, contacts) {
   const names = noteContactNames(contacts)
   const people = names.length ? names.join(', ') : 'none'
   try {
-    const result = await env.AI.run('@cf/meta/llama-3.2-3b-instruct', {
-      messages: [
+    const labeled = await runNoteTextModel(
+      env,
+      [
         {
           role: 'system',
           content:
@@ -1325,9 +1376,8 @@ async function labelSpeakers(env, transcript, contacts) {
         },
         { role: 'user', content: `People: ${people}\n\n${source.slice(0, 8000)}` }
       ],
-      max_tokens: 900
-    })
-    const labeled = String(result?.response || '').trim()
+      900
+    )
     if (labeled) return labeled
   } catch (_) {}
   return source
@@ -1347,18 +1397,18 @@ async function summarizeStoredTranscript(env, transcript, fallbackTitle, contact
   const people = names.length ? names.join(', ') : 'none'
   let drafted = ''
   try {
-    const result = await env.AI.run('@cf/meta/llama-3.2-3b-instruct', {
-      messages: [
+    drafted = await runNoteTextModel(
+      env,
+      [
         {
           role: 'system',
           content:
-            'Reply in exactly this shape:\nTitle: <3 to 6 words>\nSummary:\n<plain text under 120 words>\nInsights:\n- <short line>\nTranscript:\n<one speaker per line as Name: sentence>\nUse a name from the people list when the words identify that person. Label every other speaker Person 1, Person 2, and so on.'
+            'Reply in exactly this shape:\nTitle: <3 to 6 words>\nSummary:\n<plain text under 120 words>\nInsights:\n- <short line>\nTranscript:\n<one speaker per line as Name: sentence>\nUse a name from the people list when the words identify that person. Label every other speaker Person 1, Person 2, and so on. The title must describe the topic. Never use New note, Summary, or a sentence copied from these instructions.'
         },
         { role: 'user', content: `People: ${people}\n\n${text.slice(0, 8000)}` }
       ],
-      max_tokens: 900
-    })
-    drafted = String(result?.response || '').trim()
+      900
+    )
   } catch (_) {
     drafted = ''
   }
@@ -1390,8 +1440,8 @@ async function finishStoredVoiceNote(env, { profileId, noteId, title, bytes, con
       insights: summary.insights,
       error: ''
     }
-    if (!ready.title || ready.title === 'New note') {
-      ready.title = titleFromSummary(ready.summary, title)
+    if (!usableNoteTitle(ready.title)) {
+      ready.title = titleFromSummary(ready.summary || ready.transcript, title)
     }
     await patch(ready)
     return ready
@@ -1424,10 +1474,10 @@ function insightsFromSummary(summary) {
 function serializeVoiceNote(row) {
   const storedTitle = String(row?.title || '').trim()
   const summary = String(row?.summary || '').trim()
-  const title =
-    !storedTitle || storedTitle === 'New note'
-      ? titleFromSummary(summary, storedTitle || 'New note')
-      : storedTitle
+  const transcript = String(row?.transcript || '').trim()
+  const title = usableNoteTitle(storedTitle)
+    ? storedTitle
+    : titleFromSummary(summary || transcript, storedTitle || 'New note')
   return {
     noteId: row.id,
     id: row.id,
@@ -1449,9 +1499,153 @@ function titleFromSummary(summary, fallback = 'New note') {
     .replace(/\s+/g, ' ')
     .trim()
     .split(' ')
-    .slice(0, 8)
+    .filter(Boolean)
+    .slice(0, 6)
     .join(' ')
-  return first || fallback
+    .replace(/[.,;:!?]+$/, '')
+  if (usableNoteTitle(first)) return first
+  return usableNoteTitle(fallback) ? fallback : 'New note'
+}
+
+function noteAgeMs(row) {
+  const stamp = Date.parse(row?.updated_at || row?.created_at || '') || 0
+  return stamp ? Date.now() - stamp : Number.POSITIVE_INFINITY
+}
+
+function noteRepairKind(row) {
+  const status = String(row?.status || '')
+  const age = noteAgeMs(row)
+  if (['processing', 'transcribing', 'summarizing'].includes(status) && age > 3 * 60 * 1000) {
+    return 'audio'
+  }
+  if (status !== 'ready' || age < 30 * 1000) return ''
+  const transcript = String(row?.transcript || '').trim()
+  if (!transcript) return ''
+  if (!usableNoteTitle(row?.title) || weakNoteSummary(row?.summary, transcript)) return 'summary'
+  return ''
+}
+
+async function downloadVoiceNoteAudio(env, audioPath) {
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+  if (!serviceKey.startsWith('eyJ') || !audioPath) return null
+  const audioRes = await fetch(`${env.SUPABASE_URL}/storage/v1/object/voice-notes/${audioPath}`, {
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`
+    }
+  })
+  if (!audioRes.ok) return null
+  return new Uint8Array(await audioRes.arrayBuffer())
+}
+
+async function repairVoiceNote(env, profileId, row) {
+  const kind = noteRepairKind(row)
+  if (!kind || !row?.id) return row
+  const noteId = String(row.id)
+  const claimed = await sb(
+    env,
+    `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}&select=*`,
+    {
+      method: 'PATCH',
+      body: {
+        status: kind === 'audio' ? 'transcribing' : row.status,
+        updated_at: new Date().toISOString()
+      },
+      prefer: 'return=representation'
+    }
+  )
+  const current = claimed?.[0] || row
+  try {
+    if (kind === 'summary') {
+      const drafted = await summarizeStoredTranscript(env, current.transcript || '', current.title || 'New note')
+      const title = usableNoteTitle(drafted.title)
+        ? drafted.title
+        : titleFromSummary(drafted.summary || current.transcript, current.title || 'New note')
+      await sb(
+        env,
+        `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}`,
+        {
+          method: 'PATCH',
+          body: {
+            status: 'ready',
+            title,
+            summary: drafted.summary || current.summary || '',
+            insights: drafted.insights || current.insights || [],
+            transcript: drafted.transcript || current.transcript || '',
+            error: '',
+            updated_at: new Date().toISOString()
+          },
+          prefer: 'return=minimal'
+        }
+      )
+    } else {
+      const bytes = await downloadVoiceNoteAudio(env, String(current.audio_path || '').trim())
+      if (!bytes?.length) {
+        await sb(
+          env,
+          `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}`,
+          {
+            method: 'PATCH',
+            body: {
+              status: 'error',
+              error: 'Recording audio is missing, so this note could not be transcribed.',
+              updated_at: new Date().toISOString()
+            },
+            prefer: 'return=minimal'
+          }
+        )
+      } else {
+        await finishStoredVoiceNote(env, {
+          profileId,
+          noteId,
+          title: current.title || 'New note',
+          bytes
+        })
+      }
+    }
+  } catch (err) {
+    try {
+      await sb(
+        env,
+        `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}`,
+        {
+          method: 'PATCH',
+          body: {
+            status: kind === 'audio' ? 'error' : 'ready',
+            error: kind === 'audio' ? String(err?.message || 'Could not transcribe this recording').slice(0, 500) : '',
+            updated_at: new Date().toISOString()
+          },
+          prefer: 'return=minimal'
+        }
+      )
+    } catch (_) {}
+  }
+  const next = await sb(
+    env,
+    `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profileId)}&select=*`
+  )
+  return next?.[0] || current
+}
+
+async function repairOwnedNoteRows(env, profileId, rows) {
+  const list = Array.isArray(rows) ? rows : []
+  const candidate = list.find((row) => noteRepairKind(row) === 'audio') || list.find((row) => noteRepairKind(row))
+  if (!candidate) return list
+  const repaired = await repairVoiceNote(env, profileId, candidate)
+  if (!repaired?.id) return list
+  return list.map((row) => (row.id === repaired.id ? repaired : row))
+}
+
+async function ownedVoiceNoteOrMissing(env, profileId, noteId) {
+  const rows = await sb(
+    env,
+    `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&select=id,profile_id`
+  )
+  const row = rows?.[0]
+  if (row && row.profile_id !== profileId) return false
+  return true
 }
 
 function transcriptTextFromPayload(payload) {
@@ -10215,9 +10409,10 @@ async function handleApi(request, env, url, ctx) {
       env,
       `app_voice_notes?profile_id=eq.${encodeURIComponent(profile.id)}&select=*&order=created_at.desc`
     )
+    const repaired = await repairOwnedNoteRows(env, profile.id, rows || [])
     return json({
       ok: true,
-      notes: (rows || []).map((row) => serializeVoiceNote(row))
+      notes: repaired.map((row) => serializeVoiceNote(row))
     })
   }
 
@@ -10232,6 +10427,7 @@ async function handleApi(request, env, url, ctx) {
     const file = form.get('file')
     if (!file || typeof file === 'string') return bad('file is required')
     const noteId = String(form.get('noteId') || uid('note')).trim()
+    if (!(await ownedVoiceNoteOrMissing(env, profile.id, noteId))) return bad('Note not found', 404)
     const title = String(form.get('title') || 'New note').trim() || 'New note'
     const contentType = file.type || 'audio/mp4'
     const allowed =
@@ -10323,6 +10519,7 @@ async function handleApi(request, env, url, ctx) {
     if (!profile) return bad('Unauthorized', 401)
     const body = await readJson(request)
     const noteId = String(body?.noteId || uid('note')).trim()
+    if (!(await ownedVoiceNoteOrMissing(env, profile.id, noteId))) return bad('Note not found', 404)
     const title = String(body?.title || 'New note').trim() || 'New note'
     try {
       const appId = await resolveRealtimeKitAppId(env)
@@ -10413,7 +10610,8 @@ async function handleApi(request, env, url, ctx) {
     )
     const row = rows?.[0]
     if (!row) return bad('Note not found', 404)
-    return json({ ok: true, ...serializeVoiceNote(row) })
+    const repaired = noteRepairKind(row) ? await repairVoiceNote(env, profile.id, row) : row
+    return json({ ok: true, ...serializeVoiceNote(repaired || row) })
   }
 
   const noteAudioMatch = pathname.match(/^\/api\/app\/notes\/([^/]+)\/audio$/)

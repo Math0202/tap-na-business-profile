@@ -264,7 +264,12 @@ class NoteSync {
     final createdAt =
         DateTime.tryParse((remote['createdAt'] ?? '').toString()) ??
         note.createdAt;
-    final nextTitle = note.titleEdited || title.isEmpty ? note.title : title;
+    final remoteTitleUseful = SavedNote.usableTitle(title);
+    final nextTitle = note.titleEdited || title.isEmpty
+        ? note.title
+        : (!remoteTitleUseful && SavedNote.usableTitle(note.title)
+              ? note.title
+              : title);
     await NoteStore.instance.update(
       note.copyWith(
         uploaded: uploaded,

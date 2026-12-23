@@ -54,20 +54,46 @@ class SavedNote {
   bool get isTextNote => kind == 'text';
   bool get isVoiceNote => !isTextNote;
   bool get isReady => status == 'ready';
-  bool get isProcessing => status == 'processing';
+  bool get isProcessing =>
+      status == 'processing' ||
+      status == 'transcribing' ||
+      status == 'summarizing' ||
+      status == 'uploading';
   bool get isPending => status == 'pending';
   bool get isError => status == 'error';
+
+  static bool usableTitle(String value) {
+    final current = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (current.isEmpty) return false;
+    final lower = current.toLowerCase().replaceAll(RegExp(r'[:.]+$'), '');
+    if (lower == 'new note' ||
+        lower == 'summary' ||
+        lower == 'title' ||
+        lower == 'voice note') {
+      return false;
+    }
+    if (RegExp(r"^(here is|here's|here’s) a summary\b").hasMatch(lower)) {
+      return false;
+    }
+    if (RegExp(r"^(i cannot|i can't|i can’t|unfortunately)\b").hasMatch(lower)) {
+      return false;
+    }
+    if (RegExp(r'^no (information|input|speech|voice note)\b').hasMatch(lower)) {
+      return false;
+    }
+    return current.split(' ').length <= 8;
+  }
 
   String get displayTitle {
     final current = title.trim();
     if (titleEdited) return current.isEmpty ? 'New note' : current;
-    if (current.isNotEmpty && current != 'New note') return current;
+    if (usableTitle(current)) return current;
     final source = summary.trim().isNotEmpty
         ? summary.trim()
         : transcript.trim();
     if (source.isEmpty) return current.isEmpty ? 'New note' : current;
     final words = source.replaceAll(RegExp(r'\s+'), ' ').split(' ');
-    final generated = words.take(8).join(' ').trim();
+    final generated = words.take(6).join(' ').trim();
     return generated.isEmpty
         ? (current.isEmpty ? 'New note' : current)
         : generated;

@@ -385,7 +385,7 @@ ${items
   .join('\n\n')}
 
 Reply with JSON only: {"index":1-based-or-0,"confidence":0-1,"reason":"...","domain":"optional","canonicalCompany":"optional","title":"optional-job-title","about":"optional-short-bio","location":"optional"}`
-    const out = await env.AI.run('@cf/meta/llama-3.2-3b-instruct', {
+    const out = await env.AI.run('@cf/meta/llama-4-scout-17b-16e-instruct', {
       messages: [
         {
           role: 'system',
@@ -396,7 +396,9 @@ Reply with JSON only: {"index":1-based-or-0,"confidence":0-1,"reason":"...","dom
       ],
       max_tokens: 260
     })
-    const text = String(out?.response || out?.result?.response || '').trim()
+    const text = String(
+      out?.response || out?.result?.response || out?.choices?.[0]?.message?.content || ''
+    ).trim()
     const match = text.match(/\{[\s\S]*\}/)
     if (!match) return { pick: null, confidence: 0, reason: '' }
     const parsed = JSON.parse(match[0])
@@ -429,7 +431,7 @@ Reply with JSON only: {"index":1-based-or-0,"confidence":0-1,"reason":"...","dom
 async function extractWithAi(env, task, evidence) {
   if (!env.AI || !evidence) return { value: '', confidence: 0 }
   try {
-    const out = await env.AI.run('@cf/meta/llama-3.2-3b-instruct', {
+    const out = await env.AI.run('@cf/meta/llama-4-scout-17b-16e-instruct', {
       messages: [
         {
           role: 'system',
@@ -439,7 +441,9 @@ async function extractWithAi(env, task, evidence) {
       ],
       max_tokens: 160
     })
-    const text = String(out?.response || out?.result?.response || '').trim()
+    const text = String(
+      out?.response || out?.result?.response || out?.choices?.[0]?.message?.content || ''
+    ).trim()
     const match = text.match(/\{[\s\S]*\}/)
     if (!match) return { value: '', confidence: 0 }
     const parsed = JSON.parse(match[0])
