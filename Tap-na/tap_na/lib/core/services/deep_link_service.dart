@@ -1,0 +1,49 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+
+class DeepLinkService {
+  DeepLinkService._();
+  static final DeepLinkService instance = DeepLinkService._();
+
+  static const _channel = MethodChannel('com.tapna.app/links');
+  final _controller = StreamController<Uri>.broadcast();
+  bool _started = false;
+
+  Stream<Uri> get stream => _controller.stream;
+
+  Future<void> start() async {
+    if (_started) return;
+    _started = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onLink') {
+        final raw = '${call.arguments ?? ''}'.trim();
+        final uri = Uri.tryParse(raw);
+        if (uri != null) _controller.add(uri);
+      }
+    });
+  }
+
+  Future<Uri?> initialLink() async {
+    try {
+      final raw = await _channel.invokeMethod<String>('getInitialLink');
+      if (raw == null || raw.trim().isEmpty) return null;
+      return Uri.tryParse(raw.trim());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? badgeSlugFrom(Uri uri) {
+    final host = uri.host.toLowerCase();
+    if (host == 'app.tapnam.com' &&
+        uri.pathSegments.length >= 2 &&
+        uri.pathSegments.first == 'c') {
+      return uri.pathSegments[1];
+    }
+    if (uri.scheme == 'tapna' && uri.host == 'badge' && uri.pathSegments.isNotEmpty) {
+      return uri.pathSegments.first;
+    }
+    return null;
+  }
+}

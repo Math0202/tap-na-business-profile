@@ -14,6 +14,8 @@ class EventItem {
     required this.dateLabel,
     required this.blurb,
     required this.imageUrl,
+    this.joined = false,
+    this.myRole = '',
   });
 
   final String id;
@@ -22,6 +24,34 @@ class EventItem {
   final String dateLabel;
   final String blurb;
   final String imageUrl;
+  final bool joined;
+  final String myRole;
+
+  EventItem copyWith({bool? joined, String? myRole}) {
+    return EventItem(
+      id: id,
+      name: name,
+      venue: venue,
+      dateLabel: dateLabel,
+      blurb: blurb,
+      imageUrl: imageUrl,
+      joined: joined ?? this.joined,
+      myRole: myRole ?? this.myRole,
+    );
+  }
+
+  factory EventItem.fromJson(Map<String, dynamic> json) {
+    return EventItem(
+      id: '${json['id'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      venue: '${json['venue'] ?? ''}',
+      dateLabel: '${json['dateLabel'] ?? ''}',
+      blurb: '${json['blurb'] ?? ''}',
+      imageUrl: '${json['imageUrl'] ?? ''}',
+      joined: json['joined'] == true,
+      myRole: '${json['myRole'] ?? ''}',
+    );
+  }
 }
 
 class EventFeature {
@@ -47,6 +77,10 @@ class EventParticipant {
     this.title = '',
     this.avatarUrl = '',
     this.logoUrl = '',
+    this.profileId = '',
+    this.phone = '',
+    this.email = '',
+    this.personalHidden = true,
   });
 
   final String id;
@@ -56,6 +90,26 @@ class EventParticipant {
   final String title;
   final String avatarUrl;
   final String logoUrl;
+  final String profileId;
+  final String phone;
+  final String email;
+  final bool personalHidden;
+
+  factory EventParticipant.fromJson(Map<String, dynamic> json) {
+    return EventParticipant(
+      id: '${json['id'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      company: '${json['company'] ?? ''}',
+      role: parseParticipantRole('${json['role'] ?? 'delegate'}'),
+      title: '${json['title'] ?? ''}',
+      avatarUrl: '${json['avatarUrl'] ?? ''}',
+      logoUrl: '${json['logoUrl'] ?? ''}',
+      profileId: '${json['profileId'] ?? ''}',
+      phone: '${json['phone'] ?? ''}',
+      email: '${json['email'] ?? ''}',
+      personalHidden: json['personalHidden'] != false,
+    );
+  }
 
   String get roleLabel {
     switch (role) {
@@ -87,6 +141,16 @@ class EventProduct {
   final String company;
   final String category;
   final String imageUrl;
+
+  factory EventProduct.fromJson(Map<String, dynamic> json) {
+    return EventProduct(
+      id: '${json['id'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      company: '${json['company'] ?? ''}',
+      category: '${json['category'] ?? ''}',
+      imageUrl: '${json['imageUrl'] ?? ''}',
+    );
+  }
 }
 
 class MatchLead {
@@ -107,6 +171,18 @@ class MatchLead {
   final String scoreLabel;
   final String avatarUrl;
   final String logoUrl;
+
+  factory MatchLead.fromJson(Map<String, dynamic> json) {
+    return MatchLead(
+      id: '${json['id'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      company: '${json['company'] ?? ''}',
+      reason: '${json['reason'] ?? ''}',
+      scoreLabel: '${json['scoreLabel'] ?? ''}',
+      avatarUrl: '${json['avatarUrl'] ?? ''}',
+      logoUrl: '${json['logoUrl'] ?? ''}',
+    );
+  }
 }
 
 class ProgrammeSession {
@@ -125,6 +201,17 @@ class ProgrammeSession {
   final String venue;
   final String speaker;
   final String speakerAvatarUrl;
+
+  factory ProgrammeSession.fromJson(Map<String, dynamic> json) {
+    return ProgrammeSession(
+      id: '${json['id'] ?? ''}',
+      title: '${json['title'] ?? ''}',
+      timeLabel: '${json['timeLabel'] ?? ''}',
+      venue: '${json['venue'] ?? ''}',
+      speaker: '${json['speaker'] ?? ''}',
+      speakerAvatarUrl: '${json['speakerAvatarUrl'] ?? ''}',
+    );
+  }
 }
 
 class FloorZone {
@@ -141,6 +228,16 @@ class FloorZone {
   final String hall;
   final String note;
   final String imageUrl;
+
+  factory FloorZone.fromJson(Map<String, dynamic> json) {
+    return FloorZone(
+      id: '${json['id'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      hall: '${json['hall'] ?? ''}',
+      note: '${json['note'] ?? ''}',
+      imageUrl: '${json['imageUrl'] ?? ''}',
+    );
+  }
 }
 
 class TapConnection {
@@ -157,6 +254,16 @@ class TapConnection {
   final String company;
   final String tappedAtLabel;
   final String avatarUrl;
+
+  factory TapConnection.fromJson(Map<String, dynamic> json) {
+    return TapConnection(
+      id: '${json['id'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      company: '${json['company'] ?? ''}',
+      tappedAtLabel: '${json['tappedAtLabel'] ?? ''}',
+      avatarUrl: '${json['avatarUrl'] ?? ''}',
+    );
+  }
 }
 
 class ChatMessage {
@@ -316,6 +423,38 @@ EventItem? eventById(String id) {
     if (event.id == id) return event;
   }
   return null;
+}
+
+ChatStatus parseChatStatus(String raw) {
+  switch (raw.trim().toLowerCase()) {
+    case 'accepted':
+      return ChatStatus.accepted;
+    case 'declined':
+      return ChatStatus.declined;
+    default:
+      return ChatStatus.pending;
+  }
+}
+
+ChatDirection parseChatDirection(String raw) {
+  return raw.trim().toLowerCase() == 'incoming'
+      ? ChatDirection.incoming
+      : ChatDirection.outgoing;
+}
+
+ParticipantRole parseParticipantRole(String raw) {
+  switch (raw.trim().toLowerCase()) {
+    case 'sponsor':
+      return ParticipantRole.sponsor;
+    case 'partner':
+      return ParticipantRole.partner;
+    case 'exhibitor':
+      return ParticipantRole.exhibitor;
+    case 'speaker':
+      return ParticipantRole.speaker;
+    default:
+      return ParticipantRole.delegate;
+  }
 }
 
 String participantRoleLabel(ParticipantRole role) {

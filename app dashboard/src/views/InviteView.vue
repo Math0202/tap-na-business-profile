@@ -1,0 +1,138 @@
+<script setup>
+import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { api, setToken } from '../lib/api'
+
+const route = useRoute()
+const token = String(route.params.token || '')
+const invite = ref(null)
+const event = ref(null)
+const error = ref('')
+const notice = ref('')
+const step = ref(1)
+const form = ref({
+  name: '',
+  role: '',
+  company: '',
+  phone: '',
+  email: '',
+  password: '',
+  banner: '',
+  avatar: '',
+  website: '',
+  address: ''
+})
+const presets = ['Payments', 'Logistics', 'Climate tech', 'Cybersecurity', 'SaaS', 'Investment', 'Partnerships', 'Public sector']
+const selected = ref([])
+const custom = ref('')
+
+function toggle(label) {
+  if (selected.value.includes(label)) selected.value = selected.value.filter((x) => x !== label)
+  else selected.value = [...selected.value, label]
+}
+
+function addCustom() {
+  const label = custom.value.trim()
+  if (!label) return
+  if (!selected.value.includes(label)) selected.value = [...selected.value, label]
+  custom.value = ''
+}
+
+onMounted(async () => {
+  try {
+    const data = await api.invite(token)
+    invite.value = data.invite
+    event.value = data.event
+    form.value.email = data.invite.email || ''
+    form.value.phone = data.invite.phone || ''
+  } catch (err) {
+    error.value = err.message
+  }
+})
+
+async function complete() {
+  error.value = ''
+  try {
+    const data = await api.completeInvite(token, form.value)
+    if (data.token) setToken(data.token)
+    await api.saveInterests(selected.value.map((label) => ({
+      label,
+      source: presets.includes(label) ? 'preset' : 'custom'
+    })))
+    notice.value = 'Profile saved. You are registered for this event.'
+  } catch (err) {
+    if (err.data?.needsLogin) {
+      error.value = err.data.error
+    } else {
+      error.value = err.message
+    }
+  }
+}
+
+async function decline() {
+  try {
+    await api.declineInvite(token)
+    notice.value = 'Invite deleted.'
+  } catch (err) {
+    error.value = err.message
+  }
+}
+</script>
+
+<template>
+  <main class="wrap">
+    <h1>Event invite</h1>
+    <p v-if="event" class="muted">{{ event.name }} · {{ event.dateLabel }}</p>
+    <p v-if="invite?.existingAccount" class="muted">This email already has a tap-na account. Sign in, then complete the invite.</p>
+    <p v-if="error" class="muted">{{ error }}</p>
+    <p v-if="notice" class="muted">{{ notice }}</p>
+    <div class="card" v-if="invite && !notice">
+      <template v-if="invite.existingAccount">
+        <p>Sign in with the existing account, then tap complete.</p>
+        <p><a href="/login">Sign in</a></p>
+        <button class="btn" @click="complete">Join with current session</button>
+      </template>
+      <template v-else>
+        <div v-if="step === 1">
+          <h2>Account</h2>
+          <label>Name</label><input v-model="form.name" />
+          <label>Role</label><input v-model="form.role" />
+          <label>Company</label><input v-model="form.company" />
+          <label>Phone</label><input v-model="form.phone" />
+          <label>Email</label><input v-model="form.email" />
+          <label>Password</label><input v-model="form.password" type="password" />
+          <button class="btn" style="margin-top:16px;" @click="step = 2">Continue</button>
+        </div>
+        <div v-else-if="step === 2">
+          <h2>Profile setup</h2>
+          <label>Banner URL</label><input v-model="form.banner" />
+          <label>Profile picture URL</label><input v-model="form.avatar" />
+          <label>Website</label><input v-model="form.website" />
+          <label>Address</label><input v-model="form.address" />
+          <button class="btn" style="margin-top:16px;" @click="step = 3">Continue</button>
+        </div>
+        <div v-else>
+          <h2>Interests</h2>
+          <p class="muted">These are for app personalization, including event matchmaking.</p>
+          <div class="chips">
+            <button
+              v-for="label in presets"
+              :key="label"
+              type="button"
+              class="chip"
+              :class="{ on: selected.includes(label) }"
+              @click="toggle(label)"
+            >{{ label }}</button>
+          </div>
+          <label>Add your own</label>
+          <div class="row">
+            <input v-model="custom" />
+            <button class="btn secondary" type="button" @click="addCustom">Add</button>
+          </div>
+          <button class="btn" style="margin-top:16px;" @click="complete">Complete profile</button>
+        </div>
+      </template>
+      <button class="btn secondary" style="margin-top:12px;" @click="decline">Delete this profile invite</button>
+    </div>
+  </main>
+</template>

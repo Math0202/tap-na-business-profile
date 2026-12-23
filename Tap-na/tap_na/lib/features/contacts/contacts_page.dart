@@ -12,6 +12,7 @@ import 'contact_store.dart';
 import 'contact_time.dart';
 import 'contacts_api.dart';
 import 'saved_contact.dart';
+import '../events/events_api.dart';
 
 class ContactsPage extends StatefulWidget {
   const ContactsPage({super.key, required this.search});
@@ -25,6 +26,8 @@ class ContactsPage extends StatefulWidget {
 class _ContactsPageState extends State<ContactsPage> {
   Timer? _enrichPoll;
   final _api = ContactsApi();
+  final _eventsApi = EventsApi();
+  List<ConnectRequestRow> _pending = const [];
 
   @override
   void initState() {
@@ -32,6 +35,7 @@ class _ContactsPageState extends State<ContactsPage> {
     widget.search.addListener(_onSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAndSync();
+      _loadPendingConnects();
       _startEnrichmentPolling();
     });
   }
@@ -50,6 +54,32 @@ class _ContactsPageState extends State<ContactsPage> {
     widget.search.removeListener(_onSearchChanged);
     _enrichPoll?.cancel();
     super.dispose();
+  }
+
+  Future<void> _loadPendingConnects() async {
+    try {
+      final data = await _eventsApi.connectRequests();
+      if (!mounted) return;
+      setState(() {
+        _pending = data.incoming.where((row) => row.status == 'pending').toList();
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _resolveConnect(ConnectRequestRow row, {required bool accept}) async {
+    try {
+      if (accept) {
+        await _eventsApi.acceptConnect(row.id);
+      } else {
+        await _eventsApi.declineConnect(row.id);
+      }
+      await _loadPendingConnects();
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.toString())),
+      );
+    }
   }
 
   void _onSearchChanged() {
@@ -247,7 +277,7 @@ class _ContactsPageState extends State<ContactsPage> {
           backgroundColor: Colors.white,
           foregroundColor: Colors.black,
           icon: const Icon(Icons.person_add_alt_1),
-          label: const Text('Add contact'),
+          label: const Text('Add lead'),
         ),
       ),
       body: SafeArea(
@@ -264,14 +294,56 @@ class _ContactsPageState extends State<ContactsPage> {
               contacts,
               (contact) => contact.createdAt,
             );
-            return contacts.isEmpty
+            final pendingBanner = _pending.isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    child: Column(
+                      children: [
+                        for (final row in _pending)
+                          Card(
+                            child: ListTile(
+                              title: Text(
+                                row.peerName.isEmpty
+                                    ? 'Pending connection'
+                                    : row.peerName,
+                              ),
+                              subtitle: Text(
+                                row.peerCompany.isEmpty
+                                    ? 'Accept to share your personal details'
+                                    : '${row.peerCompany} · Accept to reveal details',
+                              ),
+                              trailing: Wrap(
+                                children: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        _resolveConnect(row, accept: false),
+                                    child: const Text('Decline'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        _resolveConnect(row, accept: true),
+                                    child: const Text('Accept'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+            return Column(
+              children: [
+                pendingBanner,
+                Expanded(
+                  child: contacts.isEmpty
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),
                       child: Text(
                         query.isEmpty
-                            ? 'Add a contact to build a rich profile with photo, logo, and company details.'
-                            : 'No contacts match your search.',
+                            ? 'Add a lead to build a rich profile with photo, logo, and company details.'
+                            : 'No leads match your search.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppConstants.textSecondaryColor(context),
@@ -299,7 +371,10 @@ class _ContactsPageState extends State<ContactsPage> {
                         ],
                       ],
                     ],
-                  );
+                  ),
+                ),
+              ],
+            );
           },
         ),
       ),

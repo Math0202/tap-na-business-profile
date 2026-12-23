@@ -9,9 +9,14 @@ import '../../core/services/connectivity_service.dart';
 import '../../core/services/profile_api_service.dart';
 import '../../core/services/profile_cache_service.dart';
 import '../../core/services/session_service.dart';
+import '../../core/services/deep_link_service.dart';
 import '../../core/services/widget_sync_service.dart';
+import '../events/badge_open_page.dart';
+import '../events/events_api.dart';
 import '../notes/note_sync.dart';
 import '../shell/app_shell.dart';
+import 'app_signup_page.dart';
+import 'interests_onboarding_page.dart';
 import 'web_login_shell.dart';
 
 class SessionGate extends StatefulWidget {
@@ -31,12 +36,16 @@ class _SessionGateState extends State<SessionGate> {
 
   StreamSubscription<bool>? _connectivitySub;
   StreamSubscription<Uri?>? _widgetClickSub;
+  StreamSubscription<Uri>? _linkSub;
   bool _ready = false;
   bool _loggedIn = false;
   bool _online = false;
   bool _handlingToken = false;
+  bool _showAppSignup = false;
+  bool _needsInterests = false;
   ProfileData? _cachedProfile;
   String? _errorMessage;
+  String? _pendingBadgeSlug;
   int _initialTab = 0;
   int _openTabToken = 0;
   int? _openTab;
@@ -46,6 +55,7 @@ class _SessionGateState extends State<SessionGate> {
     super.initState();
     _bootstrap();
     _listenWidgetLaunches();
+    _listenDeepLinks();
     _connectivitySub = _connectivityService.onStatusChanged.listen((online) {
       if (!mounted) return;
       setState(() => _online = online);
@@ -60,7 +70,39 @@ class _SessionGateState extends State<SessionGate> {
   void dispose() {
     _connectivitySub?.cancel();
     _widgetClickSub?.cancel();
+    _linkSub?.cancel();
     super.dispose();
+  }
+
+  Future<void> _listenDeepLinks() async {
+    await DeepLinkService.instance.start();
+    try {
+      final initial = await DeepLinkService.instance.initialLink();
+      _handleDeepLink(initial);
+    } catch (_) {}
+    _linkSub = DeepLinkService.instance.stream.listen(_handleDeepLink);
+  }
+
+  void _handleDeepLink(Uri? uri) {
+    if (uri == null) return;
+    final slug = DeepLinkService.badgeSlugFrom(uri);
+    if (slug == null || slug.isEmpty) return;
+    _pendingBadgeSlug = slug;
+    if (_loggedIn && _cachedProfile != null && !_needsInterests) {
+      _openPendingBadge();
+    }
+  }
+
+  void _openPendingBadge() {
+    final slug = _pendingBadgeSlug;
+    if (slug == null || slug.isEmpty) return;
+    _pendingBadgeSlug = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => BadgeOpenPage(slug: slug)),
+      );
+    });
   }
 
   Future<void> _listenWidgetLaunches() async {
@@ -131,9 +173,28 @@ class _SessionGateState extends State<SessionGate> {
     if (hasSession && online) {
       await _refreshProfile(loadHomeIfLogin: true);
       NoteSync.instance.watch();
+      await _maybeShowInterests();
     } else if (hasSession) {
       NoteSync.instance.watch();
     }
+    if (_loggedIn && _cachedProfile != null) {
+      _openPendingBadge();
+    }
+  }
+
+  Future<void> _maybeShowInterests() async {
+    if (!await _sessionService.shouldShowInterestsOnboarding()) return;
+    try {
+      final data = await EventsApi().interests();
+      if (data.interests.isNotEmpty) {
+        await _sessionService.markInterestsOnboardingSeen();
+        return;
+      }
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _needsInterests = true);
   }
 
   Future<void> _refreshProfile({bool loadHomeIfLogin = false}) async {
@@ -181,9 +242,12 @@ class _SessionGateState extends State<SessionGate> {
       setState(() {
         _cachedProfile = saved;
         _errorMessage = null;
+        _showAppSignup = false;
       });
     }
+    await _maybeShowInterests();
     _handlingToken = false;
+    _openPendingBadge();
   }
 
   Future<void> _logout({bool fromExpiredSession = false}) async {
@@ -198,6 +262,8 @@ class _SessionGateState extends State<SessionGate> {
     setState(() {
       _loggedIn = false;
       _cachedProfile = null;
+      _needsInterests = false;
+      _showAppSignup = false;
       _errorMessage = fromExpiredSession ? 'Your session expired. Please log in.' : null;
     });
     try {
@@ -228,6 +294,17 @@ class _SessionGateState extends State<SessionGate> {
       return const _ConnectToLoginScreen();
     }
 
+    if (_loggedIn && _needsInterests && _cachedProfile != null) {
+      return InterestsOnboardingPage(
+        onDone: () async {
+          await _sessionService.markInterestsOnboardingSeen();
+          if (!mounted) return;
+          setState(() => _needsInterests = false);
+          _openPendingBadge();
+        },
+      );
+    }
+
     if (_loggedIn && _cachedProfile != null) {
       return AppShell(
         profile: _cachedProfile!,
@@ -255,15 +332,36 @@ class _SessionGateState extends State<SessionGate> {
       );
     }
 
-    return WebLoginShell(
-      key: const ValueKey('tapna-login-webview'),
-      initialUrl: AppConstants.loginUrl,
-      showAppBar: false,
-      enableTokenCapture: true,
-      controllerHandle: _webHandle,
-      onTokenCaptured: _onTokenCaptured,
-      onLogout: _logout,
-      onUrlChanged: _onUrlChanged,
+    if (_showAppSignup) {
+      return AppSignupPage(
+        onSignedUp: _onTokenCaptured,
+      );
+    }
+
+    return Stack(
+      children: [
+        WebLoginShell(
+          key: const ValueKey('tapna-login-webview'),
+          initialUrl: AppConstants.loginUrl,
+          showAppBar: false,
+          enableTokenCapture: true,
+          controllerHandle: _webHandle,
+          onTokenCaptured: _onTokenCaptured,
+          onLogout: _logout,
+          onUrlChanged: _onUrlChanged,
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 24,
+          child: SafeArea(
+            child: FilledButton(
+              onPressed: () => setState(() => _showAppSignup = true),
+              child: const Text('Create app profile'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

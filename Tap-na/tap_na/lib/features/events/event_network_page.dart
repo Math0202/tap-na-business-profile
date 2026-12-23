@@ -24,6 +24,7 @@ class _EventNetworkPageState extends State<EventNetworkPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    EventDemoStore.instance.ensureEvent(widget.event.id);
   }
 
   @override

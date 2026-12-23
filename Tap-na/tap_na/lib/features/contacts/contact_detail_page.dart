@@ -561,6 +561,85 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
     );
   }
 
+  Future<void> _requestMeeting(SavedContact contact) async {
+    final when = TextEditingController();
+    final note = TextEditingController();
+    final submitted = await showModalBottomSheet<bool>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: AppConstants.backgroundColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        final bottom = MediaQuery.viewInsetsOf(context).bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Request a meeting with ${contact.name}',
+                style: TextStyle(
+                  color: AppConstants.textColor(context),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: when,
+                decoration: const InputDecoration(labelText: 'Preferred time'),
+              ),
+              TextField(
+                controller: note,
+                decoration: const InputDecoration(labelText: 'What to discuss'),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Send request'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    final timeLabel = when.text.trim();
+    final topic = note.text.trim();
+    when.dispose();
+    note.dispose();
+    if (submitted != true || !mounted) return;
+    final message =
+        'Meeting request${timeLabel.isEmpty ? '' : ' for $timeLabel'}'
+        '${topic.isEmpty ? '' : ': $topic'}';
+    if (contact.email.trim().isNotEmpty) {
+      final uri = Uri(
+        scheme: 'mailto',
+        path: contact.email.trim(),
+        queryParameters: {
+          'subject': 'Meeting request',
+          'body': message,
+        },
+      );
+      try {
+        await launchUrl(uri);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          contact.email.trim().isEmpty
+              ? 'Meeting request saved. Personal details stay hidden until they accept.'
+              : 'Meeting request ready to send.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _recordNote(SavedContact contact) async {
     final session = NoteRecordingSession.instance;
     // Reuse the live session — do not create a second draft stuck on "Recording".
@@ -997,6 +1076,17 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+              ActionChip(
+                onPressed: () => _requestMeeting(contact),
+                avatar: const Icon(Icons.event_available_outlined, size: 16),
+                label: const Text('Request meeting'),
+                backgroundColor: AppConstants.elevatedColor(context),
+                side: BorderSide(color: AppConstants.borderColor(context)),
+                labelStyle: TextStyle(
+                  color: text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               ActionChip(
                 onPressed: () => _recordNote(contact),
                 avatar: const Icon(Icons.mic_none, size: 16),

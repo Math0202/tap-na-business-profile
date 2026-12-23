@@ -24,13 +24,19 @@ class _EventChatPageState extends State<EventChatPage> {
   final _store = EventDemoStore.instance;
 
   @override
+  void initState() {
+    super.initState();
+    _store.ensureEvent(widget.event.id);
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
-  void _send() {
-    _store.sendMessage(widget.roomId, _controller.text);
+  Future<void> _send() async {
+    await _store.sendMessage(widget.roomId, _controller.text);
     _controller.clear();
   }
 
@@ -137,9 +143,11 @@ class _EventChatPageState extends State<EventChatPage> {
                             children: [
                               Expanded(
                                 child: OutlinedButton(
-                                  onPressed: () {
-                                    _store.decline(room.id);
-                                    Navigator.of(context).pop();
+                                  onPressed: () async {
+                                    await _store.decline(room.id);
+                                    if (context.mounted) {
+                                      Navigator.of(context).pop();
+                                    }
                                   },
                                   child: const Text('Decline'),
                                 ),

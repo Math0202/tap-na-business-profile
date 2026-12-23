@@ -21,7 +21,7 @@ Future<void> pinHomeWidget(BuildContext context, String androidName) async {
     const SnackBar(
       backgroundColor: AppConstants.card,
       content: Text(
-        'On iPhone, long-press the Home Screen, tap Edit, then Add Widget and choose Tap Na QR or Tap Na Card.',
+        'On iPhone, long-press the Home or Lock Screen, tap Add Widget, and choose Tap Na QR or Tap Na Card.',
       ),
     ),
   );

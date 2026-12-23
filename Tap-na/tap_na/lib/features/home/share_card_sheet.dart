@@ -12,6 +12,7 @@ import '../../core/models/vcard.dart';
 import '../../core/services/wallet_card_service.dart';
 import '../nfc/nfc_share.dart';
 import '../nfc/tap_share_sheet.dart';
+import '../widget/pin_widget.dart';
 
 Future<void> showShareCardSheet(
   BuildContext context, {
@@ -139,12 +140,6 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
         ? 'https://www.linkedin.com/'
         : 'https://www.linkedin.com/sharing/share-offsite/?url=${Uri.encodeComponent(_url)}';
     await launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
-  }
-
-  void _comingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature is coming soon.')),
-    );
   }
 
   @override
@@ -289,12 +284,12 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
               _ShareActionTile(
                 icon: Icons.home_outlined,
                 label: 'Add QR to home screen',
-                onTap: () => _comingSoon('Add QR to home screen'),
+                onTap: () => pinHomeWidget(context, AppConstants.widgetQrName),
               ),
               _ShareActionTile(
                 icon: Icons.lock_outline,
                 label: 'Add QR to lock screen',
-                onTap: () => _comingSoon('Add QR to lock screen'),
+                onTap: () => pinHomeWidget(context, AppConstants.widgetQrName),
               ),
               _ShareActionTile(
                 icon: Icons.work_outline,

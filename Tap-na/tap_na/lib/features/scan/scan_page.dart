@@ -20,6 +20,8 @@ import '../contacts/contact_media.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/contacts_api.dart';
 import '../contacts/saved_contact.dart';
+import '../events/badge_open_page.dart';
+import '../../core/services/deep_link_service.dart';
 
 enum ScanMode { qr, card, badge }
 
@@ -352,6 +354,17 @@ class _ScanPageState extends State<ScanPage> {
     try {
       await _scanner?.stop();
       if (!mounted) return;
+      final badgeUri = Uri.tryParse(raw);
+      final badgeSlug =
+          badgeUri == null ? null : DeepLinkService.badgeSlugFrom(badgeUri);
+      if (badgeSlug != null && badgeSlug.isNotEmpty) {
+        await Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute<void>(
+            builder: (_) => BadgeOpenPage(slug: badgeSlug),
+          ),
+        );
+        return;
+      }
       await showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
@@ -1129,7 +1142,7 @@ class _QrResultSheetState extends State<_QrResultSheet> {
                 );
                 if (context.mounted) Navigator.pop(context);
               },
-              child: const Text('Save to Contacts'),
+              child: const Text('Save to Leads'),
             ),
           ],
         ],
@@ -1435,7 +1448,7 @@ class _CardResultSheetState extends State<_CardResultSheet> {
                       height: 22,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Save to Contacts'),
+                  : const Text('Save to Leads'),
             ),
           ],
         ),

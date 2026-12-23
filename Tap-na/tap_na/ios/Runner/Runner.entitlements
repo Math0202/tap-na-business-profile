@@ -6,5 +6,9 @@
 	<array>
 		<string>group.tapna.app</string>
 	</array>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:app.tapnam.com</string>
+	</array>
 </dict>
 </plist>

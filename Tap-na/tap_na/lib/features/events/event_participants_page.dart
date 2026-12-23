@@ -25,6 +25,7 @@ class _EventParticipantsPageState extends State<EventParticipantsPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    _store.ensureEvent(widget.event.id);
   }
 
   @override
@@ -142,20 +143,27 @@ class _EventParticipantsPageState extends State<EventParticipantsPage> {
     topicController.dispose();
     if (topic == null || !mounted) return;
 
-    final room = _store.connect(
-      event: widget.event,
-      peer: peer,
-      topic: topic,
-    );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Request sent — pending acceptance')),
-    );
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => EventChatPage(event: widget.event, roomId: room.id),
-      ),
-    );
+    try {
+      final room = await _store.connect(
+        event: widget.event,
+        peer: peer,
+        topic: topic,
+      );
+      if (!mounted || room == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Request sent — pending acceptance')),
+      );
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => EventChatPage(event: widget.event, roomId: room.id),
+        ),
+      );
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.toString())),
+      );
+    }
   }
 
   @override

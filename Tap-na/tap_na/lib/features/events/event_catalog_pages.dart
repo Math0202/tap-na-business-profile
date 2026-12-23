@@ -21,6 +21,7 @@ class _EventProductsPageState extends State<EventProductsPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    EventDemoStore.instance.ensureEvent(widget.event.id);
   }
 
   @override
@@ -31,31 +32,36 @@ class _EventProductsPageState extends State<EventProductsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _search.text.trim().toLowerCase();
-    final items = EventDemoStore.instance
-        .products(widget.event.id)
-        .where(
-          (item) =>
-              q.isEmpty ||
-              item.name.toLowerCase().contains(q) ||
-              item.company.toLowerCase().contains(q) ||
-              item.category.toLowerCase().contains(q),
-        )
-        .toList(growable: false);
-    return _CatalogScaffold(
-      search: _search,
-      searchHint: 'Search products',
-      emptyLabel: 'No products listed yet.',
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return _RichTile(
-          leading: EventThumb(
-            url: item.imageUrl,
-            fallbackIcon: Icons.inventory_2_outlined,
-          ),
-          title: item.name,
-          subtitle: '${item.company} · ${item.category}',
+    return ListenableBuilder(
+      listenable: EventDemoStore.instance,
+      builder: (context, _) {
+        final q = _search.text.trim().toLowerCase();
+        final items = EventDemoStore.instance
+            .products(widget.event.id)
+            .where(
+              (item) =>
+                  q.isEmpty ||
+                  item.name.toLowerCase().contains(q) ||
+                  item.company.toLowerCase().contains(q) ||
+                  item.category.toLowerCase().contains(q),
+            )
+            .toList(growable: false);
+        return _CatalogScaffold(
+          search: _search,
+          searchHint: 'Search products',
+          emptyLabel: 'No products listed yet.',
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return _RichTile(
+              leading: EventThumb(
+                url: item.imageUrl,
+                fallbackIcon: Icons.inventory_2_outlined,
+              ),
+              title: item.name,
+              subtitle: '${item.company} · ${item.category}',
+            );
+          },
         );
       },
     );
@@ -78,6 +84,7 @@ class _EventMatchmakingPageState extends State<EventMatchmakingPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    EventDemoStore.instance.ensureEvent(widget.event.id);
   }
 
   @override
@@ -88,43 +95,48 @@ class _EventMatchmakingPageState extends State<EventMatchmakingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _search.text.trim().toLowerCase();
-    final items = EventDemoStore.instance
-        .leads(widget.event.id)
-        .where(
-          (item) =>
-              q.isEmpty ||
-              item.name.toLowerCase().contains(q) ||
-              item.company.toLowerCase().contains(q) ||
-              item.reason.toLowerCase().contains(q),
-        )
-        .toList(growable: false);
-    return _CatalogScaffold(
-      search: _search,
-      searchHint: 'Search matches',
-      emptyLabel: 'No matches yet.',
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return _RichTile(
-          leading: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              EventAvatar(name: item.name, url: item.avatarUrl),
-              Positioned(
-                right: -4,
-                bottom: -2,
-                child: EventLogoMark(
-                  company: item.company,
-                  url: item.logoUrl,
-                  size: 18,
-                ),
+    return ListenableBuilder(
+      listenable: EventDemoStore.instance,
+      builder: (context, _) {
+        final q = _search.text.trim().toLowerCase();
+        final items = EventDemoStore.instance
+            .leads(widget.event.id)
+            .where(
+              (item) =>
+                  q.isEmpty ||
+                  item.name.toLowerCase().contains(q) ||
+                  item.company.toLowerCase().contains(q) ||
+                  item.reason.toLowerCase().contains(q),
+            )
+            .toList(growable: false);
+        return _CatalogScaffold(
+          search: _search,
+          searchHint: 'Search matches',
+          emptyLabel: 'No matches yet.',
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return _RichTile(
+              leading: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  EventAvatar(name: item.name, url: item.avatarUrl),
+                  Positioned(
+                    right: -4,
+                    bottom: -2,
+                    child: EventLogoMark(
+                      company: item.company,
+                      url: item.logoUrl,
+                      size: 18,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          title: item.name,
-          subtitle: '${item.company}\n${item.reason}',
-          trailing: _ScorePill(label: item.scoreLabel),
+              title: item.name,
+              subtitle: '${item.company}\n${item.reason}',
+              trailing: _ScorePill(label: item.scoreLabel),
+            );
+          },
         );
       },
     );
@@ -147,6 +159,7 @@ class _EventProgrammePageState extends State<EventProgrammePage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    EventDemoStore.instance.ensureEvent(widget.event.id);
   }
 
   @override
@@ -157,31 +170,36 @@ class _EventProgrammePageState extends State<EventProgrammePage> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _search.text.trim().toLowerCase();
-    final items = EventDemoStore.instance
-        .sessions(widget.event.id)
-        .where(
-          (item) =>
-              q.isEmpty ||
-              item.title.toLowerCase().contains(q) ||
-              item.speaker.toLowerCase().contains(q) ||
-              item.venue.toLowerCase().contains(q),
-        )
-        .toList(growable: false);
-    return _CatalogScaffold(
-      search: _search,
-      searchHint: 'Search programme',
-      emptyLabel: 'Programme coming soon.',
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return _RichTile(
-          leading: EventAvatar(
-            name: item.speaker,
-            url: item.speakerAvatarUrl,
-          ),
-          title: item.title,
-          subtitle: '${item.timeLabel} · ${item.venue}\n${item.speaker}',
+    return ListenableBuilder(
+      listenable: EventDemoStore.instance,
+      builder: (context, _) {
+        final q = _search.text.trim().toLowerCase();
+        final items = EventDemoStore.instance
+            .sessions(widget.event.id)
+            .where(
+              (item) =>
+                  q.isEmpty ||
+                  item.title.toLowerCase().contains(q) ||
+                  item.speaker.toLowerCase().contains(q) ||
+                  item.venue.toLowerCase().contains(q),
+            )
+            .toList(growable: false);
+        return _CatalogScaffold(
+          search: _search,
+          searchHint: 'Search programme',
+          emptyLabel: 'Programme coming soon.',
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return _RichTile(
+              leading: EventAvatar(
+                name: item.speaker,
+                url: item.speakerAvatarUrl,
+              ),
+              title: item.title,
+              subtitle: '${item.timeLabel} · ${item.venue}\n${item.speaker}',
+            );
+          },
         );
       },
     );
@@ -204,6 +222,7 @@ class _EventFloorMapPageState extends State<EventFloorMapPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    EventDemoStore.instance.ensureEvent(widget.event.id);
   }
 
   @override
@@ -214,33 +233,38 @@ class _EventFloorMapPageState extends State<EventFloorMapPage> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _search.text.trim().toLowerCase();
-    final items = EventDemoStore.instance
-        .zones(widget.event.id)
-        .where(
-          (item) =>
-              q.isEmpty ||
-              item.name.toLowerCase().contains(q) ||
-              item.hall.toLowerCase().contains(q) ||
-              item.note.toLowerCase().contains(q),
-        )
-        .toList(growable: false);
-    return _CatalogScaffold(
-      search: _search,
-      searchHint: 'Search floor map',
-      emptyLabel: 'Floor map not available.',
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return _RichTile(
-          leading: EventThumb(
-            url: item.imageUrl,
-            width: 72,
-            height: 56,
-            fallbackIcon: Icons.map_outlined,
-          ),
-          title: item.name,
-          subtitle: '${item.hall} · ${item.note}',
+    return ListenableBuilder(
+      listenable: EventDemoStore.instance,
+      builder: (context, _) {
+        final q = _search.text.trim().toLowerCase();
+        final items = EventDemoStore.instance
+            .zones(widget.event.id)
+            .where(
+              (item) =>
+                  q.isEmpty ||
+                  item.name.toLowerCase().contains(q) ||
+                  item.hall.toLowerCase().contains(q) ||
+                  item.note.toLowerCase().contains(q),
+            )
+            .toList(growable: false);
+        return _CatalogScaffold(
+          search: _search,
+          searchHint: 'Search floor map',
+          emptyLabel: 'Floor map not available.',
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return _RichTile(
+              leading: EventThumb(
+                url: item.imageUrl,
+                width: 72,
+                height: 56,
+                fallbackIcon: Icons.map_outlined,
+              ),
+              title: item.name,
+              subtitle: '${item.hall} · ${item.note}',
+            );
+          },
         );
       },
     );
@@ -263,6 +287,7 @@ class _EventTapNetworkPageState extends State<EventTapNetworkPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    EventDemoStore.instance.ensureEvent(widget.event.id);
   }
 
   @override
@@ -275,50 +300,55 @@ class _EventTapNetworkPageState extends State<EventTapNetworkPage> {
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
     final muted = AppConstants.textSecondaryColor(context);
-    final q = _search.text.trim().toLowerCase();
-    final taps = EventDemoStore.instance
-        .taps(widget.event.id)
-        .where(
-          (tap) =>
-              q.isEmpty ||
-              tap.name.toLowerCase().contains(q) ||
-              tap.company.toLowerCase().contains(q),
-        )
-        .toList(growable: false);
-    return Scaffold(
-      backgroundColor: AppConstants.backgroundColor(context),
-      appBar: AppBar(
-        backgroundColor: AppConstants.backgroundColor(context),
-        foregroundColor: text,
-        elevation: 0,
-        title: EventAppBarSearch(
-          controller: _search,
-          hintText: 'Search taps',
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        children: [
-          Text(
-            'Hold phones together to exchange details at ${widget.event.name}. Recent taps appear below (demo data).',
-            style: TextStyle(color: muted, height: 1.35),
-          ),
-          const SizedBox(height: 16),
-          if (taps.isEmpty)
-            Text('No taps yet.', style: TextStyle(color: muted))
-          else
-            ...taps.map(
-              (tap) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _RichTile(
-                  leading: EventAvatar(name: tap.name, url: tap.avatarUrl),
-                  title: tap.name,
-                  subtitle: '${tap.company} · ${tap.tappedAtLabel}',
-                ),
-              ),
+    return ListenableBuilder(
+      listenable: EventDemoStore.instance,
+      builder: (context, _) {
+        final q = _search.text.trim().toLowerCase();
+        final taps = EventDemoStore.instance
+            .taps(widget.event.id)
+            .where(
+              (tap) =>
+                  q.isEmpty ||
+                  tap.name.toLowerCase().contains(q) ||
+                  tap.company.toLowerCase().contains(q),
+            )
+            .toList(growable: false);
+        return Scaffold(
+          backgroundColor: AppConstants.backgroundColor(context),
+          appBar: AppBar(
+            backgroundColor: AppConstants.backgroundColor(context),
+            foregroundColor: text,
+            elevation: 0,
+            title: EventAppBarSearch(
+              controller: _search,
+              hintText: 'Search taps',
             ),
-        ],
-      ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            children: [
+              Text(
+                'Badge scans and phone taps at ${widget.event.name} appear below. Personal details stay hidden until accepted.',
+                style: TextStyle(color: muted, height: 1.35),
+              ),
+              const SizedBox(height: 16),
+              if (taps.isEmpty)
+                Text('No taps yet.', style: TextStyle(color: muted))
+              else
+                ...taps.map(
+                  (tap) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _RichTile(
+                      leading: EventAvatar(name: tap.name, url: tap.avatarUrl),
+                      title: tap.name,
+                      subtitle: '${tap.company} · ${tap.tappedAtLabel}',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

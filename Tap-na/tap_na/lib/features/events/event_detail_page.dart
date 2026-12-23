@@ -9,12 +9,27 @@ import 'event_models.dart';
 import 'event_network_page.dart';
 import 'event_participants_page.dart';
 
-class EventDetailPage extends StatelessWidget {
+class EventDetailPage extends StatefulWidget {
   const EventDetailPage({super.key, required this.event});
 
   final EventItem event;
 
-  void _openFeature(BuildContext context, EventFeature feature) {
+  @override
+  State<EventDetailPage> createState() => _EventDetailPageState();
+}
+
+class _EventDetailPageState extends State<EventDetailPage> {
+  final _store = EventDemoStore.instance;
+  bool _joining = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _store.ensureEvent(widget.event.id);
+  }
+
+  void _openFeature(EventFeature feature) {
+    final event = _store.eventById(widget.event.id) ?? widget.event;
     final Widget? page = switch (feature.id) {
       'participants' => EventParticipantsPage(event: event),
       'meet-requests' => EventMeetRequestsPage(event: event),
@@ -30,16 +45,30 @@ class EventDetailPage extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
+  Future<void> _join() async {
+    setState(() => _joining = true);
+    try {
+      await _store.join(widget.event.id);
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.toString())),
+      );
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
     final muted = AppConstants.textSecondaryColor(context);
-    final store = EventDemoStore.instance;
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       body: ListenableBuilder(
-        listenable: store,
+        listenable: _store,
         builder: (context, _) {
+          final event = _store.eventById(widget.event.id) ?? widget.event;
           return CustomScrollView(
             slivers: [
               SliverAppBar(
@@ -104,6 +133,17 @@ class EventDetailPage extends StatelessWidget {
                         style:
                             TextStyle(color: muted, fontSize: 14, height: 1.4),
                       ),
+                      const SizedBox(height: 16),
+                      if (!event.joined)
+                        FilledButton(
+                          onPressed: _joining ? null : _join,
+                          child: Text(_joining ? 'Joining…' : 'Join this event'),
+                        )
+                      else
+                        Text(
+                          'You are registered${event.myRole.isEmpty ? '' : ' as ${event.myRole}'}.',
+                          style: TextStyle(color: text, fontWeight: FontWeight.w600),
+                        ),
                       const SizedBox(height: 28),
                       Text(
                         'Explore',
@@ -127,11 +167,11 @@ class EventDetailPage extends StatelessWidget {
                         ),
                         itemBuilder: (context, index) {
                           final feature = eventFeatures[index];
-                          final count = store.countFor(event.id, feature.id);
+                          final count = _store.countFor(event.id, feature.id);
                           return _FeatureTile(
                             feature: feature,
                             count: count,
-                            onTap: () => _openFeature(context, feature),
+                            onTap: () => _openFeature(feature),
                           );
                         },
                       ),

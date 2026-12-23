@@ -12,6 +12,7 @@ class SessionService {
   static const String sessionFlagKey = 'tapna_logged_in';
   static const String widgetOnboardingSeenKey = 'tapna_widget_onboarding_seen';
   static const String lastUrlKey = 'tapna_last_url';
+  static const String interestsOnboardingKey = 'tapna_interests_onboarding_seen';
 
   Future<void> storeSession({required String? accessToken}) async {
     if (accessToken != null && accessToken.trim().isNotEmpty) {
@@ -32,6 +33,7 @@ class SessionService {
   Future<void> clearSession() async {
     await _deleteSecure(tokenKey);
     await _deleteSecure(sessionFlagKey);
+    await _deleteSecure(interestsOnboardingKey);
     await _deletePref(lastUrlKey);
   }
 
@@ -41,6 +43,15 @@ class SessionService {
 
   Future<bool> shouldShowWidgetOnboarding() async {
     final value = await _readSecure(widgetOnboardingSeenKey);
+    return value != 'true';
+  }
+
+  Future<void> markInterestsOnboardingSeen() async {
+    await _writeSecure(interestsOnboardingKey, 'true');
+  }
+
+  Future<bool> shouldShowInterestsOnboarding() async {
+    final value = await _readSecure(interestsOnboardingKey);
     return value != 'true';
   }
 

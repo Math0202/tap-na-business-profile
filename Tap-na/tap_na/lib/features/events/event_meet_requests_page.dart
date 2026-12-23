@@ -23,6 +23,7 @@ class _EventMeetRequestsPageState extends State<EventMeetRequestsPage> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    EventDemoStore.instance.ensureEvent(widget.event.id);
   }
 
   @override
@@ -229,7 +230,7 @@ class _RoomList extends StatelessWidget {
                             foregroundColor: Colors.white,
                           ),
                           onPressed: () async {
-                            store.accept(room.id);
+                            await store.accept(room.id);
                             if (!context.mounted) return;
                             await openEventPeerProfile(
                               context: context,

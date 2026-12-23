@@ -1,0 +1,115 @@
+<script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { api, setToken } from '../lib/api'
+
+const router = useRouter()
+const step = ref(1)
+const error = ref('')
+const form = ref({
+  name: '',
+  role: '',
+  company: '',
+  phone: '',
+  email: '',
+  password: '',
+  banner: '',
+  avatar: '',
+  website: '',
+  address: '',
+  linkedin: '',
+  instagram: '',
+  facebook: '',
+  x: ''
+})
+const presets = ['Payments', 'Logistics', 'Climate tech', 'Cybersecurity', 'SaaS', 'Investment', 'Partnerships', 'Public sector']
+const selected = ref([])
+const custom = ref('')
+
+function toggle(label) {
+  if (selected.value.includes(label)) selected.value = selected.value.filter((x) => x !== label)
+  else selected.value = [...selected.value, label]
+}
+
+function addCustom() {
+  const label = custom.value.trim()
+  if (!label) return
+  if (!selected.value.includes(label)) selected.value = [...selected.value, label]
+  custom.value = ''
+}
+
+async function finish() {
+  error.value = ''
+  try {
+    const data = await api.signup({
+      ...form.value,
+      interests: selected.value.map((label) => ({
+        label,
+        source: presets.includes(label) ? 'preset' : 'custom'
+      }))
+    })
+    setToken(data.token)
+    router.replace('/login')
+  } catch (err) {
+    error.value = err.message
+  }
+}
+</script>
+
+<template>
+  <main class="wrap">
+    <h1>Create your tap-na profile</h1>
+    <p class="muted">This app signup does not change NFC card claiming on tapnam.com.</p>
+    <div class="card">
+      <template v-if="step === 1">
+        <h2>Account</h2>
+        <label>Name</label><input v-model="form.name" />
+        <label>Role</label><input v-model="form.role" />
+        <label>Company</label><input v-model="form.company" />
+        <label>Phone</label><input v-model="form.phone" />
+        <label>Email</label><input v-model="form.email" type="email" />
+        <label>Password</label><input v-model="form.password" type="password" />
+        <button class="btn" style="margin-top:16px;" @click="step = 2">Continue</button>
+      </template>
+      <template v-else-if="step === 2">
+        <h2>Profile setup</h2>
+        <label>Banner URL</label><input v-model="form.banner" />
+        <label>Profile picture URL</label><input v-model="form.avatar" />
+        <label>Website</label><input v-model="form.website" />
+        <label>LinkedIn</label><input v-model="form.linkedin" />
+        <label>Instagram</label><input v-model="form.instagram" />
+        <label>Facebook</label><input v-model="form.facebook" />
+        <label>X</label><input v-model="form.x" />
+        <label>Physical address</label><input v-model="form.address" />
+        <div class="row" style="margin-top:16px;">
+          <button class="btn secondary" @click="step = 1">Back</button>
+          <button class="btn" @click="step = 3">Continue</button>
+        </div>
+      </template>
+      <template v-else>
+        <h2>Interests</h2>
+        <p class="muted">These are for app personalization, including event matchmaking.</p>
+        <div class="chips">
+          <button
+            v-for="label in presets"
+            :key="label"
+            type="button"
+            class="chip"
+            :class="{ on: selected.includes(label) }"
+            @click="toggle(label)"
+          >{{ label }}</button>
+        </div>
+        <label>Add your own</label>
+        <div class="row">
+          <input v-model="custom" />
+          <button class="btn secondary" type="button" @click="addCustom">Add</button>
+        </div>
+        <p v-if="error" class="muted">{{ error }}</p>
+        <div class="row" style="margin-top:16px;">
+          <button class="btn secondary" @click="step = 2">Back</button>
+          <button class="btn" @click="finish">Finish</button>
+        </div>
+      </template>
+    </div>
+  </main>
+</template>

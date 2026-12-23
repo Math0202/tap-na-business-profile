@@ -24,6 +24,7 @@ import {
   normalizeDomain,
   displayLogoUrl
 } from './companies.js'
+import { handleEventApi } from './event_hub.js'
 
 const SLUG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const TABLE_ORIGIN = 'https://tapnam.com'
@@ -5281,6 +5282,20 @@ async function handleApi(request, env, url, ctx) {
 
   if (pathname === '/api/health') {
     return json({ ok: true, service: 'tap-na', domain: 'tapnam.com', db: 'supabase' })
+  }
+
+  {
+    const eventRes = await handleEventApi(request, env, url, {
+      json,
+      bad,
+      readJson,
+      sb,
+      uid,
+      getSessionProfile,
+      requireStaff,
+      sendCloudflareEmail
+    })
+    if (eventRes) return eventRes
   }
 
   if (pathname === '/api/staff/login' && method === 'POST') {

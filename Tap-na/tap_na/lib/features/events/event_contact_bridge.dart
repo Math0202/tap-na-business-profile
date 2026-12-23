@@ -24,9 +24,15 @@ Future<SavedContact> upsertEventContact({
     }
   }
 
+  final hidden = peer.personalHidden;
+  final phone = hidden ? '' : peer.phone;
+  final email = hidden ? '' : peer.email;
+
   if (existing != null) {
     final refreshed = existing.copyWith(
       title: peer.title.isNotEmpty ? peer.title : existing.title,
+      phone: phone.isNotEmpty ? phone : existing.phone,
+      email: email.isNotEmpty ? email : existing.email,
       photoUrl: peer.avatarUrl.isNotEmpty ? peer.avatarUrl : existing.photoUrl,
       logoUrl: peer.logoUrl.isNotEmpty ? peer.logoUrl : existing.logoUrl,
       bannerUrl: peer.logoUrl.isNotEmpty ? peer.logoUrl : existing.bannerUrl,
@@ -37,6 +43,7 @@ Future<SavedContact> upsertEventContact({
         ...existing.tags,
         peer.roleLabel,
         event.name,
+        if (hidden) 'Pending details',
       }.toList(),
     );
     await store.update(refreshed);
@@ -48,15 +55,20 @@ Future<SavedContact> upsertEventContact({
     name: peer.name,
     company: peer.company,
     title: peer.title,
-    phone: '+264 81 ${100000 + (peer.name.hashCode.abs() % 900000)}',
-    email:
-        '${peer.name.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '.')}@${peer.company.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')}.demo',
+    phone: phone,
+    email: email,
     about:
-        '${peer.title.isNotEmpty ? peer.title : peer.roleLabel} at ${peer.company}. Connected at ${event.name} (${event.dateLabel}, ${event.venue}).',
+        '${peer.title.isNotEmpty ? peer.title : peer.roleLabel} at ${peer.company}. Connected at ${event.name} (${event.dateLabel}, ${event.venue}).'
+        '${hidden ? ' Personal details stay hidden until they accept.' : ''}',
     location: event.venue,
-    website: 'https://example.com/${Uri.encodeComponent(peer.company)}',
+    website: '',
     note: 'Met via ${event.name}',
-    tags: [peer.roleLabel, event.name, 'Event'],
+    tags: [
+      peer.roleLabel,
+      event.name,
+      'Event',
+      if (hidden) 'Pending details',
+    ],
   );
 
   final withMedia = created.copyWith(
@@ -75,6 +87,7 @@ Future<void> openEventPeerProfile({
   String? roomId,
 }) async {
   final store = EventDemoStore.instance;
+  await store.ensureEvent(event.id);
   final peer = store.participantById(event.id, peerId);
   if (peer == null) {
     if (!context.mounted) return;

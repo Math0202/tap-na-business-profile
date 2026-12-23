@@ -153,7 +153,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   String get _headerSearchHint =>
-      _index == _ShellTab.contacts ? 'Search contact' : 'Find my ai note';
+      _index == _ShellTab.contacts ? 'Search leads' : 'Find my ai note';
 
   Future<void> _exportContacts() async {
     await ContactStore.instance.ensureLoaded();
@@ -307,7 +307,7 @@ const _destinations = <_NavDestination>[
   _NavDestination(lucide.scan_text, 'Scan'),
   _NavDestination(lucide.calendar_days, 'Events'),
   _NavDestination(lucide.mic, 'AI Notetaker'),
-  _NavDestination(lucide.users, 'Contacts'),
+  _NavDestination(lucide.users, 'Leads'),
 ];
 
 class _GlassNavBar extends StatelessWidget {
