@@ -1629,13 +1629,36 @@ async function repairVoiceNote(env, profileId, row) {
   return next?.[0] || current
 }
 
-async function repairOwnedNoteRows(env, profileId, rows) {
+async function settleStaleVoiceNotes(env, profileId, rows) {
   const list = Array.isArray(rows) ? rows : []
-  const candidate = list.find((row) => noteRepairKind(row) === 'audio') || list.find((row) => noteRepairKind(row))
-  if (!candidate) return list
-  const repaired = await repairVoiceNote(env, profileId, candidate)
-  if (!repaired?.id) return list
-  return list.map((row) => (row.id === repaired.id ? repaired : row))
+  const next = []
+  for (const row of list) {
+    const status = String(row?.status || '')
+    const stale = ['processing', 'transcribing', 'summarizing'].includes(status) && noteAgeMs(row) > 3 * 60 * 1000
+    if (!stale || !row?.id) {
+      next.push(row)
+      continue
+    }
+    const transcript = String(row.transcript || '').trim()
+    const patch = transcript
+      ? { status: 'ready', error: '', updated_at: new Date().toISOString() }
+      : {
+          status: 'error',
+          error: 'Transcription did not finish for this recording.',
+          updated_at: new Date().toISOString()
+        }
+    try {
+      await sb(
+        env,
+        `app_voice_notes?id=eq.${encodeURIComponent(row.id)}&profile_id=eq.${encodeURIComponent(profileId)}`,
+        { method: 'PATCH', body: patch, prefer: 'return=minimal' }
+      )
+      next.push({ ...row, ...patch })
+    } catch (_) {
+      next.push(row)
+    }
+  }
+  return next
 }
 
 async function ownedVoiceNoteOrMissing(env, profileId, noteId) {
@@ -10409,10 +10432,10 @@ async function handleApi(request, env, url, ctx) {
       env,
       `app_voice_notes?profile_id=eq.${encodeURIComponent(profile.id)}&select=*&order=created_at.desc`
     )
-    const repaired = await repairOwnedNoteRows(env, profile.id, rows || [])
+    const settled = await settleStaleVoiceNotes(env, profile.id, rows || [])
     return json({
       ok: true,
-      notes: repaired.map((row) => serializeVoiceNote(row))
+      notes: settled.map((row) => serializeVoiceNote(row))
     })
   }
 
@@ -10610,8 +10633,8 @@ async function handleApi(request, env, url, ctx) {
     )
     const row = rows?.[0]
     if (!row) return bad('Note not found', 404)
-    const repaired = noteRepairKind(row) ? await repairVoiceNote(env, profile.id, row) : row
-    return json({ ok: true, ...serializeVoiceNote(repaired || row) })
+    const settled = (await settleStaleVoiceNotes(env, profile.id, [row]))[0] || row
+    return json({ ok: true, ...serializeVoiceNote(settled) })
   }
 
   const noteAudioMatch = pathname.match(/^\/api\/app\/notes\/([^/]+)\/audio$/)

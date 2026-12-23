@@ -41,7 +41,11 @@ class NoteStore extends ChangeNotifier {
     }
   }
 
-  List<SavedNote> get notes => List.unmodifiable(_notes);
+  List<SavedNote> get notes {
+    final copy = List<SavedNote>.from(_notes)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return List.unmodifiable(copy);
+  }
 
   SavedNote? find(String id) {
     for (final note in _notes) {
@@ -195,10 +199,11 @@ class NoteStore extends ChangeNotifier {
     await ensureLoaded();
     final index = _notes.indexWhere((item) => item.id == note.id);
     if (index < 0) {
-      _notes.insert(0, note);
+      _notes.add(note);
     } else {
       _notes[index] = note;
     }
+    _notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     await _write();
     _safeNotify();
   }

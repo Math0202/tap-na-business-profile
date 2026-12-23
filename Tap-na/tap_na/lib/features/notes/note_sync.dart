@@ -256,7 +256,15 @@ class NoteSync {
     Map<String, dynamic> remote, {
     required bool uploaded,
   }) async {
-    final status = (remote['status'] ?? 'processing').toString().trim();
+    final remoteStatus = (remote['status'] ?? 'processing').toString().trim();
+    final remoteTranscript = (remote['transcript'] as String? ?? '').trim();
+    final keepLocalReady =
+        note.isReady &&
+        note.transcript.trim().isNotEmpty &&
+        remoteTranscript.isEmpty &&
+        remoteStatus != 'ready' &&
+        remoteStatus != 'error';
+    final status = keepLocalReady ? note.status : remoteStatus;
     final insights = (remote['insights'] as List? ?? [])
         .map((item) => item.toString())
         .toList();
@@ -276,8 +284,10 @@ class NoteSync {
         createdAt: createdAt,
         status: status.isEmpty ? 'processing' : status,
         title: nextTitle,
-        transcript: remote['transcript'] as String? ?? note.transcript,
-        summary: note.summaryEdited
+        transcript: keepLocalReady || remoteTranscript.isEmpty
+            ? note.transcript
+            : remoteTranscript,
+        summary: note.summaryEdited || keepLocalReady
             ? note.summary
             : (remote['summary'] as String? ?? note.summary),
         insights: note.insightsEdited

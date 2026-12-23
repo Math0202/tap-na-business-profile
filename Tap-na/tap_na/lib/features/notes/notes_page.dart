@@ -161,7 +161,8 @@ class _NotesListState extends State<_NotesList> {
                       note.displayTitle.toLowerCase().contains(query) ||
                       note.tags.any((tag) => tag.toLowerCase().contains(query)),
                 )
-                .toList();
+                .toList()
+              ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
             final groups = _groupByDay(notes);
             return Stack(
               children: [
