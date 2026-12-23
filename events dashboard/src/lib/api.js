@@ -63,6 +63,8 @@ export const api = {
   addOrg: (id, body) => request(`/api/events-admin/events/${encodeURIComponent(id)}/orgs`, { method: 'POST', body }),
   addParticipant: (id, body) =>
     request(`/api/events-admin/events/${encodeURIComponent(id)}/participants`, { method: 'POST', body }),
+  importParticipants: (id, rows) =>
+    request(`/api/events-admin/events/${encodeURIComponent(id)}/import`, { method: 'POST', body: { rows } }),
   addRep: (id, body) =>
     request(`/api/events-admin/events/${encodeURIComponent(id)}/representatives`, { method: 'POST', body }),
   addOrganizer: (id, body) =>

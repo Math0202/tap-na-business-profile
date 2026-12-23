@@ -16,7 +16,20 @@ const organizer = ref({ name: '', email: '' })
 const product = ref({ name: '', company: '', category: '' })
 const sessionForm = ref({ title: '', timeLabel: '', venue: '', speaker: '' })
 const zone = ref({ name: '', hall: '', note: '' })
+const importText = ref('')
 const report = ref(null)
+
+function parseImportRows(text) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [name = '', email = '', phone = '', role = 'delegate', title = ''] = line.split(',').map((part) => part.trim())
+      return { name, email, phone, role: role || 'delegate', title }
+    })
+    .filter((row) => row.email || row.phone)
+}
 
 async function load() {
   error.value = ''
@@ -97,6 +110,10 @@ onMounted(load)
         <option>exhibitor</option>
       </select>
       <button class="btn" style="margin-top:12px;" @click="run(() => api.addParticipant(id, participant))">Invite participant</button>
+      <label style="margin-top:16px;">Import CSV rows</label>
+      <p class="muted">One person per line: name, email, phone, role, title</p>
+      <textarea v-model="importText" rows="4" placeholder="Ada Lovelace, ada@example.com, +26481..., delegate, Engineer" />
+      <button class="btn secondary" style="margin-top:12px;" @click="run(() => api.importParticipants(id, parseImportRows(importText)))">Import participants</button>
       <table style="margin-top:12px;">
         <tr v-for="row in data.attendees" :key="row.id">
           <td>{{ row.role }}</td>

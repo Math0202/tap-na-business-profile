@@ -20,7 +20,11 @@ const form = ref({
   banner: '',
   avatar: '',
   website: '',
-  address: ''
+  address: '',
+  linkedin: '',
+  instagram: '',
+  facebook: '',
+  x: ''
 })
 const presets = ['Payments', 'Logistics', 'Climate tech', 'Cybersecurity', 'SaaS', 'Investment', 'Partnerships', 'Public sector']
 const selected = ref([])
@@ -45,6 +49,9 @@ onMounted(async () => {
     event.value = data.event
     form.value.email = data.invite.email || ''
     form.value.phone = data.invite.phone || ''
+    form.value.name = data.invite.name || ''
+    form.value.role = data.invite.title || data.invite.role || ''
+    form.value.company = data.invite.company || ''
   } catch (err) {
     error.value = err.message
   }
@@ -53,7 +60,13 @@ onMounted(async () => {
 async function complete() {
   error.value = ''
   try {
-    const data = await api.completeInvite(token, form.value)
+    const data = await api.completeInvite(token, {
+      ...form.value,
+      interests: selected.value.map((label) => ({
+        label,
+        source: presets.includes(label) ? 'preset' : 'custom'
+      }))
+    })
     if (data.token) setToken(data.token)
     await api.saveInterests(selected.value.map((label) => ({
       label,
@@ -84,6 +97,7 @@ async function decline() {
     <h1>Event invite</h1>
     <p v-if="event" class="muted">{{ event.name }} · {{ event.dateLabel }}</p>
     <p v-if="invite?.existingAccount" class="muted">This email already has a tap-na account. Sign in, then complete the invite.</p>
+    <p v-if="invite?.conflictReason" class="muted">{{ invite.conflictReason }}. An admin will review this invite.</p>
     <p v-if="error" class="muted">{{ error }}</p>
     <p v-if="notice" class="muted">{{ notice }}</p>
     <div class="card" v-if="invite && !notice">
@@ -108,8 +122,15 @@ async function decline() {
           <label>Banner URL</label><input v-model="form.banner" />
           <label>Profile picture URL</label><input v-model="form.avatar" />
           <label>Website</label><input v-model="form.website" />
-          <label>Address</label><input v-model="form.address" />
-          <button class="btn" style="margin-top:16px;" @click="step = 3">Continue</button>
+          <label>LinkedIn</label><input v-model="form.linkedin" />
+          <label>Instagram</label><input v-model="form.instagram" />
+          <label>Facebook</label><input v-model="form.facebook" />
+          <label>X</label><input v-model="form.x" />
+          <label>Physical address</label><input v-model="form.address" />
+          <div class="row" style="margin-top:16px;">
+            <button class="btn secondary" @click="step = 1">Back</button>
+            <button class="btn" @click="step = 3">Continue</button>
+          </div>
         </div>
         <div v-else>
           <h2>Interests</h2>

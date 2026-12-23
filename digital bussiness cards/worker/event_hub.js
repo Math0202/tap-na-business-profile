@@ -233,6 +233,110 @@ export async function handleEventApi(request, env, url, h) {
     })
   }
 
+  async function notifyConnectRequest(ownerId, fromProfile, eventName) {
+    if (!ownerId || !h.sendCloudflareEmail) return
+    const people = await profilesByIds([ownerId])
+    const owner = people[ownerId]
+    const to = String(owner?.email || owner?.login_email || '').trim()
+    if (!to) return
+    const who = String(fromProfile?.name || 'Someone').trim() || 'Someone'
+    const eventLabel = eventName || 'an event'
+    try {
+      await h.sendCloudflareEmail(env, {
+        to,
+        silentSkip: true,
+        subject: `${who} wants to connect on tap-na`,
+        html: `<p>Hi ${owner?.name || 'there'},</p><p>${who} scanned your badge or asked to connect at ${eventLabel}.</p><p>Open the Tap-na app and accept the request to share your personal details.</p>`,
+        text: `${who} wants to connect at ${eventLabel}. Open the Tap-na app and accept to share your personal details.`
+      })
+    } catch {
+      /* non-fatal */
+    }
+  }
+
+  async function addEventParticipant(event, body) {
+    const email = normalizeEmail(body?.email)
+    const phone = String(body?.phone || '').trim()
+    const name = String(body?.name || '').trim()
+    const role = ROLES.has(body?.role) ? body.role : 'delegate'
+    if (!email && !phone) return { error: bad('Email or phone required') }
+    const emailHits = email ? await findProfilesByEmailOrPhone(email, '') : []
+    const phoneHits = phone ? await findProfilesByEmailOrPhone('', normalizePhone(phone)) : []
+    let profileId = emailHits[0]?.id || ''
+    let conflict = ''
+    if (emailHits[0] && phoneHits[0] && emailHits[0].id !== phoneHits[0].id) {
+      conflict = 'Email and phone belong to different accounts'
+    }
+    if (!profileId && phoneHits[0] && !emailHits[0]) profileId = phoneHits[0].id
+    if (profileId) {
+      const already = await attendeeFor(event.id, profileId)
+      if (already) {
+        await sb(env, `event_attendees?id=eq.${encodeURIComponent(already.id)}`, {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: {
+            role,
+            org_id: body?.orgId || already.org_id,
+            title: String(body?.title || already.title || '').trim(),
+            updated_at: new Date().toISOString()
+          }
+        })
+        return { attendee: already, linkedExisting: true, updated: true }
+      }
+    }
+    const attendee = {
+      id: uid('att'),
+      event_id: event.id,
+      profile_id: profileId || null,
+      org_id: body?.orgId || null,
+      role,
+      title: String(body?.title || name || '').trim(),
+      join_source: 'invite',
+      profile_status: conflict ? 'conflict' : profileId ? 'complete' : 'invited'
+    }
+    await sb(env, 'event_attendees', { method: 'POST', prefer: 'return=minimal', body: attendee })
+    if (profileId) await ensureBadge(event.id, attendee)
+    const token = uid('inv')
+    const invite = {
+      id: uid('einv'),
+      event_id: event.id,
+      attendee_id: attendee.id,
+      email,
+      phone,
+      token,
+      kind: 'attendee',
+      status: conflict ? 'conflict' : 'pending',
+      conflict_reason: conflict,
+      sms_status: 'deferred'
+    }
+    await sb(env, 'event_invites', { method: 'POST', prefer: 'return=minimal', body: invite })
+    if (!conflict && email) {
+      try {
+        await sendInviteEmail({
+          email,
+          name: name || emailHits[0]?.name,
+          eventName: event.name,
+          token,
+          existingAccount: Boolean(profileId)
+        })
+        await sb(env, `event_invites?id=eq.${encodeURIComponent(invite.id)}`, {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: { status: 'sent', sent_at: new Date().toISOString() }
+        })
+        invite.status = 'sent'
+      } catch {
+        invite.status = 'pending'
+      }
+    }
+    await logActivity(event.id, profileId || null, 'participant_add', email || phone)
+    return {
+      attendee,
+      invite: { ...invite, url: `${APP_ORIGIN}/invite/${token}` },
+      sms: { sent: false, status: 'deferred', reason: 'SMS provider is not configured yet' }
+    }
+  }
+
   async function issueSession(profileId) {
     const token = uid('tok')
     const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
@@ -393,6 +497,15 @@ export async function handleEventApi(request, env, url, h) {
     if (!invite) return bad('Invite not found', 404)
     const event = await loadEvent(invite.event_id)
     const existing = invite.email ? await findProfilesByEmailOrPhone(invite.email, '') : []
+    let attendee = null
+    if (invite.attendee_id) {
+      const attendeeRows = await sb(
+        env,
+        `event_attendees?id=eq.${encodeURIComponent(invite.attendee_id)}&select=*&limit=1`
+      )
+      attendee = attendeeRows?.[0] || null
+    }
+    const linked = existing[0] || (attendee?.profile_id ? (await profilesByIds([attendee.profile_id]))[attendee.profile_id] : null)
     return json({
       ok: true,
       invite: {
@@ -401,7 +514,11 @@ export async function handleEventApi(request, env, url, h) {
         kind: invite.kind,
         status: invite.status,
         conflictReason: invite.conflict_reason || '',
-        existingAccount: existing.length > 0
+        existingAccount: existing.length > 0,
+        name: linked?.name || attendee?.title || '',
+        role: attendee?.role || '',
+        company: linked?.company || '',
+        title: attendee?.title || linked?.title || ''
       },
       event: eventPublic(event)
     })
@@ -474,7 +591,11 @@ export async function handleEventApi(request, env, url, h) {
           website: String(body?.website || '').trim(),
           address: String(body?.address || '').trim(),
           avatar: String(body?.avatar || '').trim(),
-          banner: String(body?.banner || '').trim()
+          banner: String(body?.banner || '').trim(),
+          linkedin: String(body?.linkedin || '').trim(),
+          instagram: String(body?.instagram || '').trim(),
+          facebook: String(body?.facebook || '').trim(),
+          x: String(body?.x || '').trim()
         }
       })
       profile = { id, name, email }
@@ -607,6 +728,8 @@ export async function handleEventApi(request, env, url, h) {
         status: 'pending'
       }
       await sb(env, 'event_connect_requests', { method: 'POST', prefer: 'return=minimal', body: connect })
+      const event = await loadEvent(badge.event_id)
+      await notifyConnectRequest(ownerId, viewer, event?.name)
     }
     if (myAttendee && theirAttendee) {
       const roomExisting = await sb(
@@ -993,6 +1116,7 @@ export async function handleEventApi(request, env, url, h) {
           status: 'pending'
         }
       }).catch(() => {})
+      await notifyConnectRequest(peerAtt.profile_id, profile, event.name)
       await logActivity(event.id, profile.id, 'connect', peerAtt.profile_id)
       return json({ ok: true, room })
     }
@@ -1035,6 +1159,15 @@ export async function handleEventApi(request, env, url, h) {
         prefer: 'return=minimal',
         body: { status: 'declined', updated_at: new Date().toISOString() }
       })
+      await sb(
+        env,
+        `event_connect_requests?event_id=eq.${encodeURIComponent(event.id)}&from_profile_id=eq.${encodeURIComponent(room.from_profile_id)}&to_profile_id=eq.${encodeURIComponent(room.to_profile_id)}`,
+        {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: { status: 'declined', updated_at: new Date().toISOString() }
+        }
+      )
       return json({ ok: true })
     }
 
@@ -1236,86 +1369,23 @@ export async function handleEventApi(request, env, url, h) {
 
     if (section === 'participants' && method === 'POST') {
       const body = await readJson(request)
-      const email = normalizeEmail(body?.email)
-      const phone = String(body?.phone || '').trim()
-      const name = String(body?.name || '').trim()
-      const role = ROLES.has(body?.role) ? body.role : 'delegate'
-      if (!email && !phone) return bad('Email or phone required')
-      const emailHits = email ? await findProfilesByEmailOrPhone(email, '') : []
-      const phoneHits = phone ? await findProfilesByEmailOrPhone('', normalizePhone(phone)) : []
-      let profileId = emailHits[0]?.id || ''
-      let conflict = ''
-      if (emailHits[0] && phoneHits[0] && emailHits[0].id !== phoneHits[0].id) {
-        conflict = 'Email and phone belong to different accounts'
+      const result = await addEventParticipant(event, body)
+      if (result.error) return result.error
+      return json({ ok: true, ...result })
+    }
+
+    if (section === 'import' && method === 'POST') {
+      const body = await readJson(request)
+      const rows = Array.isArray(body?.rows) ? body.rows : []
+      if (!rows.length) return bad('Import rows required')
+      const imported = []
+      for (const row of rows.slice(0, 200)) {
+        const result = await addEventParticipant(event, row)
+        if (result.error) continue
+        imported.push(result)
       }
-      if (!profileId && phoneHits[0] && !emailHits[0]) profileId = phoneHits[0].id
-      if (profileId) {
-        const already = await attendeeFor(event.id, profileId)
-        if (already) {
-          await sb(env, `event_attendees?id=eq.${encodeURIComponent(already.id)}`, {
-            method: 'PATCH',
-            prefer: 'return=minimal',
-            body: {
-              role,
-              org_id: body?.orgId || already.org_id,
-              title: String(body?.title || already.title || '').trim(),
-              updated_at: new Date().toISOString()
-            }
-          })
-          return json({ ok: true, attendee: already, linkedExisting: true, updated: true })
-        }
-      }
-      const attendee = {
-        id: uid('att'),
-        event_id: event.id,
-        profile_id: profileId || null,
-        org_id: body?.orgId || null,
-        role,
-        title: String(body?.title || '').trim(),
-        join_source: 'invite',
-        profile_status: conflict ? 'conflict' : profileId ? 'complete' : 'invited'
-      }
-      await sb(env, 'event_attendees', { method: 'POST', prefer: 'return=minimal', body: attendee })
-      if (profileId) await ensureBadge(event.id, attendee)
-      const token = uid('inv')
-      const invite = {
-        id: uid('einv'),
-        event_id: event.id,
-        attendee_id: attendee.id,
-        email,
-        phone,
-        token,
-        kind: 'attendee',
-        status: conflict ? 'conflict' : 'pending',
-        conflict_reason: conflict,
-        sms_status: 'deferred'
-      }
-      await sb(env, 'event_invites', { method: 'POST', prefer: 'return=minimal', body: invite })
-      if (!conflict && email) {
-        try {
-          await sendInviteEmail({
-            email,
-            name: name || emailHits[0]?.name,
-            eventName: event.name,
-            token,
-            existingAccount: Boolean(profileId)
-          })
-          await sb(env, `event_invites?id=eq.${encodeURIComponent(invite.id)}`, {
-            method: 'PATCH',
-            prefer: 'return=minimal',
-            body: { status: 'sent', sent_at: new Date().toISOString() }
-          })
-        } catch (err) {
-          invite.status = 'pending'
-        }
-      }
-      await logActivity(event.id, profileId || null, 'participant_add', email || phone)
-      return json({
-        ok: true,
-        attendee,
-        invite: { ...invite, url: `${APP_ORIGIN}/invite/${token}` },
-        sms: { sent: false, status: 'deferred', reason: 'SMS provider is not configured yet' }
-      })
+      await logActivity(event.id, gate.profile?.id || null, 'participant_import', String(imported.length))
+      return json({ ok: true, imported: imported.length, results: imported })
     }
 
     if (section === 'representatives' && method === 'POST') {
