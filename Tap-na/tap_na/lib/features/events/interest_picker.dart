@@ -9,18 +9,22 @@ class InterestPicker extends StatefulWidget {
     required this.categories,
     required this.selected,
     required this.onToggle,
+    required this.onAdd,
   });
 
   final List<InterestCategory> categories;
   final Set<String> selected;
   final void Function(String label, bool selected) onToggle;
+  final void Function(String label) onAdd;
 
   @override
   State<InterestPicker> createState() => _InterestPickerState();
 }
 
 class _InterestPickerState extends State<InterestPicker> {
+  static const _previewCount = 10;
   final _search = TextEditingController();
+  final Set<String> _expanded = {};
 
   @override
   void dispose() {
@@ -28,18 +32,50 @@ class _InterestPickerState extends State<InterestPicker> {
     super.dispose();
   }
 
+  List<InterestCategory> get _visibleCategories => widget.categories
+      .where(
+        (category) =>
+            category.id != 'cat_intent' &&
+            category.label.toLowerCase() != 'looking for',
+      )
+      .toList();
+
   Set<String> get _catalogLabels => {
-    for (final category in widget.categories) ...category.items,
+    for (final category in _visibleCategories)
+      for (final label in category.items) label.toLowerCase(),
   };
+
+  String get _query => _search.text.trim();
+
+  bool get _exactMatch {
+    final query = _query.toLowerCase();
+    if (query.isEmpty) return false;
+    if (widget.selected.any((label) => label.toLowerCase() == query)) {
+      return true;
+    }
+    return _catalogLabels.contains(query);
+  }
 
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
     final muted = AppConstants.textSecondaryColor(context);
-    final query = _search.text.trim().toLowerCase();
-    final catalog = _catalogLabels;
-    final extras = widget.selected
-        .where((label) => !catalog.contains(label))
+    final query = _query.toLowerCase();
+    final categories = _visibleCategories
+        .map((category) {
+          final items = query.isEmpty
+              ? category.items
+              : category.items
+                    .where((label) => label.toLowerCase().contains(query))
+                    .toList();
+          return InterestCategory(
+            id: category.id,
+            label: category.label,
+            hint: category.hint,
+            items: items,
+          );
+        })
+        .where((category) => category.items.isNotEmpty)
         .toList();
 
     return Column(
@@ -47,11 +83,16 @@ class _InterestPickerState extends State<InterestPicker> {
       children: [
         TextField(
           controller: _search,
-          style: TextStyle(color: text),
+          style: TextStyle(color: text, fontSize: 14),
           decoration: InputDecoration(
-            labelText: 'Search interests',
+            hintText: 'Search or add an interest',
+            isDense: true,
             filled: true,
             fillColor: AppConstants.elevatedColor(context),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide(color: AppConstants.borderColor(context)),
@@ -62,25 +103,71 @@ class _InterestPickerState extends State<InterestPicker> {
             ),
           ),
           onChanged: (_) => setState(() {}),
+          onSubmitted: (_) {
+            if (_query.isNotEmpty && !_exactMatch) _addQuery();
+          },
         ),
-        const SizedBox(height: 8),
-        Text(
-          '${widget.selected.length} selected',
-          style: TextStyle(color: muted, fontSize: 13),
-        ),
-        if (extras.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text(
-            'Your interests',
-            style: TextStyle(color: text, fontWeight: FontWeight.w700),
-          ),
+        if (_query.isNotEmpty && !_exactMatch) ...[
           const SizedBox(height: 8),
-          _chips(extras),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: _addQuery,
+              child: Text('Add “$_query”'),
+            ),
+          ),
         ],
-        for (final category in widget.categories) ...[
-          ..._category(category, query, text, muted),
-        ],
+        const SizedBox(height: 10),
+        _selectedBar(text, muted),
+        const SizedBox(height: 8),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              for (final category in categories)
+                ..._category(category, query, text, muted),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _selectedBar(Color text, Color muted) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+      decoration: BoxDecoration(
+        color: AppConstants.cardColor(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppConstants.borderColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Selected interests',
+            style: TextStyle(
+              color: text,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (widget.selected.isEmpty)
+            Text(
+              'Tap interests below to add them here.',
+              style: TextStyle(color: muted, fontSize: 12),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 88),
+              child: SingleChildScrollView(
+                child: _chips(widget.selected.toList()),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -90,39 +177,89 @@ class _InterestPickerState extends State<InterestPicker> {
     Color text,
     Color muted,
   ) {
-    final items = query.isEmpty
-        ? category.items
-        : category.items
-              .where((label) => label.toLowerCase().contains(query))
-              .toList();
-    if (items.isEmpty) return const [];
+    final expanded = _expanded.contains(category.id);
+    final items = _shownItems(category, query, expanded);
+    final canExpand = query.isEmpty && category.items.length > _previewCount;
     return [
-      const SizedBox(height: 18),
-      Text(
-        category.label,
-        style: TextStyle(color: text, fontWeight: FontWeight.w700),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              category.label,
+              style: TextStyle(
+                color: text,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          if (canExpand)
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  if (expanded) {
+                    _expanded.remove(category.id);
+                  } else {
+                    _expanded.add(category.id);
+                  }
+                });
+              },
+              child: Text(expanded ? 'Show less' : 'View all'),
+            ),
+        ],
       ),
-      if (category.hint.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        Text(category.hint, style: TextStyle(color: muted, fontSize: 13)),
-      ],
-      const SizedBox(height: 8),
+      if (category.hint.isNotEmpty)
+        Text(category.hint, style: TextStyle(color: muted, fontSize: 12)),
+      const SizedBox(height: 6),
       _chips(items),
     ];
   }
 
+  List<String> _shownItems(
+    InterestCategory category,
+    String query,
+    bool expanded,
+  ) {
+    if (query.isNotEmpty ||
+        expanded ||
+        category.items.length <= _previewCount) {
+      return category.items;
+    }
+    final preview = category.items.take(_previewCount).toList();
+    for (final label in category.items) {
+      if (widget.selected.contains(label) && !preview.contains(label)) {
+        preview.add(label);
+      }
+    }
+    return preview;
+  }
+
   Widget _chips(List<String> items) {
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 6,
+      runSpacing: 6,
       children: [
         for (final label in items)
           FilterChip(
             label: Text(label),
             selected: widget.selected.contains(label),
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+            labelStyle: const TextStyle(fontSize: 12),
             onSelected: (on) => widget.onToggle(label, on),
           ),
       ],
     );
+  }
+
+  void _addQuery() {
+    final label = _query;
+    if (label.isEmpty) return;
+    widget.onAdd(label);
+    _search.clear();
+    setState(() {});
   }
 }

@@ -17,7 +17,6 @@ class InterestsOnboardingPage extends StatefulWidget {
 
 class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
   final _api = EventsApi();
-  final _custom = TextEditingController();
   List<String> _presets = const [];
   List<InterestCategory> _categories = const [];
   final Set<String> _selected = {};
@@ -28,12 +27,6 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
   void initState() {
     super.initState();
     _load();
-  }
-
-  @override
-  void dispose() {
-    _custom.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -74,6 +67,22 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
     }
   }
 
+  void _toggle(String label, bool on) {
+    setState(() {
+      if (on) {
+        _selected.add(label);
+      } else {
+        _selected.remove(label);
+      }
+    });
+  }
+
+  void _add(String label) {
+    final value = label.trim();
+    if (value.isEmpty) return;
+    setState(() => _selected.add(value));
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = AppConstants.textColor(context);
@@ -85,68 +94,34 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
         foregroundColor: text,
         title: const Text('Interests'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            'These personalize the app, including event matchmaking.',
-            style: TextStyle(color: muted),
-          ),
-          const SizedBox(height: 16),
-          InterestPicker(
-            categories: _categories,
-            selected: _selected,
-            onToggle: (label, on) {
-              setState(() {
-                if (on) {
-                  _selected.add(label);
-                } else {
-                  _selected.remove(label);
-                }
-              });
-            },
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _custom,
-            style: TextStyle(color: text),
-            decoration: InputDecoration(
-              labelText: 'Add your own',
-              filled: true,
-              fillColor: AppConstants.elevatedColor(context),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(
-                  color: AppConstants.borderColor(context),
-                ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: InterestPicker(
+                categories: _categories,
+                selected: _selected,
+                onToggle: _toggle,
+                onAdd: _add,
               ),
             ),
-            onSubmitted: (_) => _addCustom(),
-          ),
-          TextButton(onPressed: _addCustom, child: const Text('Add interest')),
-          if (_error != null) ...[
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: TextStyle(color: muted)),
+            ],
             const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: muted)),
-          ],
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving…' : 'Continue'),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Saving…' : 'Continue'),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
-  }
-
-  void _addCustom() {
-    final label = _custom.text.trim();
-    if (label.isEmpty) return;
-    setState(() {
-      _selected.add(label);
-      _custom.clear();
-    });
   }
 }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import InterestPicker from '../components/InterestPicker.vue'
 import { api, setToken } from '../lib/api'
@@ -25,7 +25,6 @@ const form = ref({
 })
 const categories = ref([])
 const selected = ref([])
-const custom = ref('')
 
 const presets = computed(() => {
   const labels = []
@@ -49,12 +48,19 @@ function toggle(label) {
   else selected.value = [...selected.value, label]
 }
 
-function addCustom() {
-  const label = custom.value.trim()
-  if (!label) return
-  if (!selected.value.includes(label)) selected.value = [...selected.value, label]
-  custom.value = ''
+function addInterest(label) {
+  const value = String(label || '').trim()
+  if (!value) return
+  if (!selected.value.includes(value)) selected.value = [...selected.value, value]
 }
+
+watch(step, (value) => {
+  document.documentElement.classList.toggle('interests-lock', value === 3)
+}, { immediate: true })
+
+onUnmounted(() => {
+  document.documentElement.classList.remove('interests-lock')
+})
 
 async function finish() {
   error.value = ''
@@ -75,10 +81,12 @@ async function finish() {
 </script>
 
 <template>
-  <main class="wrap">
-    <h1>Create your tap-na profile</h1>
-    <p class="muted">This app signup does not change NFC card claiming on tapnam.com.</p>
-    <div class="card">
+  <main class="wrap" :class="{ 'wrap-lock': step === 3 }">
+    <template v-if="step !== 3">
+      <h1>Create your tap-na profile</h1>
+      <p class="muted">This app signup does not change NFC card claiming on tapnam.com.</p>
+    </template>
+    <div class="card" :class="{ 'card-lock': step === 3 }">
       <template v-if="step === 1">
         <h2>Account</h2>
         <label>Name</label><input v-model="form.name" />
@@ -106,15 +114,14 @@ async function finish() {
       </template>
       <template v-else>
         <h2>Interests</h2>
-        <p class="muted">Pick industries, what you are looking for, and a few icebreakers for event matchmaking.</p>
-        <InterestPicker :categories="categories" :selected="selected" @toggle="toggle" />
-        <label>Add your own</label>
-        <div class="row">
-          <input v-model="custom" />
-          <button class="btn secondary" type="button" @click="addCustom">Add</button>
-        </div>
+        <InterestPicker
+          :categories="categories"
+          :selected="selected"
+          @toggle="toggle"
+          @add="addInterest"
+        />
         <p v-if="error" class="muted">{{ error }}</p>
-        <div class="row" style="margin-top:16px;">
+        <div class="row interest-actions">
           <button class="btn secondary" @click="step = 2">Back</button>
           <button class="btn" style="flex:1;" @click="finish">Finish</button>
         </div>

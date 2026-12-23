@@ -118,31 +118,104 @@ label {
   color: var(--text-secondary);
   margin: 12px 0 6px;
 }
-.interest-search { width: 100%; margin-bottom: 4px; }
-.selected-count {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: var(--text-secondary);
+html.interests-lock,
+html.interests-lock body,
+html.interests-lock #app {
+  height: 100%;
+  overflow: hidden;
 }
-.interest-group { margin-top: 18px; }
+html.interests-lock #app {
+  display: flex;
+  flex-direction: column;
+}
+.wrap.wrap-lock {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 16px;
+}
+.interest-step {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.card.card-lock {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.interest-picker {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.interest-search { width: 100%; margin-bottom: 8px; padding: 10px 12px; }
+.add-interest { width: 100%; margin-bottom: 8px; padding: 10px 14px; }
+.selected-float {
+  flex: 0 0 auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+  margin-bottom: 8px;
+  max-height: 96px;
+  overflow: auto;
+  box-shadow: 0 8px 18px rgba(0,0,0,0.18);
+}
+.selected-float h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.interest-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.interest-group { margin-top: 12px; }
+.interest-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .interest-group h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text);
 }
+.view-all {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
 .interest-hint {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
 .chip {
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text);
   border-radius: 999px;
-  padding: 8px 12px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.2;
   cursor: pointer;
 }
 .chip.on {
@@ -150,3 +223,4 @@ label {
   color: #111111;
   border-color: #ffffff;
 }
+.interest-actions { flex: 0 0 auto; margin-top: 12px; }

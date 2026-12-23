@@ -30,7 +30,6 @@ class _AppSignupPageState extends State<AppSignupPage> {
   final _website = TextEditingController();
   final _linkedin = TextEditingController();
   final _address = TextEditingController();
-  final _custom = TextEditingController();
   final Set<String> _interests = {};
   List<InterestCategory> _categories = const [];
 
@@ -57,7 +56,6 @@ class _AppSignupPageState extends State<AppSignupPage> {
     _website.dispose();
     _linkedin.dispose();
     _address.dispose();
-    _custom.dispose();
     super.dispose();
   }
 
@@ -122,95 +120,99 @@ class _AppSignupPageState extends State<AppSignupPage> {
         foregroundColor: text,
         title: Text('App signup · page $_step of 3'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            'This creates an app profile. NFC card claiming on tapnam.com is unchanged.',
-            style: TextStyle(color: muted),
-          ),
-          const SizedBox(height: 16),
-          if (_step == 1) ...[
-            _field(_name, 'Name'),
-            _field(_role, 'Role'),
-            _field(_company, 'Company'),
-            _field(_phone, 'Phone'),
-            _field(_email, 'Email'),
-            _field(_password, 'Password', obscure: true),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => setState(() => _step = 2),
-                child: const Text('Continue'),
+      body: _step == 3
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Interests',
+                    style: TextStyle(color: text, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: InterestPicker(
+                      categories: _categories,
+                      selected: _interests,
+                      onToggle: (label, on) {
+                        setState(() {
+                          if (on) {
+                            _interests.add(label);
+                          } else {
+                            _interests.remove(label);
+                          }
+                        });
+                      },
+                      onAdd: (label) {
+                        final value = label.trim();
+                        if (value.isEmpty) return;
+                        setState(() => _interests.add(value));
+                      },
+                    ),
+                  ),
+                  if (_error != null)
+                    Text(_error!, style: TextStyle(color: muted)),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () => setState(() => _step = 2),
+                        child: const Text('Back'),
+                      ),
+                      const Spacer(),
+                      FilledButton(
+                        onPressed: _saving ? null : _finish,
+                        child: Text(_saving ? 'Saving…' : 'Finish'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ),
-          ] else if (_step == 2) ...[
-            _field(_banner, 'Banner URL'),
-            _field(_avatar, 'Profile picture URL'),
-            _field(_website, 'Website'),
-            _field(_linkedin, 'LinkedIn'),
-            _field(_address, 'Physical address'),
-            Row(
+            )
+          : ListView(
+              padding: const EdgeInsets.all(20),
               children: [
-                TextButton(
-                  onPressed: () => setState(() => _step = 1),
-                  child: const Text('Back'),
+                Text(
+                  'This creates an app profile. NFC card claiming on tapnam.com is unchanged.',
+                  style: TextStyle(color: muted),
                 ),
-                const Spacer(),
-                FilledButton(
-                  onPressed: () => setState(() => _step = 3),
-                  child: const Text('Continue'),
-                ),
+                const SizedBox(height: 16),
+                if (_step == 1) ...[
+                  _field(_name, 'Name'),
+                  _field(_role, 'Role'),
+                  _field(_company, 'Company'),
+                  _field(_phone, 'Phone'),
+                  _field(_email, 'Email'),
+                  _field(_password, 'Password', obscure: true),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => setState(() => _step = 2),
+                      child: const Text('Continue'),
+                    ),
+                  ),
+                ] else ...[
+                  _field(_banner, 'Banner URL'),
+                  _field(_avatar, 'Profile picture URL'),
+                  _field(_website, 'Website'),
+                  _field(_linkedin, 'LinkedIn'),
+                  _field(_address, 'Physical address'),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () => setState(() => _step = 1),
+                        child: const Text('Back'),
+                      ),
+                      const Spacer(),
+                      FilledButton(
+                        onPressed: () => setState(() => _step = 3),
+                        child: const Text('Continue'),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
-          ] else ...[
-            Text(
-              'Pick industries, what you are looking for, and a few icebreakers.',
-              style: TextStyle(color: text, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            InterestPicker(
-              categories: _categories,
-              selected: _interests,
-              onToggle: (label, on) {
-                setState(() {
-                  if (on) {
-                    _interests.add(label);
-                  } else {
-                    _interests.remove(label);
-                  }
-                });
-              },
-            ),
-            _field(_custom, 'Add your own'),
-            TextButton(
-              onPressed: () {
-                final label = _custom.text.trim();
-                if (label.isEmpty) return;
-                setState(() {
-                  _interests.add(label);
-                  _custom.clear();
-                });
-              },
-              child: const Text('Add interest'),
-            ),
-            if (_error != null) Text(_error!, style: TextStyle(color: muted)),
-            Row(
-              children: [
-                TextButton(
-                  onPressed: () => setState(() => _step = 2),
-                  child: const Text('Back'),
-                ),
-                const Spacer(),
-                FilledButton(
-                  onPressed: _saving ? null : _finish,
-                  child: Text(_saving ? 'Saving…' : 'Finish'),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
     );
   }
 

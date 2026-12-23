@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import InterestPicker from '../components/InterestPicker.vue'
 import { api, setToken } from '../lib/api'
@@ -29,7 +29,6 @@ const form = ref({
 })
 const categories = ref([])
 const selected = ref([])
-const custom = ref('')
 
 const presets = computed(() => {
   const labels = []
@@ -44,12 +43,19 @@ function toggle(label) {
   else selected.value = [...selected.value, label]
 }
 
-function addCustom() {
-  const label = custom.value.trim()
-  if (!label) return
-  if (!selected.value.includes(label)) selected.value = [...selected.value, label]
-  custom.value = ''
+function addInterest(label) {
+  const value = String(label || '').trim()
+  if (!value) return
+  if (!selected.value.includes(value)) selected.value = [...selected.value, value]
 }
+
+watch(step, (value) => {
+  document.documentElement.classList.toggle('interests-lock', value === 3 && !invite.value?.existingAccount)
+}, { immediate: true })
+
+onUnmounted(() => {
+  document.documentElement.classList.remove('interests-lock')
+})
 
 onMounted(async () => {
   try {
@@ -106,14 +112,16 @@ async function decline() {
 </script>
 
 <template>
-  <main class="wrap">
-    <h1>Event invite</h1>
-    <p v-if="event" class="muted">{{ event.name }} · {{ event.dateLabel }}</p>
+  <main class="wrap" :class="{ 'wrap-lock': step === 3 && invite && !invite.existingAccount && !notice }">
+    <template v-if="!(step === 3 && invite && !invite.existingAccount && !notice)">
+      <h1>Event invite</h1>
+      <p v-if="event" class="muted">{{ event.name }} · {{ event.dateLabel }}</p>
+    </template>
     <p v-if="invite?.existingAccount" class="muted">This email already has a tap-na account. Sign in, then complete the invite.</p>
     <p v-if="invite?.conflictReason" class="muted">{{ invite.conflictReason }}. An admin will review this invite.</p>
     <p v-if="error" class="muted">{{ error }}</p>
     <p v-if="notice" class="muted">{{ notice }}</p>
-    <div class="card" v-if="invite && !notice">
+    <div class="card" :class="{ 'card-lock': step === 3 && !invite?.existingAccount }" v-if="invite && !notice">
       <template v-if="invite.existingAccount">
         <p>Sign in with the existing account, then tap complete.</p>
         <p><a href="/login">Sign in</a></p>
@@ -145,19 +153,24 @@ async function decline() {
             <button class="btn" @click="step = 3">Continue</button>
           </div>
         </div>
-        <div v-else>
+        <div v-else class="interest-step">
           <h2>Interests</h2>
-          <p class="muted">Pick industries, what you are looking for, and a few icebreakers for event matchmaking.</p>
-          <InterestPicker :categories="categories" :selected="selected" @toggle="toggle" />
-          <label>Add your own</label>
-          <div class="row">
-            <input v-model="custom" />
-            <button class="btn secondary" type="button" @click="addCustom">Add</button>
-          </div>
-          <button class="btn block" style="margin-top:16px;" @click="complete">Complete profile</button>
+          <InterestPicker
+            :categories="categories"
+            :selected="selected"
+            @toggle="toggle"
+            @add="addInterest"
+          />
+          <button class="btn block interest-actions" @click="complete">Complete profile</button>
+          <button class="btn secondary" style="margin-top:8px;" @click="decline">Delete this profile invite</button>
         </div>
       </template>
-      <button class="btn secondary" style="margin-top:12px;" @click="decline">Delete this profile invite</button>
+      <button
+        v-if="step !== 3"
+        class="btn secondary"
+        style="margin-top:12px;"
+        @click="decline"
+      >Delete this profile invite</button>
     </div>
   </main>
 </template>
