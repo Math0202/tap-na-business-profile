@@ -435,7 +435,8 @@ export function logoUrl(profile) {
 export function publicPage(profile) {
   if (isTableBusiness(profile)) return '/business'
   const slug = String(profile?.shareSlug || '').trim()
-  return slug ? `/c/${encodeURIComponent(slug)}` : '/me'
+  if (!slug) return '/me'
+  return slug.length >= 12 ? `/p/${encodeURIComponent(slug)}` : `/c/${encodeURIComponent(slug)}`
 }
 
 export function normalizeMenuImages(value) {

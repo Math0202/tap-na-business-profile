@@ -2,9 +2,9 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import BrandMark from '../components/BrandMark.vue'
-import { apiLogCardEvent, apiResolveCard, apiUpdateMe, ensureApiSession, getApiToken } from '../lib/api'
+import { apiLogCardEvent, apiResolveAppProfile, apiResolveCard, apiUpdateMe, ensureApiSession, getApiToken } from '../lib/api'
 import { isLoggedIn, isTableBusiness, loadProfile, saveProfile, setViewedProfile } from '../lib/profileStore'
-import { personalPagePath } from '../lib/profilePaths'
+import { isAppProfileSlug, personalPagePath, routeProfileSlug } from '../lib/profilePaths'
 import {
   formatNad,
   monthlyVehiclePayment,
@@ -28,7 +28,7 @@ const publishEnabled = ref(false)
 const allowBalloon = ref(true)
 const requirements = ref([])
 
-const slug = computed(() => String(route.params.serial || profile.value?.shareSlug || '').trim())
+const slug = computed(() => String(routeProfileSlug(route) || profile.value?.shareSlug || '').trim())
 const finance = computed(() => normalizeVehicleFinance(profile.value?.vehicleFinance))
 const available = computed(() => vehicleFinanceEnabled(profile.value))
 const isOwner = computed(() => {
@@ -138,14 +138,14 @@ async function saveDefaults() {
 async function load() {
   loading.value = true
   saveNote.value = ''
-  const code = String(route.params.serial || '').trim()
+  const code = routeProfileSlug(route)
   if (!code) {
     profile.value = null
     loading.value = false
     return
   }
   try {
-    const remote = await apiResolveCard(code)
+    const remote = isAppProfileSlug(code) ? await apiResolveAppProfile(code) : await apiResolveCard(code)
     if (remote?.profile) {
       const next = {
         ...remote.profile,
@@ -192,7 +192,7 @@ watch(
   }
 )
 
-watch(() => route.params.serial, () => {
+watch(() => routeProfileSlug(route), () => {
   financeVisitLogged = false
   financeCalcLogged = false
   load()

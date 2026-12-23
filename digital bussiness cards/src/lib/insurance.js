@@ -264,7 +264,9 @@ export const INSURANCE_FALLBACK_LOGO = '/msti/MSTI-Logo-Primary.png'
 
 export function insuranceEnabled(profile) {
   const id = String(profile?.remoteProfileId || profile?.id || '').trim()
-  const slug = String(profile?.shareSlug || '').trim().toLowerCase()
+  const slug = String(profile?.cardShareSlug || profile?.shareSlug || '')
+    .trim()
+    .toLowerCase()
   if (id && INSURANCE_PROFILE_IDS.includes(id)) return true
   if (slug && INSURANCE_SLUGS.includes(slug)) return true
   return false

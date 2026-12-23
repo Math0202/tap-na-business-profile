@@ -17,7 +17,8 @@ import {
   markLoggedIn,
   logout
 } from '../lib/profileStore'
-import { apiResolveCard, apiLogCardOpen, apiSignup, setApiToken } from '../lib/api'
+import { apiResolveAppProfile, apiResolveCard, apiLogCardOpen, apiSignup, setApiToken } from '../lib/api'
+import { isAppProfileSlug, routeProfileSlug } from '../lib/profilePaths'
 import { LOCAL_ID } from '../lib/adminStore'
 import { hideFloatingChrome } from '../lib/uiChrome'
 import { singleBusinessDestinationHref } from '../lib/businessLinks'
@@ -62,9 +63,11 @@ const error = ref('')
 const submitting = ref(false)
 
 const serial = computed(() => {
-  const fromParam = route.params.serial
+  const fromParam = routeProfileSlug(route)
   return extractSerialFromScan(String(fromParam || '')) || String(fromParam || '')
 })
+
+const isAppProfileRoute = computed(() => String(route.path || '').startsWith('/p/'))
 
 const isPersonalCard = computed(() => cardKind.value === 'personal')
 
@@ -292,7 +295,9 @@ onMounted(async () => {
   setClaimChrome(true)
   const via = String(route.query.via || '').toLowerCase()
 
-  const remote = await apiResolveCard(serial.value)
+  const remote = isAppProfileRoute.value || isAppProfileSlug(serial.value)
+    ? await apiResolveAppProfile(serial.value)
+    : await apiResolveCard(serial.value)
   if (remote?.ok && remote.card) {
     const alias = String(remote.redirectSlug || '').trim()
     if (alias && alias !== serial.value) {
@@ -301,7 +306,8 @@ onMounted(async () => {
       router.replace({ path: `/c/${alias}`, query })
       return
     }
-    apiLogCardOpen(serial.value, via).catch?.(() => {})
+    const openSlug = String(remote.profile?.cardShareSlug || remote.card.slug || serial.value).trim()
+    if (openSlug && openSlug.length === 6) apiLogCardOpen(openSlug, via).catch?.(() => {})
     const isPersonal =
       remote.profile?.cardType === 'personal' ||
       remote.card?.kind === 'personal' ||
@@ -340,6 +346,12 @@ onMounted(async () => {
       ) {
         const query = { stood: '1' }
         if (via) query.via = via
+        if (isAppProfileRoute.value) {
+          window.location.replace(
+            `https://tapnam.com/c/${encodeURIComponent(standSlug)}?stood=1${via ? `&via=${encodeURIComponent(via)}` : ''}`
+          )
+          return
+        }
         router.replace({ path: `/c/${standSlug}`, query })
         return
       }
@@ -395,9 +407,30 @@ onMounted(async () => {
       return
     }
 
+    // App QR profiles are already claimed accounts — never show card-claim UI.
+    if (isAppProfileRoute.value || isAppProfileSlug(serial.value)) {
+      mode.value = remote.profile ? 'linked' : 'missing'
+      if (mode.value === 'linked') {
+        linkedType.value = isPersonal ? 'personal' : 'table'
+        setViewedProfile({
+          ...remote.profile,
+          cardType: linkedType.value,
+          shareSlug: remote.card.slug || serial.value
+        })
+      }
+      setClaimChrome(mode.value !== 'linked')
+      return
+    }
+
     // Unlinked: never claim onto a currently logged-in account
     forceClaimLogout()
     mode.value = 'unlinked'
+    setClaimChrome(true)
+    return
+  }
+
+  if (isAppProfileRoute.value || isAppProfileSlug(serial.value)) {
+    mode.value = 'missing'
     setClaimChrome(true)
     return
   }

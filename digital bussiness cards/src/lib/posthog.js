@@ -65,7 +65,7 @@ export function audienceForPath(path, searchOrQuery = '') {
 
   if (p === '/setup') return 'guest'
 
-  if (p.startsWith('/c/')) {
+  if (p.startsWith('/c/') || p.startsWith('/p/')) {
     if (isLoggedIn()) {
       const viewed = loadViewedProfile()
       const mine = loadProfile()

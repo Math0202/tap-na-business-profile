@@ -254,6 +254,31 @@ const routes = [
     component: () => import('../views/CardTapView.vue')
   },
   {
+    path: '/p/:slug/catalog',
+    name: 'app-profile-catalog',
+    component: () => import('../views/CatalogView.vue')
+  },
+  {
+    path: '/p/:slug/catalog-cart',
+    name: 'app-profile-catalog-cart',
+    component: () => import('../views/ProfileCatalogCartView.vue')
+  },
+  {
+    path: '/p/:slug/finance',
+    name: 'app-profile-finance',
+    component: () => import('../views/VehicleFinanceView.vue')
+  },
+  {
+    path: '/p/:slug/insurance',
+    name: 'app-profile-insurance',
+    component: () => import('../views/InsuranceView.vue')
+  },
+  {
+    path: '/p/:slug',
+    name: 'app-profile',
+    component: () => import('../views/CardTapView.vue')
+  },
+  {
     path: '/setup',
     name: 'card-setup',
     component: () => import('../views/CardSetupView.vue')

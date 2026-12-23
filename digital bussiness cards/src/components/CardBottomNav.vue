@@ -143,7 +143,7 @@ const visible = computed(() => {
     p === '/catalog-cart' ||
     p === '/connections' ||
     p === '/team' ||
-    /^\/c\/[^/]+(\/catalog(-cart)?)?$/.test(p)
+    /^\/[cp]\/[^/]+(\/catalog(-cart)?)?$/.test(p)
   ) {
     return true
   }
@@ -151,7 +151,7 @@ const visible = computed(() => {
     if (loadViewedProfile()) return !viewedIsTable.value
     return !isTableOwner.value
   }
-  if (p.startsWith('/c/')) {
+  if (p.startsWith('/c/') || p.startsWith('/p/')) {
     if (loadViewedProfile()) return !viewedIsTable.value
     return !isTableOwner.value
   }
@@ -199,7 +199,7 @@ const navItems = computed(() => {
       to: profileTo,
       label: 'Profile',
       icon: 'badge',
-      match: (p) => p === '/me' || /^\/c\/[^/]+$/.test(p)
+      match: (p) => p === '/me' || /^\/[cp]\/[^/]+$/.test(p)
     }
   ]
 
@@ -208,7 +208,7 @@ const navItems = computed(() => {
       to: catalogTo,
       label: 'Catalog',
       icon: 'inventory_2',
-      match: (p) => p === '/catalog' || /\/c\/[^/]+\/catalog$/.test(p)
+      match: (p) => p === '/catalog' || /\/[cp]\/[^/]+\/catalog$/.test(p)
     })
   }
 
@@ -217,7 +217,7 @@ const navItems = computed(() => {
       to: personalPagePath(slug, 'finance'),
       label: 'Finance',
       icon: 'payments',
-      match: (p) => p === '/finance' || /\/c\/[^/]+\/finance$/.test(p)
+      match: (p) => p === '/finance' || /\/[cp]\/[^/]+\/finance$/.test(p)
     })
   }
 
@@ -226,7 +226,7 @@ const navItems = computed(() => {
       to: personalPagePath(slug, 'insurance'),
       label: 'Insurance',
       icon: 'verified_user',
-      match: (p) => p === '/insurance' || /\/c\/[^/]+\/insurance$/.test(p)
+      match: (p) => p === '/insurance' || /\/[cp]\/[^/]+\/insurance$/.test(p)
     })
   }
 
@@ -244,7 +244,7 @@ const navItems = computed(() => {
         to: cartTo,
         label: 'Cart',
         icon: 'shopping_cart',
-        match: (p) => p === '/catalog-cart' || /\/c\/[^/]+\/catalog-cart$/.test(p),
+        match: (p) => p === '/catalog-cart' || /\/[cp]\/[^/]+\/catalog-cart$/.test(p),
         badge: guestCartCount.value || catalogCartCount.value
       })
     }

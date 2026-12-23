@@ -155,13 +155,13 @@ export function extractSerialFromScan(raw) {
   if (!text) return ''
   try {
     const url = new URL(text)
-    const m = url.pathname.match(/\/c\/([^/]+)/i)
+    const m = url.pathname.match(/\/[cp]\/([^/]+)/i)
     if (m) return decodeURIComponent(m[1])
     if (url.searchParams.get('card')) return url.searchParams.get('card')
   } catch {
     /* not a URL */
   }
-  const pathMatch = text.match(/\/c\/([A-Za-z0-9_-]+)/i)
+  const pathMatch = text.match(/\/[cp]\/([A-Za-z0-9_-]+)/i)
   if (pathMatch) return pathMatch[1]
   const codeMatch = text.match(/\b(TN-[A-Z0-9]+-[A-Z0-9]+)\b/i)
   if (codeMatch) return codeMatch[1]

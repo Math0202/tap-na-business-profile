@@ -1,4 +1,4 @@
-import { apiResolveCard } from './api'
+import { apiResolveAppProfile, apiResolveCard } from './api'
 import {
   isLoggedIn,
   isTableBusiness,
@@ -7,6 +7,21 @@ import {
   loadViewedProfile,
   setViewedProfile
 } from './profileStore'
+
+export function routeProfileSlug(route) {
+  return String(route?.params?.serial || route?.params?.slug || '').trim()
+}
+
+export function isAppProfileSlug(slug) {
+  return String(slug || '').trim().length >= 12
+}
+
+export function profilePathPrefix(slug = '') {
+  if (typeof window !== 'undefined' && String(window.location.pathname || '').startsWith('/p/')) {
+    return '/p'
+  }
+  return isAppProfileSlug(slug) ? '/p' : '/c'
+}
 
 /** Public personal-card URLs stay on the slug the visitor is browsing. */
 export function personalPagePath(slug, page = 'profile') {
@@ -28,12 +43,12 @@ export function personalPagePath(slug, page = 'profile') {
     if (page === 'insurance') return '/insurance'
     return '/me'
   }
-  return `/c/${encodeURIComponent(code)}${suffix}`
+  return `${profilePathPrefix(code)}/${encodeURIComponent(code)}${suffix}`
 }
 
 /** Slug for the personal card currently on screen (route first, then session). */
 export function browsingPersonalSlug(route) {
-  const fromRoute = String(route?.params?.serial || '').trim()
+  const fromRoute = routeProfileSlug(route)
   if (fromRoute) return fromRoute
   if (isLoggedIn()) {
     const mine = loadProfile()
@@ -77,7 +92,9 @@ export async function ensureViewedProfileFromSlug(serial) {
     return viewed
   }
   try {
-    const remote = await apiResolveCard(code)
+    const remote = isAppProfileSlug(code)
+      ? await apiResolveAppProfile(code)
+      : await apiResolveCard(code)
     if (remote?.ok && remote.profile && !isTableBusiness(remote.profile)) {
       const mine = loadProfile()
       const isMine =

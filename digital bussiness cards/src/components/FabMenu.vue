@@ -41,7 +41,7 @@ const onBusinessSurface = computed(() => {
   if (p.startsWith('/venue') && p !== '/venue-display') return true
   // Table owners editing profile use FAB (no business bottom nav)
   if (p === '/profile' && (isTable.value || viewedIsTable.value)) return true
-  if (p.startsWith('/c/')) {
+  if (p.startsWith('/c/') || p.startsWith('/p/')) {
     if (loadViewedProfile()) return viewedIsTable.value
     return isTable.value
   }

@@ -173,6 +173,14 @@ export function profileShareUrl(slug, origin, { cardType = 'personal' } = {}) {
   const code = String(slug || '').trim()
   const base = origin || publicOriginForCardType(cardType)
   if (!code) return base || pageUrl()
+  if (code.length >= 12) {
+    const appOrigin =
+      origin ||
+      (typeof window !== 'undefined' && window.location.hostname === 'app.tapnam.com'
+        ? window.location.origin
+        : 'https://app.tapnam.com')
+    return `${appOrigin}/p/${encodeURIComponent(code)}`
+  }
   return `${base}/c/${encodeURIComponent(code)}`
 }
 

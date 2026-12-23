@@ -132,6 +132,12 @@ export async function apiResolveCard(slug) {
   return res.ok ? res.data : null
 }
 
+/** Resolve an app share slug to the same card/profile shape used by /c/:serial. */
+export async function apiResolveAppProfile(slug) {
+  const res = await request(`/api/app/profiles/${encodeURIComponent(slug)}`)
+  return res.ok ? res.data : null
+}
+
 /** Log an open (tap/scan) for analytics */
 export function apiLogCardOpen(slug, via = '') {
   return request(`/api/cards/${encodeURIComponent(slug)}/open`, {

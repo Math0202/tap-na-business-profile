@@ -1,9 +1,9 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { apiLogCardEvent, apiResolveCard, apiSubmitInsuranceQuote } from '../lib/api'
+import { apiLogCardEvent, apiResolveAppProfile, apiResolveCard, apiSubmitInsuranceQuote } from '../lib/api'
 import { isLoggedIn, isTableBusiness, loadProfile, setViewedProfile } from '../lib/profileStore'
-import { personalPagePath } from '../lib/profilePaths'
+import { isAppProfileSlug, personalPagePath, routeProfileSlug } from '../lib/profilePaths'
 import {
   INSURANCE_CATEGORIES,
   INSURANCE_FALLBACK_LOGO,
@@ -31,7 +31,7 @@ const employer = ref('')
 const occupation = ref('')
 const message = ref('')
 
-const slug = computed(() => String(route.params.serial || profile.value?.shareSlug || '').trim())
+const slug = computed(() => String(routeProfileSlug(route) || profile.value?.shareSlug || '').trim())
 const available = computed(() => insuranceEnabled(profile.value) || insuranceEnabled({ shareSlug: slug.value }))
 const isOwner = computed(() => {
   if (!isLoggedIn() || !profile.value) return false
@@ -91,14 +91,14 @@ async function load() {
   loading.value = true
   errorNote.value = ''
   submitted.value = false
-  const code = String(route.params.serial || '').trim()
+  const code = routeProfileSlug(route)
   try {
     if (!code) {
       const mine = loadProfile()
       profile.value = mine
       return
     }
-    const remote = await apiResolveCard(code)
+    const remote = isAppProfileSlug(code) ? await apiResolveAppProfile(code) : await apiResolveCard(code)
     if (!remote?.profile) {
       profile.value = { shareSlug: code }
       return
@@ -132,7 +132,7 @@ watch(
 )
 
 watch(
-  () => route.params.serial,
+  () => routeProfileSlug(route),
   () => {
     insuranceVisitLogged = false
     resetForm()

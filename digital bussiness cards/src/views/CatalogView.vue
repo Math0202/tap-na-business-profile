@@ -32,7 +32,7 @@ import {
   clearCatalogCart,
   refreshCatalogCart
 } from '../lib/profileCatalogCart'
-import { browsingPersonalSlug, ensureViewedProfileFromSlug, personalPagePath } from '../lib/profilePaths'
+import { browsingPersonalSlug, ensureViewedProfileFromSlug, personalPagePath, routeProfileSlug } from '../lib/profilePaths'
 
 const route = useRoute()
 const router = useRouter()
@@ -105,10 +105,10 @@ const cartCount = catalogCartCount
 const cartLines = computed(() => catalogCartLines(items.value))
 const showGuestCart = computed(() => !isOwner.value)
 const catalogPath = computed(() =>
-  personalPagePath(String(route.params.serial || browsingPersonalSlug(route) || ''), 'catalog')
+  personalPagePath(String(routeProfileSlug(route) || browsingPersonalSlug(route) || ''), 'catalog')
 )
 const catalogCartPath = computed(() =>
-  personalPagePath(String(route.params.serial || browsingPersonalSlug(route) || ''), 'catalog-cart')
+  personalPagePath(String(routeProfileSlug(route) || browsingPersonalSlug(route) || ''), 'catalog-cart')
 )
 
 function flash(msg) {
@@ -514,7 +514,7 @@ watch(
 )
 
 watch(
-  () => route.params.serial,
+  () => routeProfileSlug(route),
   async (serial) => {
     if (serial) await ensureViewedProfileFromSlug(serial)
     refresh()
@@ -527,14 +527,14 @@ onMounted(async () => {
     router.replace('/venue')
     return
   }
-  const serial = String(route.params.serial || '').trim()
+  const serial = routeProfileSlug(route)
   if (serial) await ensureViewedProfileFromSlug(serial)
   const mine = loadProfile()
   if (mine?.name) guestName.value = mine.name
   if (mine?.email) guestEmail.value = mine.email
   if (mine?.phone) guestPhone.value = mine.phone
   refresh()
-  const visitSlug = String(route.params.serial || browsingPersonalSlug(route) || '').trim()
+  const visitSlug = String(routeProfileSlug(route) || browsingPersonalSlug(route) || '').trim()
   if (visitSlug && !isOwner.value) {
     apiLogCardEvent(visitSlug, 'click:catalog', '').catch?.(() => {})
   }

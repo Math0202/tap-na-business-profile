@@ -460,44 +460,43 @@ export async function handleEventApi(request, env, url, h) {
       `profiles?app_share_slug=eq.${encodeURIComponent(slug)}&deleted=eq.false&select=*&limit=1`
     )
     const row = rows?.[0]
-    if (!row || row.disabled) return bad('Profile not found', 404)
+    if (!row) return bad('Profile not found', 404)
     const pub = h.publicProfile
       ? await h.publicProfile(env, row, { includeCards: false, includePrivate: false })
       : null
     if (!pub) return bad('Profile not found', 404)
-    const showPhone = !!pub.showPhone
-    const showEmail = !!pub.showEmail
+    const profile = {
+      ...pub,
+      phone: pub.phone || row.phone || '',
+      email: pub.email || row.email || '',
+      whatsapp: pub.whatsapp || '',
+      workCell: pub.workCell || row.work_cell || '',
+      shareSlug: pub.appShareSlug || slug,
+      cardShareSlug: pub.shareSlug || '',
+      appShareSlug: pub.appShareSlug || slug,
+      publicProfileUrl: `${APP_ORIGIN}/p/${encodeURIComponent(slug)}`,
+      cardProfileUrl: pub.shareSlug
+        ? `https://tapnam.com/c/${encodeURIComponent(pub.shareSlug)}`
+        : ''
+    }
     return json({
       ok: true,
-      profile: {
-        id: pub.id,
-        name: pub.name || '',
-        title: pub.title || '',
-        company: pub.company || '',
-        bio: pub.bio || '',
-        avatar: pub.avatar || '',
-        logo: pub.logo || '',
-        banner: pub.banner || '',
-        website: pub.website || '',
-        address: pub.address || '',
-        linkedin: pub.linkedin || '',
-        instagram: pub.instagram || '',
-        facebook: pub.facebook || '',
-        x: pub.x || '',
-        youtube: pub.youtube || '',
-        tiktok: pub.tiktok || '',
-        whatsapp: showPhone ? pub.whatsapp || '' : '',
-        phone: showPhone ? pub.phone || '' : '',
-        email: showEmail ? pub.email || '' : '',
-        showPhone,
-        showEmail,
-        shareSlug: pub.shareSlug || '',
-        appShareSlug: pub.appShareSlug || slug,
-        publicProfileUrl: pub.publicProfileUrl || `${APP_ORIGIN}/p/${encodeURIComponent(slug)}`,
-        cardProfileUrl: pub.shareSlug
-          ? `https://tapnam.com/c/${encodeURIComponent(pub.shareSlug)}`
-          : ''
-      }
+      card: {
+        id: pub.shareSlug || slug,
+        slug,
+        kind: pub.cardType === 'table' ? 'table' : 'personal',
+        industry: pub.industry || '',
+        personalType: pub.cardType === 'table' ? '' : pub.personalType || 'business',
+        status: row.disabled || pub.disabled ? 'disabled' : 'linked',
+        profileId: pub.id
+      },
+      profile,
+      destination: '',
+      redirectSlug: '',
+      preset: null,
+      pendingTeamInvite: null,
+      isDesignatedLead: false,
+      teamIntegrations: null
     })
   }
 

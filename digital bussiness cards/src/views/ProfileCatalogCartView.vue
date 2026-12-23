@@ -28,7 +28,7 @@ import {
   setCatalogCartProfile,
   setCatalogCartQty
 } from '../lib/profileCatalogCart'
-import { browsingPersonalSlug, ensureViewedProfileFromSlug, personalPagePath } from '../lib/profilePaths'
+import { browsingPersonalSlug, ensureViewedProfileFromSlug, personalPagePath, routeProfileSlug } from '../lib/profilePaths'
 
 const route = useRoute()
 const router = useRouter()
@@ -52,7 +52,7 @@ const showDeleted = ref(false)
 
 const isOwnerMode = computed(() => loggedIn.value && !isTableBusiness(loadProfile()))
 const catalogPath = computed(() =>
-  personalPagePath(String(route.params.serial || browsingPersonalSlug(route) || ''), 'catalog')
+  personalPagePath(String(routeProfileSlug(route) || browsingPersonalSlug(route) || ''), 'catalog')
 )
 
 function flash(msg) {
@@ -241,7 +241,7 @@ onMounted(async () => {
     router.replace('/venue')
     return
   }
-  const serial = String(route.params.serial || '').trim()
+  const serial = routeProfileSlug(route)
   if (serial) await ensureViewedProfileFromSlug(serial)
   const mine = loadProfile()
   const pub = loadPublicProfile()
