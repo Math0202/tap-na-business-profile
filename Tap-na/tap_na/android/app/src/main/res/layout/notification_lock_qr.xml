@@ -1,125 +1,105 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/lock_qr_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/lock_qr_notification_bg"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:background="@drawable/widget_shell"
+    android:padding="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/widget_panel"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:id="@+id/lock_qr_image"
-            android:layout_width="96dp"
-            android:layout_height="96dp"
-            android:background="@drawable/widget_qr_plate"
-            android:contentDescription="@string/widget_qr_description"
-            android:padding="4dp"
-            android:scaleType="fitCenter" />
+        android:minHeight="156dp"
+        android:orientation="horizontal"
+        android:padding="10dp">
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="4"
+            android:gravity="center_horizontal"
             android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/lock_qr_avatar"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/widget_card_description"
+                android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/lock_qr_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="2"
-                android:textColor="#FFFFFFFF"
-                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/lock_qr_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
-                android:textColor="#FFA1A1AA"
-                android:textSize="13sp" />
+                android:textColor="#A1A1AA"
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/lock_qr_company"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
-                android:textColor="#FFA1A1AA"
-                android:textSize="13sp" />
-        </LinearLayout>
-    </LinearLayout>
+                android:textColor="#71717A"
+                android:textSize="10sp" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:orientation="horizontal">
-
-        <LinearLayout
-            android:id="@+id/lock_qr_leads"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
-            android:background="@drawable/lock_qr_action_bg"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@string/lock_qr_leads"
-                android:src="@drawable/ic_lock_leads" />
-
-            <TextView
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="@string/lock_qr_leads"
-                android:textColor="#FFFFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:padding="2dp">
+
+                <ImageView
+                    android:id="@+id/lock_qr_leads"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/lock_qr_leads"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_lock_leads" />
+
+                <ImageView
+                    android:id="@+id/lock_qr_scan"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/widget_scan_description"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/scan_qr_icon" />
+            </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/lock_qr_scan"
+        <ImageView
+            android:id="@+id/lock_qr_image"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
-            android:background="@drawable/lock_qr_action_bg"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@string/lock_qr_scan"
-                android:src="@drawable/ic_lock_scan" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="@string/lock_qr_scan"
-                android:textColor="#FFFFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:layout_height="140dp"
+            android:layout_weight="6"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/widget_qr_description"
+            android:scaleType="fitCenter" />
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

@@ -26,6 +26,8 @@ object LockQrNotification {
     private const val KEY_NAME = "name"
     private const val KEY_TITLE = "title"
     private const val KEY_COMPANY = "company"
+    private const val PREF_QR_MODE = "widget_qr_mode"
+    private const val MODE_OFFLINE = "offline"
 
     fun show(context: Context, name: String, title: String, company: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -54,12 +56,34 @@ object LockQrNotification {
     private fun post(context: Context) {
         ensureChannel(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val name = prefs.getString(KEY_NAME, "")?.ifBlank { "Tap Na" } ?: "Tap Na"
+        val widgetData = HomeWidgetPlugin.getData(context)
+        val name = prefs.getString(KEY_NAME, "")?.ifBlank {
+            widgetData.getString("widget_name", "Tap Na") ?: "Tap Na"
+        } ?: "Tap Na"
         val title = prefs.getString(KEY_TITLE, "") ?: ""
         val company = prefs.getString(KEY_COMPANY, "") ?: ""
-        val qr = loadQr(context)
-        val compact = bindViews(context, R.layout.notification_lock_qr_compact, name, title, company, qr, false)
-        val expanded = bindViews(context, R.layout.notification_lock_qr, name, title, company, qr, true)
+        val qr = loadBitmap(selectedQrPath(widgetData), 360)
+        val avatar = loadBitmap(widgetData.getString("widget_avatar", null), 180)
+        val compact = bindViews(
+            context,
+            R.layout.notification_lock_qr_compact,
+            name,
+            title,
+            company,
+            qr,
+            avatar,
+            false,
+        )
+        val expanded = bindViews(
+            context,
+            R.layout.notification_lock_qr,
+            name,
+            title,
+            company,
+            qr,
+            avatar,
+            true,
+        )
 
         val subtitle = listOf(title, company).filter { it.isNotBlank() }.joinToString(" · ")
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -68,10 +92,8 @@ object LockQrNotification {
             .setContentText(subtitle.ifBlank { "Tap Na QR" })
             .setCustomContentView(compact)
             .setCustomBigContentView(expanded)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomHeadsUpContentView(expanded)
             .setContentIntent(openApp(context, null, 7100))
-            .addAction(R.drawable.ic_lock_leads, context.getString(R.string.lock_qr_leads), openApp(context, "tapna://leads", 7102))
-            .addAction(R.drawable.ic_lock_scan, context.getString(R.string.lock_qr_scan), openApp(context, "tapna://scan", 7103))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -79,8 +101,6 @@ object LockQrNotification {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(false)
-
-        if (qr != null) builder.setLargeIcon(qr)
 
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
@@ -96,35 +116,49 @@ object LockQrNotification {
         title: String,
         company: String,
         qr: Bitmap?,
+        avatar: Bitmap?,
         withActions: Boolean,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, layoutId)
         views.setTextViewText(R.id.lock_qr_name, name)
         setTextOrGone(views, R.id.lock_qr_title, title)
         setTextOrGone(views, R.id.lock_qr_company, company)
-        if (qr != null) {
-            views.setImageViewBitmap(R.id.lock_qr_image, qr)
-            views.setViewVisibility(R.id.lock_qr_image, View.VISIBLE)
-        } else {
-            views.setViewVisibility(R.id.lock_qr_image, View.GONE)
-        }
-        views.setOnClickPendingIntent(R.id.lock_qr_root, openApp(context, null, 7100))
+        bindBitmap(views, R.id.lock_qr_image, qr)
+        bindBitmap(views, R.id.lock_qr_avatar, avatar)
         if (withActions) {
             views.setOnClickPendingIntent(R.id.lock_qr_leads, openApp(context, "tapna://leads", 7102))
             views.setOnClickPendingIntent(R.id.lock_qr_scan, openApp(context, "tapna://scan", 7103))
         }
+        views.setOnClickPendingIntent(R.id.lock_qr_root, openApp(context, null, 7100))
         return views
     }
 
-    private fun loadQr(context: Context): Bitmap? {
-        val data = HomeWidgetPlugin.getData(context)
-        val path = sequenceOf("widget_qr_online", "widget_qr")
-            .mapNotNull { data.getString(it, null) }
-            .firstOrNull { it.isNotBlank() }
-            ?: return null
+    private fun bindBitmap(views: RemoteViews, viewId: Int, bitmap: Bitmap?) {
+        if (bitmap != null) {
+            views.setImageViewBitmap(viewId, bitmap)
+            views.setViewVisibility(viewId, View.VISIBLE)
+        } else {
+            views.setViewVisibility(viewId, View.GONE)
+        }
+    }
+
+    private fun selectedQrPath(data: android.content.SharedPreferences): String? {
+        val mode = data.getString(PREF_QR_MODE, "online") ?: "online"
+        val preferred =
+            if (mode == MODE_OFFLINE) {
+                data.getString("widget_qr_offline", null)
+            } else {
+                data.getString("widget_qr_online", null)
+            }
+        if (!preferred.isNullOrBlank()) return preferred
+        return data.getString("widget_qr", null)
+    }
+
+    private fun loadBitmap(path: String?, maxEdge: Int): Bitmap? {
+        if (path.isNullOrBlank()) return null
         val file = File(path)
         if (!file.exists()) return null
-        return decodeScaledBitmap(file.absolutePath, 256)
+        return decodeScaledBitmap(file.absolutePath, maxEdge)
     }
 
     private fun decodeScaledBitmap(path: String, maxEdge: Int): Bitmap? {
