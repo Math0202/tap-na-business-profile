@@ -1470,6 +1470,60 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
   }
 }
 
+/** Lightweight owner-profile lookup after signup: headshot + company logo. */
+export async function enrichOwnerProfile(
+  env,
+  sb,
+  {
+    name = '',
+    company = '',
+    website = '',
+    country = 'NA',
+    needPhoto = true,
+    needBanner = true
+  } = {}
+) {
+  const person = String(name || '').trim()
+  const org = String(company || '').trim()
+  const site = String(website || '').trim()
+  const place = String(country || 'NA').trim() || 'NA'
+  const deadline = Date.now() + 22000
+  let logo = ''
+  let domain = ''
+  let resolvedWebsite = site
+
+  if ((needBanner || needPhoto) && (org || site)) {
+    try {
+      const row = await resolveCompany(env, sb, { name: org, website: site, cacheLogo: true })
+      if (row) {
+        domain = String(row.domain || '').trim()
+        logo = displayLogoUrl(row, env)
+        if (!resolvedWebsite && domain) resolvedWebsite = `https://${domain}`
+      }
+    } catch {
+      /* leave logo empty */
+    }
+  }
+
+  let photo = ''
+  if (needPhoto && person) {
+    try {
+      const hit = await findStaffPhoto(env, domain, person, org, place, deadline)
+      const value = String(hit?.value || '').trim()
+      if (value && !/licdn\.com|linkedin\.com/i.test(value)) photo = value
+    } catch {
+      /* leave photo empty */
+    }
+  }
+
+  return {
+    photo,
+    logo: needBanner ? logo : '',
+    banner: needBanner ? logo : '',
+    website: resolvedWebsite
+  }
+}
+
 export function serializeContactRow(row, env = null) {
   const enrichment = row.enrichment || {}
   const company = row.companies || row.company_row || null

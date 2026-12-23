@@ -1,6 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/app_constants.dart';
+import '../../core/services/profile_api_service.dart';
+import '../../core/services/session_service.dart';
+import '../contacts/country_dial_codes.dart';
 import '../events/event_models.dart';
 import '../events/events_api.dart';
 import '../events/interest_picker.dart';
@@ -16,26 +23,79 @@ class AppSignupPage extends StatefulWidget {
 
 class _AppSignupPageState extends State<AppSignupPage> {
   final _api = EventsApi();
+  final _profileApi = ProfileApiService();
+  final _picker = ImagePicker();
   int _step = 1;
   String? _error;
+  String? _status;
   bool _saving = false;
+  CountryDialCode _country = countryByIso2('NA');
   final _name = TextEditingController();
   final _role = TextEditingController();
   final _company = TextEditingController();
-  final _phone = TextEditingController();
+  final _phoneLocal = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _banner = TextEditingController();
-  final _avatar = TextEditingController();
   final _website = TextEditingController();
   final _linkedin = TextEditingController();
   final _address = TextEditingController();
+  final _instagram = TextEditingController();
+  final _facebook = TextEditingController();
+  final _x = TextEditingController();
+  final _youtube = TextEditingController();
+  final _tiktok = TextEditingController();
   final Set<String> _interests = {};
+  final Set<String> _openFields = {};
   List<InterestCategory> _categories = const [];
+  String? _localAvatarPath;
+  String? _localBannerPath;
+  String _suggestedPhoto = '';
+  String _suggestedBanner = '';
+  String _suggestedLogo = '';
+  bool _usePhoto = true;
+  bool _useLogoBanner = true;
+
+  static const _addFields = <(String, String)>[
+    ('website', 'Website'),
+    ('address', 'Physical address'),
+    ('linkedin', 'LinkedIn'),
+    ('instagram', 'Instagram'),
+    ('facebook', 'Facebook'),
+    ('x', 'X'),
+    ('youtube', 'YouTube'),
+    ('tiktok', 'TikTok'),
+  ];
 
   Set<String> get _presets => {
     for (final category in _categories) ...category.items,
   };
+
+  String get _fullPhone {
+    final local = _phoneLocal.text.trim().replaceAll(RegExp(r'^0+'), '');
+    if (local.isEmpty) return '';
+    return '${_country.dialCode}$local';
+  }
+
+  TextEditingController _controllerFor(String key) {
+    switch (key) {
+      case 'website':
+        return _website;
+      case 'address':
+        return _address;
+      case 'linkedin':
+        return _linkedin;
+      case 'instagram':
+        return _instagram;
+      case 'facebook':
+        return _facebook;
+      case 'x':
+        return _x;
+      case 'youtube':
+        return _youtube;
+      default:
+        return _tiktok;
+    }
+  }
 
   @override
   void initState() {
@@ -48,14 +108,17 @@ class _AppSignupPageState extends State<AppSignupPage> {
     _name.dispose();
     _role.dispose();
     _company.dispose();
-    _phone.dispose();
+    _phoneLocal.dispose();
     _email.dispose();
     _password.dispose();
-    _banner.dispose();
-    _avatar.dispose();
     _website.dispose();
     _linkedin.dispose();
     _address.dispose();
+    _instagram.dispose();
+    _facebook.dispose();
+    _x.dispose();
+    _youtube.dispose();
+    _tiktok.dispose();
     super.dispose();
   }
 
@@ -70,24 +133,65 @@ class _AppSignupPageState extends State<AppSignupPage> {
     }
   }
 
+  Future<void> _pickCountry() async {
+    final selected = await showModalBottomSheet<CountryDialCode>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: AppConstants.cardColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => _SignupCountryDialSheet(current: _country),
+    );
+    if (selected == null || !mounted) return;
+    setState(() => _country = selected);
+  }
+
+  Future<void> _pickBanner() async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _localBannerPath = picked.path);
+  }
+
+  Future<void> _pickAvatar() async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1280,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _localAvatarPath = picked.path);
+  }
+
   Future<void> _finish() async {
     setState(() {
       _saving = true;
       _error = null;
+      _status = 'Creating your profile…';
     });
     try {
       final token = await _api.signup({
         'name': _name.text.trim(),
         'role': _role.text.trim(),
         'company': _company.text.trim(),
-        'phone': _phone.text.trim(),
+        'phone': _fullPhone,
         'email': _email.text.trim(),
         'password': _password.text,
-        'banner': _banner.text.trim(),
-        'avatar': _avatar.text.trim(),
+        'banner': '',
+        'avatar': '',
         'website': _website.text.trim(),
-        'linkedin': _linkedin.text.trim(),
         'address': _address.text.trim(),
+        'linkedin': _linkedin.text.trim(),
+        'instagram': _instagram.text.trim(),
+        'facebook': _facebook.text.trim(),
+        'x': _x.text.trim(),
+        'youtube': _youtube.text.trim(),
+        'tiktok': _tiktok.text.trim(),
         'interests': [
           for (final label in _interests)
             {
@@ -98,6 +202,98 @@ class _AppSignupPageState extends State<AppSignupPage> {
       });
       if (token.isEmpty) {
         throw EventsApiException('Signup did not return a session');
+      }
+      await SessionService().storeSession(accessToken: token);
+      if (!mounted) return;
+      setState(() => _status = 'Saving photos and links…');
+
+      String avatar = '';
+      String banner = '';
+      if (_localAvatarPath != null) {
+        final uploaded = await _profileApi.uploadMedia(
+          token: token,
+          filePath: _localAvatarPath!,
+          kind: 'avatar',
+        );
+        if (uploaded.url == null) {
+          throw EventsApiException(uploaded.error ?? 'Could not upload profile photo');
+        }
+        avatar = uploaded.url!;
+      }
+      if (_localBannerPath != null) {
+        final uploaded = await _profileApi.uploadMedia(
+          token: token,
+          filePath: _localBannerPath!,
+          kind: 'banner',
+        );
+        if (uploaded.url == null) {
+          throw EventsApiException(uploaded.error ?? 'Could not upload banner');
+        }
+        banner = uploaded.url!;
+      }
+      await _profileApi.updateProfile(
+        token: token,
+        body: {
+          if (avatar.isNotEmpty) 'avatar': avatar,
+          if (banner.isNotEmpty) 'banner': banner,
+          'website': _website.text.trim(),
+          'address': _address.text.trim(),
+          'linkedin': _linkedin.text.trim(),
+          'instagram': _instagram.text.trim(),
+          'facebook': _facebook.text.trim(),
+          'x': _x.text.trim(),
+          'youtube': _youtube.text.trim(),
+          'tiktok': _tiktok.text.trim(),
+        },
+      );
+
+      if (avatar.isEmpty || banner.isEmpty) {
+        if (!mounted) return;
+        setState(() => _status = 'Looking up your photo and company logo…');
+        final found = await _api.enrichProfile(
+          needPhoto: avatar.isEmpty,
+          needBanner: banner.isEmpty,
+          country: _country.iso2,
+        );
+        _suggestedPhoto = avatar.isEmpty ? '${found['photo'] ?? ''}' : '';
+        _suggestedLogo = banner.isEmpty ? '${found['logo'] ?? found['banner'] ?? ''}' : '';
+        _suggestedBanner = banner.isEmpty ? '${found['banner'] ?? found['logo'] ?? ''}' : '';
+        if (_suggestedPhoto.isNotEmpty || _suggestedBanner.isNotEmpty) {
+          if (!mounted) return;
+          setState(() {
+            _step = 4;
+            _saving = false;
+            _status = null;
+          });
+          return;
+        }
+      }
+      await widget.onSignedUp(token);
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err.toString();
+        _status = null;
+        _saving = false;
+      });
+    }
+  }
+
+  Future<void> _confirmEnrich() async {
+    final token = await SessionService().accessToken ?? '';
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final body = <String, dynamic>{};
+      if (_usePhoto && _suggestedPhoto.isNotEmpty) body['avatar'] = _suggestedPhoto;
+      if (_useLogoBanner && _suggestedBanner.isNotEmpty) {
+        body['banner'] = _suggestedBanner;
+        if (_suggestedLogo.isNotEmpty) body['logo'] = _suggestedLogo;
+      }
+      if (body.isNotEmpty) {
+        await _profileApi.updateProfile(token: token, body: body);
       }
       await widget.onSignedUp(token);
     } catch (err) {
@@ -118,7 +314,7 @@ class _AppSignupPageState extends State<AppSignupPage> {
       appBar: AppBar(
         backgroundColor: AppConstants.backgroundColor(context),
         foregroundColor: text,
-        title: Text('App signup · page $_step of 3'),
+        title: Text(_step == 4 ? 'Confirm profile media' : 'App signup · page $_step of 3'),
       ),
       body: _step == 3
           ? Padding(
@@ -151,12 +347,12 @@ class _AppSignupPageState extends State<AppSignupPage> {
                       },
                     ),
                   ),
-                  if (_error != null)
-                    Text(_error!, style: TextStyle(color: muted)),
+                  if (_status != null) Text(_status!, style: TextStyle(color: muted)),
+                  if (_error != null) Text(_error!, style: TextStyle(color: muted)),
                   Row(
                     children: [
                       TextButton(
-                        onPressed: () => setState(() => _step = 2),
+                        onPressed: _saving ? null : () => setState(() => _step = 2),
                         child: const Text('Back'),
                       ),
                       const Spacer(),
@@ -172,16 +368,17 @@ class _AppSignupPageState extends State<AppSignupPage> {
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text(
-                  'This creates an app profile. NFC card claiming on tapnam.com is unchanged.',
-                  style: TextStyle(color: muted),
-                ),
+                if (_step != 4)
+                  Text(
+                    'This creates an app profile. NFC card claiming on tapnam.com is unchanged.',
+                    style: TextStyle(color: muted),
+                  ),
                 const SizedBox(height: 16),
                 if (_step == 1) ...[
                   _field(_name, 'Name'),
                   _field(_role, 'Role'),
                   _field(_company, 'Company'),
-                  _field(_phone, 'Phone'),
+                  _phoneField(text),
                   _field(_email, 'Email'),
                   _field(_password, 'Password', obscure: true),
                   SizedBox(
@@ -191,12 +388,10 @@ class _AppSignupPageState extends State<AppSignupPage> {
                       child: const Text('Continue'),
                     ),
                   ),
-                ] else ...[
-                  _field(_banner, 'Banner URL'),
-                  _field(_avatar, 'Profile picture URL'),
-                  _field(_website, 'Website'),
-                  _field(_linkedin, 'LinkedIn'),
-                  _field(_address, 'Physical address'),
+                ] else if (_step == 2) ...[
+                  _mediaPicker(text, muted),
+                  const SizedBox(height: 16),
+                  ..._addFieldSection(text),
                   Row(
                     children: [
                       TextButton(
@@ -210,36 +405,388 @@ class _AppSignupPageState extends State<AppSignupPage> {
                       ),
                     ],
                   ),
+                ] else ...[
+                  Text(
+                    'We found a photo and/or company logo you can use on your profile.',
+                    style: TextStyle(color: muted),
+                  ),
+                  const SizedBox(height: 16),
+                  if (_suggestedPhoto.isNotEmpty) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Image.network(
+                        _suggestedPhoto,
+                        height: 96,
+                        width: 96,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    CheckboxListTile(
+                      value: _usePhoto,
+                      onChanged: (value) => setState(() => _usePhoto = value ?? true),
+                      title: const Text('Use this profile photo'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ],
+                  if (_suggestedBanner.isNotEmpty) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.network(
+                        _suggestedBanner,
+                        height: 120,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    CheckboxListTile(
+                      value: _useLogoBanner,
+                      onChanged: (value) => setState(() => _useLogoBanner = value ?? true),
+                      title: const Text('Use the company logo as the profile banner'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ],
+                  if (_error != null) Text(_error!, style: TextStyle(color: muted)),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: _saving
+                            ? null
+                            : () async {
+                                final token = await SessionService().accessToken ?? '';
+                                await widget.onSignedUp(token);
+                              },
+                        child: const Text('Skip'),
+                      ),
+                      const Spacer(),
+                      FilledButton(
+                        onPressed: _saving ? null : _confirmEnrich,
+                        child: Text(_saving ? 'Saving…' : 'Confirm'),
+                      ),
+                    ],
+                  ),
                 ],
               ],
             ),
     );
   }
 
+  Widget _phoneField(Color text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: _pickCountry,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+              decoration: BoxDecoration(
+                color: AppConstants.elevatedColor(context),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_country.flag, style: const TextStyle(fontSize: 18)),
+                  const SizedBox(width: 6),
+                  Text(
+                    _country.dialCode,
+                    style: TextStyle(color: text, fontWeight: FontWeight.w700),
+                  ),
+                  Icon(Icons.expand_more, color: text, size: 18),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: _phoneLocal,
+              keyboardType: TextInputType.phone,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: TextStyle(color: text),
+              decoration: InputDecoration(
+                labelText: 'Phone',
+                filled: true,
+                fillColor: AppConstants.elevatedColor(context),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: AppConstants.borderColor(context)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mediaPicker(Color text, Color muted) {
+    final border = AppConstants.borderColor(context);
+    ImageProvider? bannerImage;
+    ImageProvider? avatarImage;
+    if (_localBannerPath != null) {
+      bannerImage = FileImage(File(_localBannerPath!));
+    }
+    if (_localAvatarPath != null) {
+      avatarImage = FileImage(File(_localAvatarPath!));
+    }
+    return Column(
+      children: [
+        GestureDetector(
+          onTap: _pickBanner,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              height: 120,
+              decoration: BoxDecoration(
+                color: AppConstants.elevatedColor(context),
+                border: Border.all(color: border),
+                image: bannerImage == null
+                    ? null
+                    : DecorationImage(image: bannerImage, fit: BoxFit.cover),
+              ),
+              alignment: Alignment.center,
+              child: bannerImage == null
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.image_outlined, color: muted),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Add banner',
+                          style: TextStyle(color: muted, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    )
+                  : Align(
+                      alignment: Alignment.bottomRight,
+                      child: Container(
+                        margin: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'Change banner',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            GestureDetector(
+              onTap: _pickAvatar,
+              child: CircleAvatar(
+                radius: 36,
+                backgroundColor: AppConstants.elevatedColor(context),
+                backgroundImage: avatarImage,
+                child: avatarImage == null
+                    ? Icon(Icons.person_outline, color: muted)
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _pickAvatar,
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: Text(
+                  avatarImage == null ? 'Add profile photo' : 'Change profile photo',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _addFieldSection(Color text) {
+    final widgets = <Widget>[];
+    for (final field in _addFields) {
+      final controller = _controllerFor(field.$1);
+      final open = _openFields.contains(field.$1) || controller.text.trim().isNotEmpty;
+      if (!open) continue;
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            children: [
+              Expanded(child: _field(controller, field.$2, padded: false)),
+              IconButton(
+                onPressed: () {
+                  setState(() {
+                    controller.clear();
+                    _openFields.remove(field.$1);
+                  });
+                },
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final empty = _addFields
+        .where((field) =>
+            !_openFields.contains(field.$1) &&
+            _controllerFor(field.$1).text.trim().isEmpty)
+        .toList();
+    if (empty.isNotEmpty) {
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('Add', style: TextStyle(color: text, fontWeight: FontWeight.w700)),
+        ),
+      );
+      widgets.add(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final field in empty)
+              OutlinedButton(
+                onPressed: () => setState(() => _openFields.add(field.$1)),
+                child: Text('+ ${field.$2}'),
+              ),
+          ],
+        ),
+      );
+      widgets.add(const SizedBox(height: 12));
+    }
+    return widgets;
+  }
+
   Widget _field(
     TextEditingController controller,
     String label, {
     bool obscure = false,
+    bool padded = true,
   }) {
+    final field = TextField(
+      controller: controller,
+      obscureText: obscure,
+      style: TextStyle(color: AppConstants.textColor(context)),
+      decoration: InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: AppConstants.elevatedColor(context),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: AppConstants.borderColor(context)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: AppConstants.borderColor(context)),
+        ),
+      ),
+    );
+    if (!padded) return field;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: controller,
-        obscureText: obscure,
-        style: TextStyle(color: AppConstants.textColor(context)),
-        decoration: InputDecoration(
-          labelText: label,
-          filled: true,
-          fillColor: AppConstants.elevatedColor(context),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: AppConstants.borderColor(context)),
+      child: field,
+    );
+  }
+}
+
+class _SignupCountryDialSheet extends StatefulWidget {
+  const _SignupCountryDialSheet({required this.current});
+
+  final CountryDialCode current;
+
+  @override
+  State<_SignupCountryDialSheet> createState() => _SignupCountryDialSheetState();
+}
+
+class _SignupCountryDialSheetState extends State<_SignupCountryDialSheet> {
+  final _search = TextEditingController();
+  late List<CountryDialCode> _results;
+
+  @override
+  void initState() {
+    super.initState();
+    _results = kCountryDialCodes;
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppConstants.textColor(context);
+    final height = MediaQuery.sizeOf(context).height * 0.75;
+    return SizedBox(
+      height: height,
+      child: Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppConstants.borderColor(context),
+              borderRadius: BorderRadius.circular(99),
+            ),
           ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: AppConstants.borderColor(context)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              controller: _search,
+              autofocus: true,
+              style: TextStyle(color: text),
+              decoration: InputDecoration(
+                hintText: 'Search country or code',
+                hintStyle: TextStyle(color: AppConstants.textMutedColor(context)),
+                prefixIcon: Icon(Icons.search, color: AppConstants.textMutedColor(context)),
+                filled: true,
+                fillColor: AppConstants.elevatedColor(context),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              onChanged: (value) {
+                setState(() => _results = searchCountryDialCodes(value));
+              },
+            ),
           ),
-        ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: _results.length,
+              itemBuilder: (context, index) {
+                final country = _results[index];
+                final selected = country.iso2 == widget.current.iso2 &&
+                    country.dialCode == widget.current.dialCode;
+                return ListTile(
+                  leading: Text(country.flag, style: const TextStyle(fontSize: 22)),
+                  title: Text(country.name, style: TextStyle(color: text)),
+                  trailing: Text(
+                    country.dialCode,
+                    style: TextStyle(
+                      color: AppConstants.textSecondaryColor(context),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  selected: selected,
+                  onTap: () => Navigator.pop(context, country),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

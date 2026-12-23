@@ -427,6 +427,22 @@ class EventsApi {
     return '${json['token'] ?? ''}';
   }
 
+  Future<Map<String, dynamic>> enrichProfile({
+    required bool needPhoto,
+    required bool needBanner,
+    String country = 'NA',
+  }) async {
+    return _send(
+      'POST',
+      '/api/app/profile/enrich',
+      body: {
+        'needPhoto': needPhoto,
+        'needBanner': needBanner,
+        'country': country,
+      },
+    );
+  }
+
   Future<void> logActivity(String action, {String detail = ''}) async {
     try {
       await _send(

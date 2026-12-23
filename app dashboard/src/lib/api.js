@@ -57,5 +57,21 @@ export const api = {
   saveInterests: (interests) => request('/api/app/interests', { method: 'PUT', body: { interests } }),
   staffLogin: (email, password) =>
     request('/api/staff/login', { method: 'POST', body: { email, password } }),
-  activity: () => request('/api/events-admin/activity')
+  activity: () => request('/api/events-admin/activity'),
+  updateMe: (body) => request('/api/me', { method: 'PUT', body }),
+  enrichProfile: (body) => request('/api/app/profile/enrich', { method: 'POST', body }),
+  async upload(file, kind = 'avatar') {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('kind', kind)
+    const headers = { Accept: 'application/json' }
+    const token = getToken()
+    if (token) headers.Authorization = `Bearer ${token}`
+    const res = await fetch('/api/upload', { method: 'POST', headers, body: form })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data?.url) {
+      throw new Error(data.error || `Upload failed (${res.status})`)
+    }
+    return String(data.url)
+  }
 }

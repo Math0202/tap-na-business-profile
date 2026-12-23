@@ -9,7 +9,8 @@ import {
   serializeContactRow,
   downloadToMedia,
   probeWebSearch,
-  maybeFinalizeStaleEnrichment
+  maybeFinalizeStaleEnrichment,
+  enrichOwnerProfile
 } from './contact_enrichment.js'
 import { parseCardImage } from './card_scan.js'
 import {
@@ -9721,6 +9722,30 @@ async function handleApi(request, env, url, ctx) {
       shareSlug,
       publicProfileUrl: shareSlug ? `${CANONICAL_ORIGIN}/c/${encodeURIComponent(shareSlug)}` : ''
     })
+  }
+
+  if (pathname === '/api/app/profile/enrich' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const needPhoto = body?.needPhoto !== false && !String(profile.avatar || '').trim()
+    const needBanner = body?.needBanner !== false && !String(profile.banner || '').trim()
+    if (!needPhoto && !needBanner) {
+      return json({ ok: true, photo: '', logo: '', banner: '', website: profile.website || '' })
+    }
+    try {
+      const result = await enrichOwnerProfile(env, sb, {
+        name: profile.name || String(body?.name || '').trim(),
+        company: profile.company || String(body?.company || '').trim(),
+        website: profile.website || String(body?.website || '').trim(),
+        country: String(body?.country || 'NA').trim() || 'NA',
+        needPhoto,
+        needBanner
+      })
+      return json({ ok: true, ...result })
+    } catch {
+      return json({ ok: true, photo: '', logo: '', banner: '', website: profile.website || '' })
+    }
   }
 
   if (pathname === '/api/brand-kit' && method === 'GET') {
