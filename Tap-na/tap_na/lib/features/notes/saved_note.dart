@@ -30,6 +30,7 @@ class SavedNote {
   final List<String> contactIds;
   final String status;
   final DateTime createdAt;
+
   /// `text` = typed note; `voice` = AI voice note.
   final String kind;
   final String body;
@@ -57,6 +58,21 @@ class SavedNote {
   bool get isPending => status == 'pending';
   bool get isError => status == 'error';
 
+  String get displayTitle {
+    final current = title.trim();
+    if (titleEdited) return current.isEmpty ? 'New note' : current;
+    if (current.isNotEmpty && current != 'New note') return current;
+    final source = summary.trim().isNotEmpty
+        ? summary.trim()
+        : transcript.trim();
+    if (source.isEmpty) return current.isEmpty ? 'New note' : current;
+    final words = source.replaceAll(RegExp(r'\s+'), ' ').split(' ');
+    final generated = words.take(8).join(' ').trim();
+    return generated.isEmpty
+        ? (current.isEmpty ? 'New note' : current)
+        : generated;
+  }
+
   String? get activityLabel {
     switch (status) {
       case 'recording':
@@ -78,6 +94,7 @@ class SavedNote {
     String? title,
     List<String>? contactIds,
     String? status,
+    DateTime? createdAt,
     String? kind,
     String? body,
     String? audioPath,
@@ -103,7 +120,7 @@ class SavedNote {
       title: title ?? this.title,
       contactIds: contactIds ?? this.contactIds,
       status: status ?? this.status,
-      createdAt: createdAt,
+      createdAt: createdAt ?? this.createdAt,
       kind: kind ?? this.kind,
       body: body ?? this.body,
       audioPath: clearAudio ? null : (audioPath ?? this.audioPath),
@@ -160,10 +177,10 @@ class SavedNote {
         : ((json['audioPath'] as String?)?.trim().isNotEmpty == true
               ? 'voice'
               : (json['status'] as String? ?? '') == 'ready' &&
-                        (json['transcript'] as String? ?? '').isEmpty &&
-                        (json['summary'] as String? ?? '').isEmpty
-                  ? 'text'
-                  : 'voice');
+                    (json['transcript'] as String? ?? '').isEmpty &&
+                    (json['summary'] as String? ?? '').isEmpty
+              ? 'text'
+              : 'voice');
     return SavedNote(
       id: (json['id'] as String? ?? '').trim(),
       title: (json['title'] as String? ?? 'New note').trim().isEmpty

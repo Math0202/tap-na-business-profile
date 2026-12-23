@@ -168,7 +168,10 @@ class _ContactsPageState extends State<ContactsPage> {
             location: snap.location,
             note: existing?.note ?? '',
             source: existing?.source ?? 'manual',
-            createdAt: existing?.createdAt ?? DateTime.now(),
+            createdAt:
+                DateTime.tryParse(snap.createdAt) ??
+                existing?.createdAt ??
+                DateTime.now(),
             website: snap.website,
             linkedinUrl: snap.linkedinUrl,
             country: snap.country.isEmpty ? 'NA' : snap.country,

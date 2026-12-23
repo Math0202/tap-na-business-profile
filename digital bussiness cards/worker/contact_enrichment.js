@@ -1549,6 +1549,7 @@ export function serializeContactRow(row, env = null) {
     enrichmentStage: row.enrichment_stage || enrichment.stage || '',
     enrichment,
     error: row.error || '',
+    createdAt: row.created_at || '',
     updatedAt: row.updated_at || ''
   }
 }

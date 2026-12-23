@@ -92,6 +92,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
   Future<void> _refresh() async {
     final local = NoteStore.instance.find(widget.noteId);
     if (local == null || local.isTextNote) return;
+    await NoteSync.instance.ensureAudio(widget.noteId);
     if (local.isPending ||
         local.isProcessing ||
         local.isError ||
@@ -132,8 +133,8 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
   }
 
   void _scheduleTitle(SavedNote note) {
-    if (_titleFocus.hasFocus || _title.text == note.title) return;
-    final next = note.title;
+    if (_titleFocus.hasFocus || _title.text == note.displayTitle) return;
+    final next = note.displayTitle;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _titleFocus.hasFocus || _title.text == next) return;
       _title.value = TextEditingValue(
@@ -247,9 +248,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
   Future<void> _removeTag(SavedNote note, String tag) async {
     final latest = NoteStore.instance.find(note.id) ?? note;
     await NoteStore.instance.update(
-      latest.copyWith(
-        tags: latest.tags.where((item) => item != tag).toList(),
-      ),
+      latest.copyWith(tags: latest.tags.where((item) => item != tag).toList()),
     );
   }
 
@@ -277,7 +276,11 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
   }
 
   Future<void> _toggle(SavedNote note) async {
-    final path = note.audioPath;
+    var path = note.audioPath;
+    if (path == null || !File(path).existsSync()) {
+      await NoteSync.instance.ensureAudio(note.id);
+      path = NoteStore.instance.find(note.id)?.audioPath;
+    }
     if (path == null || !File(path).existsSync()) return;
     if (_playing) {
       await _player.pause();
@@ -318,21 +321,19 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
             backgroundColor: AppConstants.backgroundColor(context),
             body: SafeArea(
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: IconButton(
-                        tooltip: 'Back',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(Icons.arrow_back, color: text),
-                      ),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: Icon(Icons.arrow_back, color: text),
                     ),
-                    const Expanded(
-                      child: Center(child: Text('Note not found')),
-                    ),
-                  ],
-                ),
+                  ),
+                  const Expanded(child: Center(child: Text('Note not found'))),
+                ],
+              ),
             ),
           );
         }
@@ -383,9 +384,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        contactIconButton(
-                          onTap: () => _linkContacts(note),
-                        ),
+                        contactIconButton(onTap: () => _linkContacts(note)),
                         for (final contact in contacts)
                           LinkedContactPill(
                             contact: contact,
@@ -499,9 +498,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                                   height: 14,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: AppConstants.textMutedColor(
-                                      context,
-                                    ),
+                                    color: AppConstants.textMutedColor(context),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -665,11 +662,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     );
   }
 
-  Offset _clampPlayerOffset(
-    Offset value,
-    Size area, {
-    required bool expanded,
-  }) {
+  Offset _clampPlayerOffset(Offset value, Size area, {required bool expanded}) {
     final width = expanded
         ? (area.width - 32).clamp(180.0, area.width - 16)
         : 56.0;

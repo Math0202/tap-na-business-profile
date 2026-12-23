@@ -1303,7 +1303,7 @@ function parseNoteDraft(raw, fallbackTitle, sourceTranscript) {
       .replace(/^Summary:\s*/i, '')
       .trim()
   }
-  if (!title) title = titleFromSummary(summary, fallbackTitle)
+  if (!title || title === 'New note') title = titleFromSummary(summary, fallbackTitle)
   if (!summary) summary = sourceTranscript.length > 600 ? `${sourceTranscript.slice(0, 600).trim()}…` : sourceTranscript
   if (!insights.length) insights = insightsFromSummary(summary)
   if (!transcript) transcript = sourceTranscript
@@ -1390,6 +1390,9 @@ async function finishStoredVoiceNote(env, { profileId, noteId, title, bytes, con
       insights: summary.insights,
       error: ''
     }
+    if (!ready.title || ready.title === 'New note') {
+      ready.title = titleFromSummary(ready.summary, title)
+    }
     await patch(ready)
     return ready
   } catch (err) {
@@ -1416,6 +1419,29 @@ function insightsFromSummary(summary) {
     .map((line) => line.replace(/^[-*]\s+/, '').trim())
     .filter((line) => line.length > 12)
     .slice(0, 6)
+}
+
+function serializeVoiceNote(row) {
+  const storedTitle = String(row?.title || '').trim()
+  const summary = String(row?.summary || '').trim()
+  const title =
+    !storedTitle || storedTitle === 'New note'
+      ? titleFromSummary(summary, storedTitle || 'New note')
+      : storedTitle
+  return {
+    noteId: row.id,
+    id: row.id,
+    status: row.status,
+    title,
+    transcript: row.transcript || '',
+    summary,
+    insights: Array.isArray(row.insights) ? row.insights : [],
+    error: row.error || (row.status === 'error' ? row.summary : ''),
+    meetingId: row.meeting_id || '',
+    createdAt: row.created_at || '',
+    updatedAt: row.updated_at || '',
+    hasAudio: Boolean(String(row.audio_path || '').trim())
+  }
 }
 
 function titleFromSummary(summary, fallback = 'New note') {
@@ -10182,6 +10208,19 @@ async function handleApi(request, env, url, ctx) {
     return json({ ok: true, contact: serializeContactRow(next?.[0] || row, env) })
   }
 
+  if (pathname === '/api/app/notes' && method === 'GET') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const rows = await sb(
+      env,
+      `app_voice_notes?profile_id=eq.${encodeURIComponent(profile.id)}&select=*&order=created_at.desc`
+    )
+    return json({
+      ok: true,
+      notes: (rows || []).map((row) => serializeVoiceNote(row))
+    })
+  }
+
   if (pathname === '/api/app/notes/process' && method === 'POST') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
@@ -10374,16 +10413,39 @@ async function handleApi(request, env, url, ctx) {
     )
     const row = rows?.[0]
     if (!row) return bad('Note not found', 404)
-    return json({
-      ok: true,
-      noteId: row.id,
-      status: row.status,
-      title: row.title,
-      transcript: row.transcript || '',
-      summary: row.summary || '',
-      insights: Array.isArray(row.insights) ? row.insights : [],
-      error: row.error || (row.status === 'error' ? row.summary : ''),
-      meetingId: row.meeting_id || ''
+    return json({ ok: true, ...serializeVoiceNote(row) })
+  }
+
+  const noteAudioMatch = pathname.match(/^\/api\/app\/notes\/([^/]+)\/audio$/)
+  if (noteAudioMatch && method === 'GET') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const noteId = decodeURIComponent(noteAudioMatch[1])
+    const rows = await sb(
+      env,
+      `app_voice_notes?id=eq.${encodeURIComponent(noteId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=id,audio_path`
+    )
+    const row = rows?.[0]
+    const audioPath = String(row?.audio_path || '').trim()
+    if (!row || !audioPath) return bad('Note audio not found', 404)
+    const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '')
+      .trim()
+      .replace(/^["']|["']$/g, '')
+    if (!serviceKey.startsWith('eyJ')) return bad('Storage is not configured', 500)
+    const audioRes = await fetch(`${env.SUPABASE_URL}/storage/v1/object/voice-notes/${audioPath}`, {
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`
+      }
+    })
+    if (!audioRes.ok) return bad('Note audio not found', 404)
+    return new Response(audioRes.body, {
+      status: 200,
+      headers: {
+        ...CORS_HEADERS,
+        'Content-Type': audioRes.headers.get('Content-Type') || 'audio/mp4',
+        'Cache-Control': 'private, max-age=60'
+      }
     })
   }
 

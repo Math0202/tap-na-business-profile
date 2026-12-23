@@ -49,6 +49,7 @@ class NoteSync {
       final token = await _session.accessToken;
       if (token == null || token.isEmpty) return;
       if (!await _connectivity.hasConnection()) return;
+      await _restoreRemote();
       final notes = List<SavedNote>.from(NoteStore.instance.notes);
       for (final note in notes) {
         try {
@@ -167,6 +168,76 @@ class NoteSync {
     }
   }
 
+  Future<void> _restoreRemote() async {
+    try {
+      final remote = await _api.list();
+      for (final row in remote) {
+        final id = (row['noteId'] ?? row['id'] ?? '').toString().trim();
+        if (id.isEmpty) continue;
+        final existing = NoteStore.instance.find(id);
+        final localAudio = existing?.audioPath?.trim() ?? '';
+        if (existing != null &&
+            !existing.uploaded &&
+            localAudio.isNotEmpty &&
+            File(localAudio).existsSync()) {
+          continue;
+        }
+        final createdAt =
+            DateTime.tryParse((row['createdAt'] ?? '').toString()) ??
+            existing?.createdAt ??
+            DateTime.now();
+        final title = (row['title'] as String?)?.trim() ?? '';
+        final insights = (row['insights'] as List? ?? [])
+            .map((item) => item.toString())
+            .toList();
+        final status = (row['status'] ?? 'ready').toString().trim();
+        if (existing == null) {
+          await NoteStore.instance.update(
+            SavedNote(
+              id: id,
+              title: title.isEmpty ? 'New note' : title,
+              contactIds: const [],
+              status: status.isEmpty ? 'ready' : status,
+              createdAt: createdAt,
+              transcript: row['transcript'] as String? ?? '',
+              summary: row['summary'] as String? ?? '',
+              insights: insights,
+              meetingId: row['meetingId'] as String? ?? '',
+              error: row['error'] as String? ?? '',
+              uploaded: true,
+            ),
+          );
+        } else {
+          await _apply(
+            existing.copyWith(createdAt: createdAt),
+            row,
+            uploaded: true,
+          );
+        }
+        final latest = NoteStore.instance.find(id);
+        final localPath = latest?.audioPath?.trim() ?? '';
+        final hasLocalAudio =
+            localPath.isNotEmpty && File(localPath).existsSync();
+        if (row['hasAudio'] == true && !hasLocalAudio) {
+          unawaited(ensureAudio(id));
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> ensureAudio(String noteId) async {
+    final id = noteId.trim();
+    if (id.isEmpty) return;
+    final current = NoteStore.instance.find(id);
+    final path = current?.audioPath?.trim() ?? '';
+    if (path.isNotEmpty && File(path).existsSync()) return;
+    try {
+      final bytes = await _api.downloadAudio(id);
+      if (bytes == null || bytes.isEmpty) return;
+      await NoteStore.instance.writeRemoteAudio(id, bytes);
+    } catch (_) {}
+  }
+
   Future<void> _pull(SavedNote note) async {
     try {
       final remote = await _api.fetch(note.id);
@@ -190,11 +261,16 @@ class NoteSync {
         .map((item) => item.toString())
         .toList();
     final title = (remote['title'] as String?)?.trim() ?? '';
+    final createdAt =
+        DateTime.tryParse((remote['createdAt'] ?? '').toString()) ??
+        note.createdAt;
+    final nextTitle = note.titleEdited || title.isEmpty ? note.title : title;
     await NoteStore.instance.update(
       note.copyWith(
         uploaded: uploaded,
+        createdAt: createdAt,
         status: status.isEmpty ? 'processing' : status,
-        title: note.titleEdited || title.isEmpty ? note.title : title,
+        title: nextTitle,
         transcript: remote['transcript'] as String? ?? note.transcript,
         summary: note.summaryEdited
             ? note.summary
@@ -203,6 +279,7 @@ class NoteSync {
             ? note.insights
             : (insights.isEmpty ? note.insights : insights),
         error: remote['error'] as String? ?? '',
+        meetingId: remote['meetingId'] as String? ?? note.meetingId,
       ),
     );
   }

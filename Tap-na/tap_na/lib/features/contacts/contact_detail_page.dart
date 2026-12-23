@@ -1271,9 +1271,9 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    note.title.trim().isEmpty
+                                    note.displayTitle.trim().isEmpty
                                         ? (note.isTextNote ? 'Note' : 'AI note')
-                                        : note.title.trim(),
+                                        : note.displayTitle.trim(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

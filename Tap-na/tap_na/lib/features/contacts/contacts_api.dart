@@ -15,7 +15,8 @@ class ContactsApiException implements Exception {
 }
 
 class ContactsApi {
-  ContactsApi({SessionService? session}) : _session = session ?? SessionService();
+  ContactsApi({SessionService? session})
+    : _session = session ?? SessionService();
 
   final SessionService _session;
 
@@ -198,6 +199,8 @@ class ContactEnrichmentSnapshot {
     this.country = 'NA',
     this.enrichmentStage = '',
     this.error = '',
+    this.createdAt = '',
+    this.updatedAt = '',
   });
 
   final String id;
@@ -218,16 +221,20 @@ class ContactEnrichmentSnapshot {
   final String enrichmentStage;
   final ContactEnrichment enrichment;
   final String error;
+  final String createdAt;
+  final String updatedAt;
 
   factory ContactEnrichmentSnapshot.fromJson(Map<String, dynamic> json) {
     final enrichmentMap = json['enrichment'] is Map
         ? Map<String, dynamic>.from(json['enrichment'] as Map)
         : <String, dynamic>{};
-    final stageFromRow = (json['enrichmentStage'] as String? ??
-            json['enrichment_stage'] as String? ??
-            '')
+    final stageFromRow =
+        (json['enrichmentStage'] as String? ??
+                json['enrichment_stage'] as String? ??
+                '')
+            .trim();
+    final stageFromEnrichment = (enrichmentMap['stage'] as String? ?? '')
         .trim();
-    final stageFromEnrichment = (enrichmentMap['stage'] as String? ?? '').trim();
     return ContactEnrichmentSnapshot(
       id: (json['id'] as String? ?? '').trim(),
       status: (json['status'] as String? ?? 'enriching').trim(),
@@ -249,6 +256,12 @@ class ContactEnrichmentSnapshot {
           : stageFromEnrichment,
       enrichment: ContactEnrichment.fromJson(enrichmentMap),
       error: (json['error'] as String? ?? '').trim(),
+      createdAt:
+          (json['createdAt'] as String? ?? json['created_at'] as String? ?? '')
+              .trim(),
+      updatedAt:
+          (json['updatedAt'] as String? ?? json['updated_at'] as String? ?? '')
+              .trim(),
     );
   }
 }

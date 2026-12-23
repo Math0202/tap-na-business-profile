@@ -47,7 +47,11 @@ class NotesApi {
     request.fields['durationMs'] = '$durationMs';
     request.fields['contacts'] = jsonEncode(contacts);
     request.files.add(
-      await http.MultipartFile.fromPath('file', audioPath, filename: 'note.m4a'),
+      await http.MultipartFile.fromPath(
+        'file',
+        audioPath,
+        filename: 'note.m4a',
+      ),
     );
     final client = http.Client();
     try {
@@ -61,7 +65,10 @@ class NotesApi {
     }
   }
 
-  Future<Map<String, dynamic>> start({required String noteId, required String title}) async {
+  Future<Map<String, dynamic>> start({
+    required String noteId,
+    required String title,
+  }) async {
     return _post('/api/app/notes/start', {'noteId': noteId, 'title': title});
   }
 
@@ -73,13 +80,42 @@ class NotesApi {
     return _get('/api/app/notes/${Uri.encodeComponent(noteId)}');
   }
 
+  Future<List<Map<String, dynamic>>> list() async {
+    final json = await _get('/api/app/notes');
+    final rows = json['notes'];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
+  Future<List<int>?> downloadAudio(String noteId) async {
+    final token = await _session.accessToken;
+    final response = await http.get(
+      Uri.parse(
+        '${AppConstants.baseUrl}/api/app/notes/${Uri.encodeComponent(noteId)}/audio',
+      ),
+      headers: {
+        'Accept': 'audio/mp4,audio/*,*/*',
+        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      },
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) return null;
+    if (response.bodyBytes.isEmpty) return null;
+    return response.bodyBytes;
+  }
+
   Future<Map<String, dynamic>> relabel(String noteId, List<String> contacts) {
     return _post('/api/app/notes/${Uri.encodeComponent(noteId)}/speakers', {
       'contacts': contacts,
     });
   }
 
-  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
     final response = await http.post(
       Uri.parse('${AppConstants.baseUrl}$path'),
       headers: await _headers(),
@@ -102,8 +138,12 @@ class NotesApi {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) json = decoded;
     } catch (_) {}
-    if (response.statusCode < 200 || response.statusCode >= 300 || json['ok'] == false) {
-      final detail = (json['error'] ?? json['message'] ?? 'Request failed').toString().trim();
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        json['ok'] == false) {
+      final detail = (json['error'] ?? json['message'] ?? 'Request failed')
+          .toString()
+          .trim();
       throw NotesApiException(
         detail.isEmpty || detail == '${response.statusCode}'
             ? 'Request failed (${response.statusCode})'

@@ -158,10 +158,8 @@ class _NotesListState extends State<_NotesList> {
                 .where(
                   (note) =>
                       query.isEmpty ||
-                      note.title.toLowerCase().contains(query) ||
-                      note.tags.any(
-                        (tag) => tag.toLowerCase().contains(query),
-                      ),
+                      note.displayTitle.toLowerCase().contains(query) ||
+                      note.tags.any((tag) => tag.toLowerCase().contains(query)),
                 )
                 .toList();
             final groups = _groupByDay(notes);
@@ -419,7 +417,7 @@ class _NoteTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        note.title,
+                        note.displayTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

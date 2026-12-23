@@ -140,7 +140,8 @@ class NoteStore extends ChangeNotifier {
   }
 
   int _purgeOrphanRecordings({String? keepId}) {
-    final keep = (keepId ?? NoteRecordingSession.instance.note?.id ?? '').trim();
+    final keep = (keepId ?? NoteRecordingSession.instance.note?.id ?? '')
+        .trim();
     final orphans = _notes
         .where(
           (note) =>
@@ -297,6 +298,21 @@ class NoteStore extends ChangeNotifier {
     });
     _writeChain = next;
     return next;
+  }
+
+  Future<String?> writeRemoteAudio(String id, List<int> bytes) async {
+    if (id.trim().isEmpty || bytes.isEmpty) return null;
+    await ensureLoaded();
+    final root = await _root();
+    final media = Directory('${root.path}/media');
+    if (!await media.exists()) await media.create(recursive: true);
+    final dest = File('${media.path}/note_${id.trim()}.m4a');
+    await dest.writeAsBytes(bytes, flush: true);
+    final current = find(id);
+    if (current != null) {
+      await update(current.copyWith(audioPath: dest.path));
+    }
+    return dest.path;
   }
 
   Future<String?> _copyMedia(String? sourcePath, String name) async {
