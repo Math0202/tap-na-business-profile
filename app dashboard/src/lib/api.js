@@ -53,6 +53,7 @@ export const api = {
   scanBadge: (slug) =>
     request(`/api/app/badges/${encodeURIComponent(slug)}/scan`, { method: 'POST', body: {} }),
   interests: () => request('/api/app/interests'),
+  interestCatalog: () => request('/api/app/interests/catalog'),
   saveInterests: (interests) => request('/api/app/interests', { method: 'PUT', body: { interests } }),
   staffLogin: (email, password) =>
     request('/api/staff/login', { method: 'POST', body: { email, password } }),

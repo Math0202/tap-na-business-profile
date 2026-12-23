@@ -118,6 +118,24 @@ label {
   color: var(--text-secondary);
   margin: 12px 0 6px;
 }
+.interest-search { width: 100%; margin-bottom: 4px; }
+.selected-count {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.interest-group { margin-top: 18px; }
+.interest-group h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.interest-hint {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
 .chip {
   border: 1px solid var(--border);

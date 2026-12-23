@@ -5,18 +5,6 @@
 const APP_ORIGIN = 'https://app.tapnam.com'
 const EVENTS_ORIGIN = 'https://events.tapnam.com'
 const SLUG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-const INTEREST_PRESETS = [
-  'Payments',
-  'Logistics',
-  'Climate tech',
-  'Cybersecurity',
-  'SaaS',
-  'Investment',
-  'Partnerships',
-  'Public sector',
-  'Health tech',
-  'Agriculture'
-]
 const ROLES = new Set(['sponsor', 'partner', 'exhibitor', 'speaker', 'delegate'])
 const ORG_ROLES = new Set(['sponsor', 'partner', 'exhibitor'])
 
@@ -76,6 +64,37 @@ function publicPerson(profile, attendee, { revealPrivate = false } = {}) {
     email: revealPrivate ? profile?.email || profile?.login_email || '' : '',
     personalHidden: !revealPrivate
   }
+}
+
+async function loadInterestCatalog(env, sb) {
+  const [categories, presets] = await Promise.all([
+    sb(
+      env,
+      'interest_categories?active=eq.true&select=id,label,hint,sort_order&order=sort_order.asc'
+    ),
+    sb(
+      env,
+      'interest_presets?active=eq.true&select=category_id,label,sort_order&order=sort_order.asc'
+    )
+  ])
+  const grouped = (Array.isArray(categories) ? categories : []).map((category) => ({
+    id: category.id,
+    label: category.label,
+    hint: category.hint || '',
+    items: (Array.isArray(presets) ? presets : [])
+      .filter((row) => row.category_id === category.id)
+      .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+      .map((row) => row.label)
+      .filter(Boolean)
+  }))
+  return {
+    categories: grouped,
+    presets: grouped.flatMap((category) => category.items)
+  }
+}
+
+function interestSource(label, presetLabels) {
+  return presetLabels.has(String(label).toLowerCase()) ? 'preset' : 'custom'
 }
 
 export async function handleEventApi(request, env, url, h) {
@@ -434,6 +453,8 @@ export async function handleEventApi(request, env, url, h) {
       }
     })
     const interests = Array.isArray(body?.interests) ? body.interests : []
+    const catalog = await loadInterestCatalog(env, sb)
+    const presetLabels = new Set(catalog.presets.map((label) => String(label).toLowerCase()))
     for (const item of interests) {
       const label = String(item?.label || item || '').trim()
       if (!label) continue
@@ -444,7 +465,7 @@ export async function handleEventApi(request, env, url, h) {
           id: uid('int'),
           profile_id: id,
           label,
-          source: item?.source === 'custom' ? 'custom' : 'preset'
+          source: interestSource(label, presetLabels)
         }
       })
     }
@@ -453,14 +474,22 @@ export async function handleEventApi(request, env, url, h) {
     return json({ ok: true, token, profileId: id })
   }
 
+  if (pathname === '/api/app/interests/catalog' && method === 'GET') {
+    const catalog = await loadInterestCatalog(env, sb)
+    return json({ ok: true, ...catalog })
+  }
+
   if (pathname === '/api/app/interests' && method === 'GET') {
     const profile = await h.getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
-    const rows = await sb(
-      env,
-      `profile_interests?profile_id=eq.${encodeURIComponent(profile.id)}&select=label,source&order=created_at.asc`
-    )
-    return json({ ok: true, presets: INTEREST_PRESETS, interests: rows || [] })
+    const [catalog, rows] = await Promise.all([
+      loadInterestCatalog(env, sb),
+      sb(
+        env,
+        `profile_interests?profile_id=eq.${encodeURIComponent(profile.id)}&select=label,source&order=created_at.asc`
+      )
+    ])
+    return json({ ok: true, ...catalog, interests: rows || [] })
   }
 
   if (pathname === '/api/app/interests' && method === 'PUT') {
@@ -468,6 +497,8 @@ export async function handleEventApi(request, env, url, h) {
     if (!profile) return bad('Unauthorized', 401)
     const body = await readJson(request)
     const interests = Array.isArray(body?.interests) ? body.interests : []
+    const catalog = await loadInterestCatalog(env, sb)
+    const presetLabels = new Set(catalog.presets.map((label) => String(label).toLowerCase()))
     await sb(env, `profile_interests?profile_id=eq.${encodeURIComponent(profile.id)}`, {
       method: 'DELETE',
       prefer: 'return=minimal'
@@ -482,7 +513,7 @@ export async function handleEventApi(request, env, url, h) {
           id: uid('int'),
           profile_id: profile.id,
           label,
-          source: item?.source === 'custom' ? 'custom' : 'preset'
+          source: interestSource(label, presetLabels)
         }
       })
     }
@@ -635,6 +666,8 @@ export async function handleEventApi(request, env, url, h) {
       )
     }
     const interests = Array.isArray(body?.interests) ? body.interests : []
+    const catalog = await loadInterestCatalog(env, sb)
+    const presetLabels = new Set(catalog.presets.map((label) => String(label).toLowerCase()))
     for (const item of interests) {
       const label = String(item?.label || item || '').trim()
       if (!label) continue
@@ -645,7 +678,7 @@ export async function handleEventApi(request, env, url, h) {
           id: uid('int'),
           profile_id: profile.id,
           label,
-          source: item?.source === 'custom' ? 'custom' : 'preset'
+          source: interestSource(label, presetLabels)
         }
       }).catch(() => {})
     }

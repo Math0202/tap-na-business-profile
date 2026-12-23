@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_constants.dart';
+import '../events/event_models.dart';
 import '../events/events_api.dart';
+import '../events/interest_picker.dart';
 
 class AppSignupPage extends StatefulWidget {
   const AppSignupPage({super.key, required this.onSignedUp});
@@ -30,16 +32,17 @@ class _AppSignupPageState extends State<AppSignupPage> {
   final _address = TextEditingController();
   final _custom = TextEditingController();
   final Set<String> _interests = {};
-  static const _presets = [
-    'Payments',
-    'Logistics',
-    'Climate tech',
-    'Cybersecurity',
-    'SaaS',
-    'Investment',
-    'Partnerships',
-    'Public sector',
-  ];
+  List<InterestCategory> _categories = const [];
+
+  Set<String> get _presets => {
+    for (final category in _categories) ...category.items,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCatalog();
+  }
 
   @override
   void dispose() {
@@ -56,6 +59,17 @@ class _AppSignupPageState extends State<AppSignupPage> {
     _address.dispose();
     _custom.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadCatalog() async {
+    try {
+      final categories = await _api.interestCatalog();
+      if (!mounted) return;
+      setState(() => _categories = categories);
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => _error = err.toString());
+    }
   }
 
   Future<void> _finish() async {
@@ -151,29 +165,22 @@ class _AppSignupPageState extends State<AppSignupPage> {
             ),
           ] else ...[
             Text(
-              'Interests for app personalization',
+              'Pick industries, what you are looking for, and a few icebreakers.',
               style: TextStyle(color: text, fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final label in _presets)
-                  FilterChip(
-                    label: Text(label),
-                    selected: _interests.contains(label),
-                    onSelected: (on) {
-                      setState(() {
-                        if (on) {
-                          _interests.add(label);
-                        } else {
-                          _interests.remove(label);
-                        }
-                      });
-                    },
-                  ),
-              ],
+            const SizedBox(height: 12),
+            InterestPicker(
+              categories: _categories,
+              selected: _interests,
+              onToggle: (label, on) {
+                setState(() {
+                  if (on) {
+                    _interests.add(label);
+                  } else {
+                    _interests.remove(label);
+                  }
+                });
+              },
             ),
             _field(_custom, 'Add your own'),
             TextButton(

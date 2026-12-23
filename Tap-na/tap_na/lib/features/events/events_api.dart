@@ -51,7 +51,8 @@ class ConnectRequestRow {
   factory ConnectRequestRow.fromJson(Map<String, dynamic> json) {
     return ConnectRequestRow(
       id: '${json['id'] ?? ''}',
-      fromProfileId: '${json['from_profile_id'] ?? json['fromProfileId'] ?? ''}',
+      fromProfileId:
+          '${json['from_profile_id'] ?? json['fromProfileId'] ?? ''}',
       toProfileId: '${json['to_profile_id'] ?? json['toProfileId'] ?? ''}',
       status: '${json['status'] ?? ''}',
       peerName: '${json['peerName'] ?? ''}',
@@ -85,10 +86,18 @@ class EventsApi {
     late http.Response res;
     switch (method) {
       case 'POST':
-        res = await http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
+        res = await http.post(
+          uri,
+          headers: headers,
+          body: jsonEncode(body ?? {}),
+        );
         break;
       case 'PUT':
-        res = await http.put(uri, headers: headers, body: jsonEncode(body ?? {}));
+        res = await http.put(
+          uri,
+          headers: headers,
+          body: jsonEncode(body ?? {}),
+        );
         break;
       default:
         res = await http.get(uri, headers: headers);
@@ -214,7 +223,8 @@ class EventsApi {
               id: '${m['id'] ?? ''}',
               text: '${m['text'] ?? ''}',
               fromMe: m['fromMe'] == true,
-              sentAt: DateTime.tryParse('${m['sentAt'] ?? ''}') ?? DateTime.now(),
+              sentAt:
+                  DateTime.tryParse('${m['sentAt'] ?? ''}') ?? DateTime.now(),
             ),
           );
         }
@@ -303,7 +313,9 @@ class EventsApi {
       body: {},
     );
     final card = json['card'] is Map
-        ? EventParticipant.fromJson(Map<String, dynamic>.from(json['card'] as Map))
+        ? EventParticipant.fromJson(
+            Map<String, dynamic>.from(json['card'] as Map),
+          )
         : EventParticipant(
             id: '',
             name: '',
@@ -312,7 +324,9 @@ class EventsApi {
           );
     EventItem? event;
     if (json['event'] is Map) {
-      event = EventItem.fromJson(Map<String, dynamic>.from(json['event'] as Map));
+      event = EventItem.fromJson(
+        Map<String, dynamic>.from(json['event'] as Map),
+      );
     }
     final connect = json['connect'];
     return BadgeScanResult(
@@ -324,17 +338,22 @@ class EventsApi {
   }
 
   Future<({List<ConnectRequestRow> incoming, List<ConnectRequestRow> outgoing})>
-      connectRequests() async {
+  connectRequests() async {
     final json = await _send('GET', '/api/app/connect');
     List<ConnectRequestRow> parse(dynamic rows) {
       if (rows is! List) return const [];
       return rows
           .whereType<Map>()
-          .map((row) => ConnectRequestRow.fromJson(Map<String, dynamic>.from(row)))
+          .map(
+            (row) => ConnectRequestRow.fromJson(Map<String, dynamic>.from(row)),
+          )
           .toList();
     }
 
-    return (incoming: parse(json['incoming']), outgoing: parse(json['outgoing']));
+    return (
+      incoming: parse(json['incoming']),
+      outgoing: parse(json['outgoing']),
+    );
   }
 
   Future<void> acceptConnect(String id) async {
@@ -353,8 +372,19 @@ class EventsApi {
     );
   }
 
-  Future<({List<String> presets, List<Map<String, dynamic>> interests})>
-      interests() async {
+  Future<List<InterestCategory>> interestCatalog() async {
+    final json = await _send('GET', '/api/app/interests/catalog');
+    return _parseCategories(json);
+  }
+
+  Future<
+    ({
+      List<String> presets,
+      List<InterestCategory> categories,
+      List<Map<String, dynamic>> interests,
+    })
+  >
+  interests() async {
     final json = await _send('GET', '/api/app/interests');
     final presets = <String>[];
     if (json['presets'] is List) {
@@ -369,7 +399,23 @@ class EventsApi {
         interests.add(Map<String, dynamic>.from(item));
       }
     }
-    return (presets: presets, interests: interests);
+    return (
+      presets: presets,
+      categories: _parseCategories(json),
+      interests: interests,
+    );
+  }
+
+  List<InterestCategory> _parseCategories(Map<String, dynamic> json) {
+    final categories = <InterestCategory>[];
+    if (json['categories'] is! List) return categories;
+    for (final item in (json['categories'] as List).whereType<Map>()) {
+      final category = InterestCategory.fromJson(
+        Map<String, dynamic>.from(item),
+      );
+      if (category.items.isNotEmpty) categories.add(category);
+    }
+    return categories;
   }
 
   Future<void> saveInterests(List<Map<String, String>> interests) async {

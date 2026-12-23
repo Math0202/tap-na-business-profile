@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_constants.dart';
+import '../events/event_models.dart';
 import '../events/events_api.dart';
+import '../events/interest_picker.dart';
 
 class InterestsOnboardingPage extends StatefulWidget {
   const InterestsOnboardingPage({super.key, required this.onDone});
@@ -17,6 +19,7 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
   final _api = EventsApi();
   final _custom = TextEditingController();
   List<String> _presets = const [];
+  List<InterestCategory> _categories = const [];
   final Set<String> _selected = {};
   String? _error;
   bool _saving = false;
@@ -39,6 +42,7 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
       if (!mounted) return;
       setState(() {
         _presets = data.presets;
+        _categories = data.categories;
         for (final row in data.interests) {
           final label = '${row['label'] ?? ''}'.trim();
           if (label.isNotEmpty) _selected.add(label);
@@ -89,25 +93,18 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
             style: TextStyle(color: muted),
           ),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final label in _presets)
-                FilterChip(
-                  label: Text(label),
-                  selected: _selected.contains(label),
-                  onSelected: (on) {
-                    setState(() {
-                      if (on) {
-                        _selected.add(label);
-                      } else {
-                        _selected.remove(label);
-                      }
-                    });
-                  },
-                ),
-            ],
+          InterestPicker(
+            categories: _categories,
+            selected: _selected,
+            onToggle: (label, on) {
+              setState(() {
+                if (on) {
+                  _selected.add(label);
+                } else {
+                  _selected.remove(label);
+                }
+              });
+            },
           ),
           const SizedBox(height: 16),
           TextField(
@@ -124,15 +121,9 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
                 ),
               ),
             ),
-            onSubmitted: (_) {
-              final label = _custom.text.trim();
-              if (label.isEmpty) return;
-              setState(() {
-                _selected.add(label);
-                _custom.clear();
-              });
-            },
+            onSubmitted: (_) => _addCustom(),
           ),
+          TextButton(onPressed: _addCustom, child: const Text('Add interest')),
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(_error!, style: TextStyle(color: muted)),
@@ -148,5 +139,14 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
         ],
       ),
     );
+  }
+
+  void _addCustom() {
+    final label = _custom.text.trim();
+    if (label.isEmpty) return;
+    setState(() {
+      _selected.add(label);
+      _custom.clear();
+    });
   }
 }

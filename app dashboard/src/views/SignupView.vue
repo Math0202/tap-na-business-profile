@@ -1,6 +1,7 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import InterestPicker from '../components/InterestPicker.vue'
 import { api, setToken } from '../lib/api'
 
 const router = useRouter()
@@ -22,9 +23,26 @@ const form = ref({
   facebook: '',
   x: ''
 })
-const presets = ['Payments', 'Logistics', 'Climate tech', 'Cybersecurity', 'SaaS', 'Investment', 'Partnerships', 'Public sector']
+const categories = ref([])
 const selected = ref([])
 const custom = ref('')
+
+const presets = computed(() => {
+  const labels = []
+  for (const category of categories.value) {
+    for (const label of category.items || []) labels.push(label)
+  }
+  return labels
+})
+
+onMounted(async () => {
+  try {
+    const data = await api.interestCatalog()
+    categories.value = Array.isArray(data.categories) ? data.categories : []
+  } catch (err) {
+    error.value = err.message
+  }
+})
 
 function toggle(label) {
   if (selected.value.includes(label)) selected.value = selected.value.filter((x) => x !== label)
@@ -45,7 +63,7 @@ async function finish() {
       ...form.value,
       interests: selected.value.map((label) => ({
         label,
-        source: presets.includes(label) ? 'preset' : 'custom'
+        source: presets.value.includes(label) ? 'preset' : 'custom'
       }))
     })
     setToken(data.token)
@@ -88,17 +106,8 @@ async function finish() {
       </template>
       <template v-else>
         <h2>Interests</h2>
-        <p class="muted">These are for app personalization, including event matchmaking.</p>
-        <div class="chips">
-          <button
-            v-for="label in presets"
-            :key="label"
-            type="button"
-            class="chip"
-            :class="{ on: selected.includes(label) }"
-            @click="toggle(label)"
-          >{{ label }}</button>
-        </div>
+        <p class="muted">Pick industries, what you are looking for, and a few icebreakers for event matchmaking.</p>
+        <InterestPicker :categories="categories" :selected="selected" @toggle="toggle" />
         <label>Add your own</label>
         <div class="row">
           <input v-model="custom" />

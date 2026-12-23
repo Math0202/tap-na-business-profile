@@ -1,6 +1,7 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import InterestPicker from '../components/InterestPicker.vue'
 import { api, setToken } from '../lib/api'
 
 const route = useRoute()
@@ -26,9 +27,17 @@ const form = ref({
   facebook: '',
   x: ''
 })
-const presets = ['Payments', 'Logistics', 'Climate tech', 'Cybersecurity', 'SaaS', 'Investment', 'Partnerships', 'Public sector']
+const categories = ref([])
 const selected = ref([])
 const custom = ref('')
+
+const presets = computed(() => {
+  const labels = []
+  for (const category of categories.value) {
+    for (const label of category.items || []) labels.push(label)
+  }
+  return labels
+})
 
 function toggle(label) {
   if (selected.value.includes(label)) selected.value = selected.value.filter((x) => x !== label)
@@ -44,14 +53,18 @@ function addCustom() {
 
 onMounted(async () => {
   try {
-    const data = await api.invite(token)
-    invite.value = data.invite
-    event.value = data.event
-    form.value.email = data.invite.email || ''
-    form.value.phone = data.invite.phone || ''
-    form.value.name = data.invite.name || ''
-    form.value.role = data.invite.title || data.invite.role || ''
-    form.value.company = data.invite.company || ''
+    const [inviteData, catalog] = await Promise.all([
+      api.invite(token),
+      api.interestCatalog()
+    ])
+    invite.value = inviteData.invite
+    event.value = inviteData.event
+    categories.value = Array.isArray(catalog.categories) ? catalog.categories : []
+    form.value.email = inviteData.invite.email || ''
+    form.value.phone = inviteData.invite.phone || ''
+    form.value.name = inviteData.invite.name || ''
+    form.value.role = inviteData.invite.title || inviteData.invite.role || ''
+    form.value.company = inviteData.invite.company || ''
   } catch (err) {
     error.value = err.message
   }
@@ -64,13 +77,13 @@ async function complete() {
       ...form.value,
       interests: selected.value.map((label) => ({
         label,
-        source: presets.includes(label) ? 'preset' : 'custom'
+        source: presets.value.includes(label) ? 'preset' : 'custom'
       }))
     })
     if (data.token) setToken(data.token)
     await api.saveInterests(selected.value.map((label) => ({
       label,
-      source: presets.includes(label) ? 'preset' : 'custom'
+      source: presets.value.includes(label) ? 'preset' : 'custom'
     })))
     notice.value = 'Profile saved. You are registered for this event.'
   } catch (err) {
@@ -134,17 +147,8 @@ async function decline() {
         </div>
         <div v-else>
           <h2>Interests</h2>
-          <p class="muted">These are for app personalization, including event matchmaking.</p>
-          <div class="chips">
-            <button
-              v-for="label in presets"
-              :key="label"
-              type="button"
-              class="chip"
-              :class="{ on: selected.includes(label) }"
-              @click="toggle(label)"
-            >{{ label }}</button>
-          </div>
+          <p class="muted">Pick industries, what you are looking for, and a few icebreakers for event matchmaking.</p>
+          <InterestPicker :categories="categories" :selected="selected" @toggle="toggle" />
           <label>Add your own</label>
           <div class="row">
             <input v-model="custom" />

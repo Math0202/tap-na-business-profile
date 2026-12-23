@@ -1,5 +1,35 @@
 import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as lucide;
 
+class InterestCategory {
+  const InterestCategory({
+    required this.id,
+    required this.label,
+    required this.hint,
+    required this.items,
+  });
+
+  final String id;
+  final String label;
+  final String hint;
+  final List<String> items;
+
+  factory InterestCategory.fromJson(Map<String, dynamic> json) {
+    final items = <String>[];
+    if (json['items'] is List) {
+      for (final item in json['items'] as List) {
+        final label = '$item'.trim();
+        if (label.isNotEmpty) items.add(label);
+      }
+    }
+    return InterestCategory(
+      id: '${json['id'] ?? ''}'.trim(),
+      label: '${json['label'] ?? ''}'.trim(),
+      hint: '${json['hint'] ?? ''}'.trim(),
+      items: items,
+    );
+  }
+}
+
 enum ParticipantRole { sponsor, partner, exhibitor, speaker, delegate }
 
 enum ChatStatus { pending, accepted, declined }
