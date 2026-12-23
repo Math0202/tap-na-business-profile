@@ -21,51 +21,73 @@ class TapNaApp extends StatelessWidget {
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.system,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.light,
-        scaffoldBackgroundColor: AppConstants.lightBg,
-        colorScheme: const ColorScheme.light(
-          surface: AppConstants.lightBg,
-          primary: AppConstants.lightText,
-          secondary: AppConstants.lightTextSecondary,
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.white,
-            foregroundColor: Colors.black,
-            disabledBackgroundColor: const Color(0xFFD4D4D8),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: AppConstants.bg,
-        colorScheme: const ColorScheme.dark(
-          surface: AppConstants.bg,
-          primary: Colors.white,
-          secondary: AppConstants.textSecondary,
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.white,
-            foregroundColor: Colors.black,
-            disabledBackgroundColor: const Color(0xFF3F3F46),
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ),
+      theme: _tapNaTheme(Brightness.light),
+      darkTheme: _tapNaTheme(Brightness.dark),
       home: const SessionGate(),
     );
   }
+}
+
+ThemeData _tapNaTheme(Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  final bg = dark ? AppConstants.bg : AppConstants.lightBg;
+  final text = dark ? Colors.white : AppConstants.lightText;
+  final muted = dark ? AppConstants.textSecondary : AppConstants.lightTextSecondary;
+  final border = dark ? AppConstants.border : AppConstants.lightBorder;
+  final buttonBg = dark ? Colors.white : AppConstants.ink;
+  final buttonFg = dark ? Colors.black : Colors.white;
+  return ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    scaffoldBackgroundColor: bg,
+    colorScheme: dark
+        ? const ColorScheme.dark(
+            surface: AppConstants.bg,
+            primary: Colors.white,
+            onPrimary: Colors.black,
+            secondary: AppConstants.textSecondary,
+          )
+        : const ColorScheme.light(
+            surface: AppConstants.lightBg,
+            primary: AppConstants.lightText,
+            onPrimary: Colors.white,
+            secondary: AppConstants.lightTextSecondary,
+          ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: bg,
+      foregroundColor: text,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: buttonBg,
+        foregroundColor: buttonFg,
+        disabledBackgroundColor: dark ? const Color(0xFF3F3F46) : const Color(0xFFD4D4D8),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: text,
+        side: BorderSide(color: border),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: text),
+    ),
+    iconTheme: IconThemeData(color: text),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return buttonBg;
+        return Colors.transparent;
+      }),
+      checkColor: WidgetStateProperty.all(buttonFg),
+      side: BorderSide(color: muted),
+    ),
+  );
 }

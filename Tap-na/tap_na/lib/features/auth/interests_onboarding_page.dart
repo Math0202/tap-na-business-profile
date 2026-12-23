@@ -85,14 +85,14 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final text = AppConstants.textColor(context);
     final muted = AppConstants.textSecondaryColor(context);
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       appBar: AppBar(
         backgroundColor: AppConstants.backgroundColor(context),
-        foregroundColor: text,
-        title: const Text('Interests'),
+        foregroundColor: AppConstants.textColor(context),
+        automaticallyImplyLeading: false,
+        title: const _OnboardingProgress(),
       ),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -121,6 +121,21 @@ class _InterestsOnboardingPageState extends State<InterestsOnboardingPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _OnboardingProgress extends StatelessWidget {
+  const _OnboardingProgress();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 6,
+      decoration: BoxDecoration(
+        color: AppConstants.textColor(context),
+        borderRadius: BorderRadius.circular(999),
       ),
     );
   }

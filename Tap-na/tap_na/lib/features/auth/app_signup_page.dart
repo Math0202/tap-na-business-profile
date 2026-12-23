@@ -13,9 +13,14 @@ import '../events/events_api.dart';
 import '../events/interest_picker.dart';
 
 class AppSignupPage extends StatefulWidget {
-  const AppSignupPage({super.key, required this.onSignedUp});
+  const AppSignupPage({
+    super.key,
+    required this.onSignedUp,
+    this.onCancel,
+  });
 
   final Future<void> Function(String token) onSignedUp;
+  final VoidCallback? onCancel;
 
   @override
   State<AppSignupPage> createState() => _AppSignupPageState();
@@ -314,7 +319,26 @@ class _AppSignupPageState extends State<AppSignupPage> {
       appBar: AppBar(
         backgroundColor: AppConstants.backgroundColor(context),
         foregroundColor: text,
-        title: Text(_step == 4 ? 'Confirm profile media' : 'App signup · page $_step of 3'),
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: _step == 1 ? 'Back to login' : 'Back',
+          onPressed: _saving
+              ? null
+              : () async {
+                  if (_step == 1) {
+                    widget.onCancel?.call();
+                    return;
+                  }
+                  if (_step == 4) {
+                    final token = await SessionService().accessToken ?? '';
+                    await widget.onSignedUp(token);
+                    return;
+                  }
+                  setState(() => _step -= 1);
+                },
+          icon: Icon(_step == 1 ? Icons.close : Icons.arrow_back),
+        ),
+        title: _SignupStepProgress(step: _step),
       ),
       body: _step == 3
           ? Padding(
@@ -322,11 +346,6 @@ class _AppSignupPageState extends State<AppSignupPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Interests',
-                    style: TextStyle(color: text, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 12),
                   Expanded(
                     child: InterestPicker(
                       categories: _categories,
@@ -424,7 +443,10 @@ class _AppSignupPageState extends State<AppSignupPage> {
                     CheckboxListTile(
                       value: _usePhoto,
                       onChanged: (value) => setState(() => _usePhoto = value ?? true),
-                      title: const Text('Use this profile photo'),
+                      title: Text(
+                        'Use this profile photo',
+                        style: TextStyle(color: text),
+                      ),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ],
@@ -441,7 +463,10 @@ class _AppSignupPageState extends State<AppSignupPage> {
                     CheckboxListTile(
                       value: _useLogoBanner,
                       onChanged: (value) => setState(() => _useLogoBanner = value ?? true),
-                      title: const Text('Use the company logo as the profile banner'),
+                      title: Text(
+                        'Use the company logo as the profile banner',
+                        style: TextStyle(color: text),
+                      ),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ],
@@ -695,6 +720,37 @@ class _AppSignupPageState extends State<AppSignupPage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: field,
+    );
+  }
+}
+
+class _SignupStepProgress extends StatelessWidget {
+  const _SignupStepProgress({required this.step});
+
+  final int step;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = AppConstants.textColor(context);
+    final idle = AppConstants.borderColor(context);
+    final current = step >= 4 ? 3 : step.clamp(1, 3);
+    return Row(
+      children: [
+        for (var i = 1; i <= 3; i++) ...[
+          if (i > 1) const SizedBox(width: 8),
+          Expanded(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              height: 6,
+              decoration: BoxDecoration(
+                color: i <= current ? active : idle,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

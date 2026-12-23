@@ -284,9 +284,11 @@ class _SessionGateState extends State<SessionGate> {
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return const Scaffold(
-        backgroundColor: AppConstants.bg,
-        body: Center(child: CircularProgressIndicator(color: Colors.white)),
+      return Scaffold(
+        backgroundColor: AppConstants.backgroundColor(context),
+        body: Center(
+          child: CircularProgressIndicator(color: AppConstants.textColor(context)),
+        ),
       );
     }
 
@@ -324,14 +326,19 @@ class _SessionGateState extends State<SessionGate> {
     }
 
     if (_loggedIn) {
-      return const Scaffold(
-        backgroundColor: AppConstants.bg,
-        body: Center(child: CircularProgressIndicator(color: Colors.white)),
+      return Scaffold(
+        backgroundColor: AppConstants.backgroundColor(context),
+        body: Center(
+          child: CircularProgressIndicator(color: AppConstants.textColor(context)),
+        ),
       );
     }
 
     if (_showAppSignup) {
-      return AppSignupPage(onSignedUp: _onTokenCaptured);
+      return AppSignupPage(
+        onSignedUp: _onTokenCaptured,
+        onCancel: () => setState(() => _showAppSignup = false),
+      );
     }
 
     return Stack(
@@ -353,8 +360,12 @@ class _SessionGateState extends State<SessionGate> {
           child: SafeArea(
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black,
+                backgroundColor: AppConstants.isDark(context)
+                    ? Colors.white
+                    : AppConstants.ink,
+                foregroundColor: AppConstants.isDark(context)
+                    ? Colors.black
+                    : Colors.white,
                 minimumSize: const Size.fromHeight(56),
                 shape: const StadiumBorder(),
                 textStyle: const TextStyle(
@@ -377,30 +388,30 @@ class _ConnectToLoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: AppConstants.bg,
+    return Scaffold(
+      backgroundColor: AppConstants.backgroundColor(context),
       body: Center(
         child: Padding(
-          padding: EdgeInsets.all(32),
+          padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.wifi_off, color: AppConstants.mint, size: 48),
-              SizedBox(height: 16),
+              const Icon(Icons.wifi_off, color: AppConstants.mint, size: 48),
+              const SizedBox(height: 16),
               Text(
                 'Connect to log in',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AppConstants.textColor(context),
                   fontSize: 24,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 8),
               Text(
                 'Tap Na needs a network connection the first time you sign in.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70),
+                style: TextStyle(color: AppConstants.textSecondaryColor(context)),
               ),
             ],
           ),
