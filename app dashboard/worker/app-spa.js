@@ -43,7 +43,7 @@ export default {
           details: [
             {
               appID: 'TEAMID.com.tapna.app',
-              paths: ['/c/*', '/invite/*']
+              paths: ['/c/*', '/p/*', '/invite/*']
             }
           ]
         }

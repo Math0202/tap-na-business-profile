@@ -25,6 +25,41 @@ function randomBadgeSlug(len = 16) {
   return out
 }
 
+/** Long public slug for app-only profiles. Never reuses 6-character NFC card slugs. */
+export async function ensureAppShareSlug(env, sbClient, row) {
+  const existing = String(row?.app_share_slug || '').trim()
+  if (existing) return existing
+  const id = String(row?.id || '').trim()
+  if (!id) return ''
+  for (let i = 0; i < 12; i++) {
+    const slug = randomBadgeSlug(16)
+    const [cards, badges, profiles] = await Promise.all([
+      sbClient(env, `cards?slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`),
+      sbClient(env, `event_badges?slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`),
+      sbClient(env, `profiles?app_share_slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`)
+    ])
+    if (cards?.length || badges?.length || profiles?.length) continue
+    try {
+      await sbClient(env, `profiles?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: { app_share_slug: slug }
+      })
+      row.app_share_slug = slug
+      return slug
+    } catch {
+      /* unique race — try another slug */
+    }
+  }
+  const again = await sbClient(
+    env,
+    `profiles?id=eq.${encodeURIComponent(id)}&select=app_share_slug&limit=1`
+  )
+  const saved = String(again?.[0]?.app_share_slug || '').trim()
+  if (saved) row.app_share_slug = saved
+  return saved
+}
+
 function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase()
 }
@@ -108,6 +143,7 @@ export async function handleEventApi(request, env, url, h) {
     !pathname.startsWith('/api/app/interests') &&
     !pathname.startsWith('/api/app/connect') &&
     !pathname.startsWith('/api/app/activity') &&
+    !pathname.startsWith('/api/app/profiles') &&
     !pathname.startsWith('/api/events-admin')
   ) {
     return null
@@ -157,11 +193,12 @@ export async function handleEventApi(request, env, url, h) {
   async function uniqueBadgeSlug() {
     for (let i = 0; i < 12; i++) {
       const slug = randomBadgeSlug(16)
-      const [cards, badges] = await Promise.all([
+      const [cards, badges, profiles] = await Promise.all([
         sb(env, `cards?slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`),
-        sb(env, `event_badges?slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`)
+        sb(env, `event_badges?slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`),
+        sb(env, `profiles?app_share_slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`)
       ])
-      if (!cards?.length && !badges?.length) return slug
+      if (!cards?.length && !badges?.length && !profiles?.length) return slug
     }
     throw new Error('Could not allocate a unique badge slug')
   }
@@ -414,6 +451,56 @@ export async function handleEventApi(request, env, url, h) {
 
   // ----- public badge + app signup -----
 
+  const publicProfileMatch = pathname.match(/^\/api\/app\/profiles\/([^/]+)$/)
+  if (publicProfileMatch && method === 'GET') {
+    const slug = decodeURIComponent(publicProfileMatch[1] || '').trim()
+    if (!slug || slug.length < 12) return bad('Profile not found', 404)
+    const rows = await sb(
+      env,
+      `profiles?app_share_slug=eq.${encodeURIComponent(slug)}&deleted=eq.false&select=*&limit=1`
+    )
+    const row = rows?.[0]
+    if (!row || row.disabled) return bad('Profile not found', 404)
+    const pub = h.publicProfile
+      ? await h.publicProfile(env, row, { includeCards: false, includePrivate: false })
+      : null
+    if (!pub) return bad('Profile not found', 404)
+    const showPhone = !!pub.showPhone
+    const showEmail = !!pub.showEmail
+    return json({
+      ok: true,
+      profile: {
+        id: pub.id,
+        name: pub.name || '',
+        title: pub.title || '',
+        company: pub.company || '',
+        bio: pub.bio || '',
+        avatar: pub.avatar || '',
+        logo: pub.logo || '',
+        banner: pub.banner || '',
+        website: pub.website || '',
+        address: pub.address || '',
+        linkedin: pub.linkedin || '',
+        instagram: pub.instagram || '',
+        facebook: pub.facebook || '',
+        x: pub.x || '',
+        youtube: pub.youtube || '',
+        tiktok: pub.tiktok || '',
+        whatsapp: showPhone ? pub.whatsapp || '' : '',
+        phone: showPhone ? pub.phone || '' : '',
+        email: showEmail ? pub.email || '' : '',
+        showPhone,
+        showEmail,
+        shareSlug: pub.shareSlug || '',
+        appShareSlug: pub.appShareSlug || slug,
+        publicProfileUrl: pub.publicProfileUrl || `${APP_ORIGIN}/p/${encodeURIComponent(slug)}`,
+        cardProfileUrl: pub.shareSlug
+          ? `https://tapnam.com/c/${encodeURIComponent(pub.shareSlug)}`
+          : ''
+      }
+    })
+  }
+
   if (pathname === '/api/app/signup' && method === 'POST') {
     const body = await readJson(request)
     const email = normalizeEmail(body?.email)
@@ -468,6 +555,11 @@ export async function handleEventApi(request, env, url, h) {
           source: interestSource(label, presetLabels)
         }
       })
+    }
+    try {
+      await ensureAppShareSlug(env, sb, { id })
+    } catch {
+      /* slug is assigned lazily on the next profile fetch */
     }
     const token = await issueSession(id)
     await logApp(id, 'signup', email)
@@ -630,6 +722,11 @@ export async function handleEventApi(request, env, url, h) {
         }
       })
       profile = { id, name, email }
+    }
+    try {
+      await ensureAppShareSlug(env, sb, profile)
+    } catch {
+      /* slug is assigned lazily on the next profile fetch */
     }
     if (invite.attendee_id) {
       await sb(env, `event_attendees?id=eq.${encodeURIComponent(invite.attendee_id)}`, {

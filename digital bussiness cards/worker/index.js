@@ -25,12 +25,13 @@ import {
   normalizeDomain,
   displayLogoUrl
 } from './companies.js'
-import { handleEventApi } from './event_hub.js'
+import { handleEventApi, ensureAppShareSlug } from './event_hub.js'
 
 const SLUG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const TABLE_ORIGIN = 'https://tapnam.com'
 const PERSONAL_ORIGIN = 'https://tapnam.com'
 const CANONICAL_ORIGIN = 'https://tapnam.com'
+const APP_PUBLIC_ORIGIN = 'https://app.tapnam.com'
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
@@ -2844,6 +2845,21 @@ async function publicProfile(env, row, { includeCards = false, includePrivate = 
   const assistantEmail = String(row.assistant_email || '').trim()
   if (includePrivate && !assistantName && assistantEmail) assistantName = assistantEmail
 
+  let appShareSlug = String(row.app_share_slug || '').trim()
+  let publicProfileUrl = ''
+  if (!row.disabled) {
+    try {
+      appShareSlug = await ensureAppShareSlug(env, sb, row)
+    } catch {
+      appShareSlug = String(row.app_share_slug || '').trim()
+    }
+  }
+  if (shareHit?.slug) {
+    publicProfileUrl = `${CANONICAL_ORIGIN}/c/${encodeURIComponent(shareHit.slug)}`
+  } else if (appShareSlug) {
+    publicProfileUrl = `${APP_PUBLIC_ORIGIN}/p/${encodeURIComponent(appShareSlug)}`
+  }
+
   return {
     id: row.id,
     cardType: row.card_type === 'table' ? 'table' : 'personal',
@@ -2890,6 +2906,8 @@ async function publicProfile(env, row, { includeCards = false, includePrivate = 
     video: row.video,
     disabled: !!row.disabled,
     shareSlug: shareHit?.slug || '',
+    appShareSlug,
+    publicProfileUrl,
     assistantProfileId: row.assistant_profile_id || '',
     assistantName,
     ...(includePrivate ? { assistantEmail } : {}),
@@ -5294,7 +5312,8 @@ async function handleApi(request, env, url, ctx) {
       uid,
       getSessionProfile,
       requireStaff,
-      sendCloudflareEmail
+      sendCloudflareEmail,
+      publicProfile
     })
     if (eventRes) return eventRes
   }
@@ -9716,11 +9735,14 @@ async function handleApi(request, env, url, ctx) {
     if (!profile) return bad('Unauthorized', 401)
     const pub = await publicProfile(env, profile, { includeCards: true, includePrivate: true })
     const shareSlug = String(pub?.shareSlug || '').trim()
+    const publicProfileUrl =
+      String(pub?.publicProfileUrl || '').trim() ||
+      (shareSlug ? `${CANONICAL_ORIGIN}/c/${encodeURIComponent(shareSlug)}` : '')
     return json({
       ok: true,
       profile: pub,
       shareSlug,
-      publicProfileUrl: shareSlug ? `${CANONICAL_ORIGIN}/c/${encodeURIComponent(shareSlug)}` : ''
+      publicProfileUrl
     })
   }
 

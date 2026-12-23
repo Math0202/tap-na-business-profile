@@ -58,6 +58,22 @@ button, input, select, textarea { font: inherit; }
   display: block;
 }
 .wrap { max-width: 28rem; margin: 0 auto; padding: 24px; }
+.profile-banner {
+  display: block;
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+.profile-avatar {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
 .wrap.wide { max-width: 900px; }
 h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 8px; }
 h2, h3, h4 { margin: 0 0 8px; }

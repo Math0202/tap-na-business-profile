@@ -145,9 +145,7 @@ class ProfileData {
       cardType: (profile['cardType'] as String? ?? 'personal').trim(),
       publicProfileUrl: publicUrl.isNotEmpty
           ? publicUrl
-          : (shareSlug.isEmpty
-                ? ''
-                : '${AppConstants.baseUrl}/c/$shareSlug'),
+          : _fallbackPublicUrl(shareSlug, profile),
       profileImageUrl: _absoluteImageUrl(
         _firstNonEmpty([
           profile['avatar'] as String?,
@@ -314,7 +312,9 @@ class BusinessCardFace {
             kind: kind,
             label: '', // numbered after merge/sort
             shareSlug: slug,
-            publicUrl: '${AppConstants.baseUrl}/c/$slug',
+            publicUrl: slug.length == 6
+                ? '${AppConstants.baseUrl}/c/$slug'
+                : profile.publicProfileUrl.trim(),
           ),
         );
       }
@@ -324,7 +324,7 @@ class BusinessCardFace {
       final slug = profile.shareSlug.trim();
       final url = profile.publicProfileUrl.trim().isNotEmpty
           ? profile.publicProfileUrl.trim()
-          : (slug.isEmpty ? '' : '${AppConstants.baseUrl}/c/$slug');
+          : (slug.length == 6 ? '${AppConstants.baseUrl}/c/$slug' : '');
       faces.add(
         BusinessCardFace(
           id: 'profile:${profile.profileId.isEmpty ? 'me' : profile.profileId}',
@@ -352,6 +352,15 @@ class BusinessCardFace {
         faces[i].copyWith(label: 'Digital Business card ${i + 1}'),
     ];
   }
+}
+
+String _fallbackPublicUrl(String shareSlug, Map<String, dynamic> profile) {
+  if (shareSlug.length == 6) return '${AppConstants.baseUrl}/c/$shareSlug';
+  final appSlug = (profile['appShareSlug'] as String? ?? '').trim();
+  if (appSlug.isNotEmpty) {
+    return '${AppConstants.appPublicOrigin}/p/$appSlug';
+  }
+  return '';
 }
 
 Map<String, dynamic>? _asMap(dynamic value) {

@@ -151,8 +151,10 @@ class _ContactsPageState extends State<ContactsPage> {
     await ContactStore.instance.ensureLoaded();
     try {
       final remote = await ContactsApi().list();
+      final remoteIds = <String>{};
       for (final snap in remote) {
         if (snap.id.isEmpty || snap.name.isEmpty) continue;
+        remoteIds.add(snap.id);
         final existing = ContactStore.instance.find(snap.id);
         await ContactStore.instance.upsertRemote(
           SavedContact(
@@ -185,6 +187,7 @@ class _ContactsPageState extends State<ContactsPage> {
           ),
         );
       }
+      await ContactStore.instance.dropRemoteContactsMissingFrom(remoteIds);
     } catch (_) {
       /* offline / unauthenticated — keep local */
     }

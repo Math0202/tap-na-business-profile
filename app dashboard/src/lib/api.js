@@ -50,6 +50,7 @@ export const api = {
   declineInvite: (token) =>
     request(`/api/app/invites/${encodeURIComponent(token)}/decline`, { method: 'POST', body: {} }),
   badge: (slug) => request(`/api/app/badges/${encodeURIComponent(slug)}`),
+  publicProfile: (slug) => request(`/api/app/profiles/${encodeURIComponent(slug)}`),
   scanBadge: (slug) =>
     request(`/api/app/badges/${encodeURIComponent(slug)}/scan`, { method: 'POST', body: {} }),
   interests: () => request('/api/app/interests'),

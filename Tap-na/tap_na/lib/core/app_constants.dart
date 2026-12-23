@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 class AppConstants {
   static const String appName = 'Tap Na';
   static const String baseUrl = 'https://tapnam.com';
+  static const String appPublicOrigin = 'https://app.tapnam.com';
   static const String loginUrl = '$baseUrl/login';
   static const String profileUrl = '$baseUrl/profile';
   static const String venueUrl = '$baseUrl/venue';

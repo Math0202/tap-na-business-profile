@@ -11,8 +11,10 @@ import '../../core/services/profile_cache_service.dart';
 import '../../core/services/session_service.dart';
 import '../../core/services/deep_link_service.dart';
 import '../../core/services/widget_sync_service.dart';
+import '../contacts/contact_store.dart';
 import '../events/badge_open_page.dart';
 import '../events/events_api.dart';
+import '../notes/note_store.dart';
 import '../notes/note_sync.dart';
 import '../shell/app_shell.dart';
 import 'app_signup_page.dart';
@@ -168,6 +170,7 @@ class _SessionGateState extends State<SessionGate> {
     });
 
     if (cached != null) {
+      await _bindTenant(cached);
       await _widgetSync.sync(cached);
     }
     if (hasSession && online) {
@@ -205,13 +208,7 @@ class _SessionGateState extends State<SessionGate> {
       return;
     }
     if (result.profile != null) {
-      final saved = await _cacheService.saveProfile(result.profile!);
-      await _widgetSync.sync(saved);
-      if (!mounted) return;
-      setState(() {
-        _cachedProfile = saved;
-        _errorMessage = null;
-      });
+      await _adoptProfile(result.profile!);
     } else if (_cachedProfile != null && mounted) {
       setState(() {
         _errorMessage = _online
@@ -236,14 +233,7 @@ class _SessionGateState extends State<SessionGate> {
       return;
     }
     if (result.profile != null) {
-      final saved = await _cacheService.saveProfile(result.profile!);
-      await _widgetSync.sync(saved);
-      if (!mounted) return;
-      setState(() {
-        _cachedProfile = saved;
-        _errorMessage = null;
-        _showAppSignup = false;
-      });
+      await _adoptProfile(result.profile!, hideSignup: true);
     }
     await _maybeShowInterests();
     _handlingToken = false;
@@ -258,6 +248,7 @@ class _SessionGateState extends State<SessionGate> {
     await _sessionService.clearSession();
     await _cacheService.clearCache();
     await _widgetSync.clear();
+    await _bindTenant(null);
     if (!mounted) return;
     setState(() {
       _loggedIn = false;
@@ -271,6 +262,33 @@ class _SessionGateState extends State<SessionGate> {
     try {
       await controller?.loadRequest(Uri.parse(AppConstants.loginUrl));
     } catch (_) {}
+  }
+
+  Future<void> _bindTenant(ProfileData? profile) async {
+    final id = profile?.profileId ?? '';
+    await ContactStore.instance.bindProfile(id);
+    await NoteStore.instance.bindProfile(id);
+  }
+
+  Future<void> _adoptProfile(
+    ProfileData profile, {
+    bool hideSignup = false,
+  }) async {
+    final previousId = _cachedProfile?.profileId ?? '';
+    final nextId = profile.profileId;
+    if (previousId.isNotEmpty && nextId.isNotEmpty && previousId != nextId) {
+      await _widgetSync.clear();
+      await _cacheService.clearCache();
+    }
+    await _bindTenant(profile);
+    final saved = await _cacheService.saveProfile(profile);
+    await _widgetSync.sync(saved);
+    if (!mounted) return;
+    setState(() {
+      _cachedProfile = saved;
+      _errorMessage = null;
+      if (hideSignup) _showAppSignup = false;
+    });
   }
 
   Future<void> _onUrlChanged(String url) async {
@@ -309,6 +327,7 @@ class _SessionGateState extends State<SessionGate> {
 
     if (_loggedIn && _cachedProfile != null) {
       return AppShell(
+        key: ValueKey(_cachedProfile!.profileId),
         profile: _cachedProfile!,
         onLogout: _logout,
         errorMessage: _errorMessage,
@@ -321,6 +340,7 @@ class _SessionGateState extends State<SessionGate> {
             _cachedProfile = profile;
             _errorMessage = null;
           });
+          unawaited(_widgetSync.sync(profile));
         },
       );
     }

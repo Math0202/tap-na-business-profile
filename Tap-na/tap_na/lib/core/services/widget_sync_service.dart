@@ -31,33 +31,31 @@ class WidgetSyncService {
       );
 
       final url = profile.publicProfileUrl.trim();
-      if (url.isNotEmpty) {
-        // Modest size: RemoteViews reject oversized bitmaps on many phones.
-        final onlinePlate = _QrPlate(data: url, centerIcon: Icons.wifi);
-        await HomeWidget.renderFlutterWidget(
-          onlinePlate,
-          key: 'widget_qr_online',
-          logicalSize: const Size(384, 384),
-        );
-        await HomeWidget.renderFlutterWidget(
-          onlinePlate,
-          key: 'widget_qr',
-          logicalSize: const Size(384, 384),
-        );
-      }
+      // Always rewrite QR plates so a previous tenant's bitmap cannot linger.
+      final onlinePlate = _QrPlate(data: url, centerIcon: Icons.wifi);
+      await HomeWidget.renderFlutterWidget(
+        onlinePlate,
+        key: 'widget_qr_online',
+        logicalSize: const Size(384, 384),
+      );
+      await HomeWidget.renderFlutterWidget(
+        onlinePlate,
+        key: 'widget_qr',
+        logicalSize: const Size(384, 384),
+      );
 
       final vcard = buildShareVcard(profile).trim();
-      if (vcard.isNotEmpty) {
-        await HomeWidget.renderFlutterWidget(
-          _QrPlate(data: vcard, centerIcon: Icons.wifi_off),
-          key: 'widget_qr_offline',
-          logicalSize: const Size(384, 384),
-        );
-      }
+      await HomeWidget.renderFlutterWidget(
+        _QrPlate(data: vcard, centerIcon: Icons.wifi_off),
+        key: 'widget_qr_offline',
+        logicalSize: const Size(384, 384),
+      );
 
       final avatar = profile.localImagePath;
       if (avatar != null && File(avatar).existsSync()) {
         await _renderAvatar(avatar);
+      } else {
+        await HomeWidget.saveWidgetData<String>('widget_avatar', '');
       }
 
       await _updateAll();
@@ -70,6 +68,10 @@ class WidgetSyncService {
       await HomeWidget.saveWidgetData<String>('widget_title', '');
       await HomeWidget.saveWidgetData<String>('widget_company', '');
       await HomeWidget.saveWidgetData<String>('widget_url', '');
+      await HomeWidget.saveWidgetData<String>('widget_qr', '');
+      await HomeWidget.saveWidgetData<String>('widget_qr_online', '');
+      await HomeWidget.saveWidgetData<String>('widget_qr_offline', '');
+      await HomeWidget.saveWidgetData<String>('widget_avatar', '');
       await _updateAll();
     } catch (_) {}
   }

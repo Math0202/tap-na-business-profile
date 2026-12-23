@@ -11,12 +11,13 @@ class ProfileCacheService {
 
   Future<ProfileData> saveProfile(ProfileData profile) async {
     final prefs = await SharedPreferences.getInstance();
+    final tenant = profile.profileId.isEmpty ? 'me' : profile.profileId;
     final localPath = await _downloadProfileImage(
       profile.profileImageUrl,
-      profile.shareSlug.isNotEmpty ? profile.shareSlug : profile.safeName,
+      tenant,
     );
-    await _downloadNamed(profile.raw['logo'] as String?, 'logo');
-    await _downloadNamed(profile.raw['banner'] as String?, 'banner');
+    await _downloadNamed(profile.raw['logo'] as String?, 'logo_$tenant');
+    await _downloadNamed(profile.raw['banner'] as String?, 'banner_$tenant');
 
     final toPersist = profile.copyWith(
       localImagePath: localPath ?? profile.localImagePath,

@@ -19,6 +19,7 @@ class NoteStore extends ChangeNotifier {
   final List<SavedNote> _notes = [];
   bool _loaded = false;
   bool _notifyScheduled = false;
+  String _profileId = '';
 
   void _safeNotify() {
     if (_notifyScheduled) return;
@@ -49,7 +50,29 @@ class NoteStore extends ChangeNotifier {
     return null;
   }
 
+  Future<void> bindProfile(String profileId) async {
+    if (_directory != null) {
+      await ensureLoaded();
+      return;
+    }
+    final next = profileId.trim();
+    if (_loaded && _profileId == next) return;
+    _profileId = next;
+    _loaded = false;
+    _notes.clear();
+    if (next.isEmpty) {
+      _safeNotify();
+      return;
+    }
+    await ensureLoaded();
+  }
+
   Future<void> ensureLoaded() async {
+    if (_directory == null && _profileId.isEmpty) {
+      _loaded = true;
+      _safeNotify();
+      return;
+    }
     if (!_loaded) {
       final file = await _file();
       if (await file.exists()) {
@@ -241,6 +264,9 @@ class NoteStore extends ChangeNotifier {
     } catch (_) {}
   }
 
+  String _safeTenant(String id) =>
+      id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+
   Future<Directory> _root() async {
     final override = _directory;
     if (override != null) {
@@ -248,7 +274,8 @@ class NoteStore extends ChangeNotifier {
       return override;
     }
     final base = await getApplicationDocumentsDirectory();
-    final dir = Directory('${base.path}/tapna_notes');
+    final tenant = _profileId.isEmpty ? 'unbound' : _safeTenant(_profileId);
+    final dir = Directory('${base.path}/tapna_notes/$tenant');
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
   }

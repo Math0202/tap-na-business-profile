@@ -6,6 +6,7 @@ const routes = [
   { path: '/login', component: () => import('../views/LoginView.vue') },
   { path: '/invite/:token', component: () => import('../views/InviteView.vue') },
   { path: '/c/:slug', component: () => import('../views/BadgeCardView.vue') },
+  { path: '/p/:slug', component: () => import('../views/PublicProfileView.vue') },
   { path: '/ops', component: () => import('../views/OpsView.vue') }
 ]
 

@@ -17,6 +17,7 @@ class ContactStore extends ChangeNotifier {
   final List<SavedContact> _contacts = [];
   bool _loaded = false;
   bool _notifyScheduled = false;
+  String _profileId = '';
 
   List<SavedContact> get contacts => List.unmodifiable(_contacts);
 
@@ -47,8 +48,44 @@ class ContactStore extends ChangeNotifier {
     }
   }
 
+  Future<void> bindProfile(String profileId) async {
+    if (_directory != null) {
+      await ensureLoaded();
+      return;
+    }
+    final next = profileId.trim();
+    if (_loaded && _profileId == next) return;
+    _profileId = next;
+    _loaded = false;
+    _contacts.clear();
+    if (next.isEmpty) {
+      _safeNotify();
+      return;
+    }
+    await ensureLoaded();
+  }
+
+  Future<void> dropRemoteContactsMissingFrom(Set<String> remoteIds) async {
+    await ensureLoaded();
+    final before = _contacts.length;
+    _contacts.removeWhere((contact) {
+      final id = contact.id.trim();
+      if (id.isEmpty) return true;
+      if (remoteIds.contains(id)) return false;
+      return !RegExp(r'^\d+$').hasMatch(id);
+    });
+    if (_contacts.length == before) return;
+    await _write();
+    _safeNotify();
+  }
+
   Future<void> ensureLoaded() async {
     if (_loaded) return;
+    if (_directory == null && _profileId.isEmpty) {
+      _loaded = true;
+      _safeNotify();
+      return;
+    }
     final file = await _file();
     if (await file.exists()) {
       try {
@@ -244,6 +281,9 @@ class ContactStore extends ChangeNotifier {
     return media;
   }
 
+  String _safeTenant(String id) =>
+      id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+
   Future<Directory> _root() async {
     final override = _directory;
     if (override != null) {
@@ -251,7 +291,8 @@ class ContactStore extends ChangeNotifier {
       return override;
     }
     final base = await getApplicationDocumentsDirectory();
-    final dir = Directory('${base.path}/tapna_contacts');
+    final tenant = _profileId.isEmpty ? 'unbound' : _safeTenant(_profileId);
+    final dir = Directory('${base.path}/tapna_contacts/$tenant');
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
   }
