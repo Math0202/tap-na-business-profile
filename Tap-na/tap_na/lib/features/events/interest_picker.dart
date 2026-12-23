@@ -163,7 +163,7 @@ class _InterestPickerState extends State<InterestPicker> {
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 88),
               child: SingleChildScrollView(
-                child: _chips(widget.selected.toList()),
+                child: _selectedChips(widget.selected.toList()),
               ),
             ),
         ],
@@ -233,6 +233,28 @@ class _InterestPickerState extends State<InterestPicker> {
       }
     }
     return preview;
+  }
+
+  Widget _selectedChips(List<String> items) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final label in items)
+          InputChip(
+            label: Text(label),
+            selected: true,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            labelPadding: const EdgeInsets.only(left: 4, right: 0),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+            labelStyle: const TextStyle(fontSize: 12),
+            deleteIcon: const Icon(Icons.close, size: 14),
+            onDeleted: () => widget.onToggle(label, false),
+          ),
+      ],
+    );
   }
 
   Widget _chips(List<String> items) {

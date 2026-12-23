@@ -223,4 +223,20 @@ html.interests-lock #app {
   color: #111111;
   border-color: #ffffff;
 }
+.selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: default;
+  padding-right: 4px;
+}
+.chip-remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
 .interest-actions { flex: 0 0 auto; margin-top: 12px; }

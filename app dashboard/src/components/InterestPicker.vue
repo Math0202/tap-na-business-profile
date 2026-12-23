@@ -102,13 +102,19 @@ function addQuery() {
       <h3>Selected interests</h3>
       <p v-if="!selected.length" class="interest-hint">Tap interests below to add them here.</p>
       <div v-else class="chips">
-        <button
+        <span
           v-for="label in selected"
           :key="label"
-          type="button"
-          class="chip on"
-          @click="emit('toggle', label)"
-        >{{ label }}</button>
+          class="chip on selected-chip"
+        >
+          {{ label }}
+          <button
+            type="button"
+            class="chip-remove"
+            :aria-label="'Remove ' + label"
+            @click="emit('toggle', label)"
+          >×</button>
+        </span>
       </div>
     </section>
     <div class="interest-scroll">
