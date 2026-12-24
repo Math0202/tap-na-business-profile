@@ -45,6 +45,24 @@ Future<void> openWebCardFallback(
   );
 }
 
+Future<void> undoExchangeLead(SavedContact contact) async {
+  await ContactStore.instance.delete(contact.id);
+  try {
+    await ContactsApi().delete(contact.id);
+  } catch (_) {
+    /* local delete still applies */
+  }
+}
+
+TappedCardPreviewData tappedPreviewFromExchange(LeadExchangeResult result) {
+  return TappedCardPreviewData(
+    profile: result.profile,
+    contact: result.contact,
+    handoffUrl: result.handoffUrl,
+    error: result.error,
+  );
+}
+
 Future<LeadExchangeResult> exchangeLeadFromSlug(
   String slug, {
   String channel = 'qr',
@@ -122,19 +140,16 @@ Future<void> openLeadExchange(
   String slug, {
   String channel = 'qr',
 }) async {
-  final result = await exchangeLeadFromSlug(slug, channel: channel);
   if (!context.mounted) return;
-  if (result.contact != null && result.profile != null) {
-    await showDigitalCardPreview(
-      context,
-      profile: result.profile!,
-      label: result.profile!.safeName,
-    );
-    return;
-  }
-  if (result.handoffUrl.isNotEmpty || result.error.isNotEmpty) {
-    await openWebCardFallback(context, slug, url: result.handoffUrl);
-    return;
-  }
-  await openWebCardFallback(context, slug);
+  final fallback = await showTappedDigitalCardPreview(
+    context,
+    load: () async {
+      final result = await exchangeLeadFromSlug(slug, channel: channel);
+      return tappedPreviewFromExchange(result);
+    },
+    onUndoLead: undoExchangeLead,
+  );
+  if (!context.mounted || fallback == null) return;
+  if (fallback.canPreview) return;
+  await openWebCardFallback(context, slug, url: fallback.handoffUrl);
 }

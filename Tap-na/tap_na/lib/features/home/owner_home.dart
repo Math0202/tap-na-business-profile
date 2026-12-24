@@ -16,6 +16,7 @@ import '../insurance/insurance_catalog.dart';
 import '../insurance/insurance_page.dart';
 import 'brand_icons.dart';
 import 'connect_sheet.dart';
+import 'digital_card_preview_skeleton.dart';
 import 'meeting_sheet.dart';
 import 'share_profile_sheet.dart';
 
@@ -694,6 +695,10 @@ class _Banner extends StatelessWidget {
           banner,
           fit: BoxFit.fitHeight,
           alignment: Alignment.center,
+          loadingBuilder: (context, child, progress) {
+            if (progress == null) return child;
+            return const DigitalCardImagePlaceholder();
+          },
           errorBuilder: (_, _, _) => ColoredBox(color: fallback),
         ),
       ),
@@ -728,17 +733,29 @@ class _Avatar extends StatelessWidget {
           color: AppConstants.avatarBorderColor(context),
           width: 3,
         ),
-        image: image == null
-            ? null
-            : DecorationImage(image: image, fit: BoxFit.cover),
       ),
+      clipBehavior: Clip.antiAlias,
       child: image == null
           ? TapIcon(
               lucide.user,
               color: dark ? Colors.white : AppConstants.textColor(context),
               size: 56,
             )
-          : null,
+          : Image(
+              image: image,
+              fit: BoxFit.cover,
+              width: 136,
+              height: 136,
+              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                if (wasSynchronouslyLoaded || frame != null) return child;
+                return const DigitalCardImagePlaceholder(circle: true);
+              },
+              errorBuilder: (_, _, _) => TapIcon(
+                lucide.user,
+                color: dark ? Colors.white : AppConstants.textColor(context),
+                size: 56,
+              ),
+            ),
     );
   }
 }
