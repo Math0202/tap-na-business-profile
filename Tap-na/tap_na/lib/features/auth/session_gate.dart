@@ -11,6 +11,7 @@ import '../../core/services/profile_cache_service.dart';
 import '../../core/services/session_service.dart';
 import '../../core/services/deep_link_service.dart';
 import '../../core/services/lock_screen_qr_service.dart';
+import '../../core/services/posthog_analytics.dart';
 import '../../core/services/widget_sync_service.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/lead_exchange.dart';
@@ -212,6 +213,7 @@ class _SessionGateState extends State<SessionGate> {
 
     if (cached != null) {
       await _bindTenant(cached);
+      await PosthogAnalytics.identifyOwner(cached);
       await _widgetSync.sync(cached);
     }
     if (hasSession && cached != null) {
@@ -301,6 +303,7 @@ class _SessionGateState extends State<SessionGate> {
     await _cacheService.clearCache();
     await _widgetSync.clear();
     await LockScreenQrService.instance.hide();
+    await PosthogAnalytics.reset();
     await _bindTenant(null);
     if (!mounted) return;
     setState(() {
@@ -332,6 +335,7 @@ class _SessionGateState extends State<SessionGate> {
       await _cacheService.clearCache();
     }
     await _bindTenant(profile);
+    await PosthogAnalytics.identifyOwner(profile);
     final saved = await _cacheService.saveProfile(profile);
     await _widgetSync.sync(saved);
     await LockScreenQrService.instance.showIfEnabled(saved);

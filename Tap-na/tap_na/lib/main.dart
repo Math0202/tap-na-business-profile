@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import 'core/app_constants.dart';
+import 'core/services/posthog_analytics.dart';
 import 'features/auth/session_gate.dart';
 
 Future<void> main() async {
@@ -9,6 +11,7 @@ Future<void> main() async {
   try {
     await HomeWidget.setAppGroupId(AppConstants.appGroupId);
   } catch (_) {}
+  await PosthogAnalytics.start();
   runApp(const TapNaApp());
 }
 
@@ -17,13 +20,16 @@ class TapNaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: AppConstants.appName,
-      debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.system,
-      theme: _tapNaTheme(Brightness.light),
-      darkTheme: _tapNaTheme(Brightness.dark),
-      home: const SessionGate(),
+    return PostHogWidget(
+      child: MaterialApp(
+        title: AppConstants.appName,
+        debugShowCheckedModeBanner: false,
+        themeMode: ThemeMode.system,
+        theme: _tapNaTheme(Brightness.light),
+        darkTheme: _tapNaTheme(Brightness.dark),
+        navigatorObservers: [PosthogObserver()],
+        home: const SessionGate(),
+      ),
     );
   }
 }
