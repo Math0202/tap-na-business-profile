@@ -174,6 +174,34 @@ export function apiAdminEvents({
   return request(`/api/admin/events${qs ? `?${qs}` : ''}`, { timeoutMs: 45000 })
 }
 
+export function apiAdminEventHubs() {
+  return request('/api/admin/event-hubs', { timeoutMs: 20000 })
+}
+
+export function apiAdminCreateEventHub(payload) {
+  return request('/api/admin/event-hubs', {
+    method: 'POST',
+    body: payload,
+    timeoutMs: 15000
+  })
+}
+
+export function apiAdminUpdateEventHub(eventId, payload) {
+  return request(`/api/admin/event-hubs/${encodeURIComponent(eventId)}`, {
+    method: 'PUT',
+    body: payload,
+    timeoutMs: 15000
+  })
+}
+
+export function apiAdminInviteEventOrganizer(eventId, payload) {
+  return request(`/api/admin/event-hubs/${encodeURIComponent(eventId)}/organizers`, {
+    method: 'POST',
+    body: payload,
+    timeoutMs: 15000
+  })
+}
+
 /** Product usage: button clicks, catalogs, meetings, vehicle finance */
 export function apiAdminUsage({
   days = 30,

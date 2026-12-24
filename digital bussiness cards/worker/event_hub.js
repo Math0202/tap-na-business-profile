@@ -144,7 +144,8 @@ export async function handleEventApi(request, env, url, h) {
     !pathname.startsWith('/api/app/connect') &&
     !pathname.startsWith('/api/app/activity') &&
     !pathname.startsWith('/api/app/profiles') &&
-    !pathname.startsWith('/api/events-admin')
+    !pathname.startsWith('/api/events-admin') &&
+    !pathname.startsWith('/api/admin/event-hubs')
   ) {
     return null
   }
@@ -1357,6 +1358,170 @@ export async function handleEventApi(request, env, url, h) {
             incoming: r.to_profile_id === profile.id
           }
         })
+      })
+    }
+  }
+
+  // ----- super admin event hubs -----
+
+  if (pathname === '/api/admin/event-hubs' && method === 'GET') {
+    const gate = await h.requireStaff(env, request, { roles: ['admin'] })
+    if (gate.error) return gate.error
+    const [events, organizers, attendees, invites] = await Promise.all([
+      sb(env, 'event_hubs?deleted=eq.false&select=*&order=starts_at.desc'),
+      sb(env, 'event_organizers?select=id,event_id,profile_id,email,name,status,created_at&order=created_at.desc'),
+      sb(env, 'event_attendees?select=id,event_id,profile_status'),
+      sb(env, 'event_invites?select=id,event_id,kind,status,email')
+    ])
+    const organizersByEvent = {}
+    for (const row of organizers || []) {
+      if (!organizersByEvent[row.event_id]) organizersByEvent[row.event_id] = []
+      organizersByEvent[row.event_id].push({
+        id: row.id,
+        name: row.name || '',
+        email: row.email || '',
+        status: row.status || '',
+        profileId: row.profile_id || ''
+      })
+    }
+    const countBy = (rows) => {
+      const map = {}
+      for (const row of rows || []) {
+        const id = row.event_id
+        if (!id) continue
+        map[id] = (map[id] || 0) + 1
+      }
+      return map
+    }
+    const attendeeCounts = countBy(attendees)
+    const inviteCounts = countBy(invites)
+    const pendingCounts = countBy((invites || []).filter((row) => row.status === 'pending' || row.status === 'sent'))
+    return json({
+      ok: true,
+      inviteOnly: true,
+      manageOrigin: EVENTS_ORIGIN,
+      totals: {
+        events: (events || []).length,
+        organizers: (organizers || []).length,
+        attendees: (attendees || []).length,
+        invites: (invites || []).length,
+        pendingInvites: (invites || []).filter((row) => row.status === 'pending' || row.status === 'sent').length
+      },
+      events: (events || []).map((row) => ({
+        ...eventPublic(row),
+        attendeeCount: attendeeCounts[row.id] || 0,
+        organizerCount: (organizersByEvent[row.id] || []).length,
+        inviteCount: inviteCounts[row.id] || 0,
+        pendingInviteCount: pendingCounts[row.id] || 0,
+        organizers: organizersByEvent[row.id] || [],
+        manageUrl: `${EVENTS_ORIGIN}/admin/events/${encodeURIComponent(row.id)}`
+      }))
+    })
+  }
+
+  if (pathname === '/api/admin/event-hubs' && method === 'POST') {
+    const gate = await h.requireStaff(env, request, { roles: ['admin'] })
+    if (gate.error) return gate.error
+    const body = await readJson(request)
+    const name = String(body?.name || '').trim()
+    if (!name) return bad('Name required')
+    const id = uid('evt')
+    const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || id
+    const row = {
+      id,
+      slug: `${slugBase}-${id.slice(-6)}`,
+      name,
+      venue: String(body?.venue || '').trim(),
+      date_label: String(body?.dateLabel || '').trim(),
+      blurb: String(body?.blurb || '').trim(),
+      image_url: String(body?.imageUrl || '').trim(),
+      status: body?.status === 'published' ? 'published' : 'draft',
+      starts_at: body?.startsAt || null,
+      ends_at: body?.endsAt || null
+    }
+    await sb(env, 'event_hubs', { method: 'POST', prefer: 'return=minimal', body: row })
+    return json({ ok: true, event: eventPublic(row) })
+  }
+
+  const adminHubMatch = pathname.match(/^\/api\/admin\/event-hubs\/([^/]+)(?:\/(organizers))?$/)
+  if (adminHubMatch) {
+    const gate = await h.requireStaff(env, request, { roles: ['admin'] })
+    if (gate.error) return gate.error
+    const event = await loadEvent(decodeURIComponent(adminHubMatch[1]))
+    if (!event || event.deleted) return bad('Event not found', 404)
+    const section = adminHubMatch[2] || ''
+
+    if (!section && method === 'PUT') {
+      const body = await readJson(request)
+      const patch = { updated_at: new Date().toISOString() }
+      if (body.name !== undefined) patch.name = String(body.name || '').trim()
+      if (body.venue !== undefined) patch.venue = String(body.venue || '').trim()
+      if (body.dateLabel !== undefined) patch.date_label = String(body.dateLabel || '').trim()
+      if (body.status !== undefined && ['draft', 'published', 'archived'].includes(body.status)) {
+        patch.status = body.status
+      }
+      await sb(env, `event_hubs?id=eq.${encodeURIComponent(event.id)}`, {
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: patch
+      })
+      return json({ ok: true, event: eventPublic({ ...event, ...patch }) })
+    }
+
+    if (section === 'organizers' && method === 'POST') {
+      const body = await readJson(request)
+      const email = normalizeEmail(body?.email)
+      if (!email) return bad('Email required')
+      const hits = await findProfilesByEmailOrPhone(email, '')
+      const token = uid('inv')
+      const row = {
+        id: uid('eorg'),
+        event_id: event.id,
+        profile_id: hits[0]?.id || null,
+        email,
+        name: String(body?.name || '').trim(),
+        invite_token: token,
+        status: hits[0] ? 'active' : 'invited'
+      }
+      try {
+        await sb(env, 'event_organizers', { method: 'POST', prefer: 'return=minimal', body: row })
+      } catch {
+        return bad('That organizer is already invited to this event')
+      }
+      await sb(env, 'event_invites', {
+        method: 'POST',
+        prefer: 'return=minimal',
+        body: {
+          id: uid('einv'),
+          event_id: event.id,
+          email,
+          token,
+          kind: 'organizer',
+          status: 'pending',
+          sms_status: 'deferred'
+        }
+      })
+      try {
+        await sendInviteEmail({
+          email,
+          name: row.name,
+          eventName: event.name,
+          token,
+          existingAccount: Boolean(hits[0])
+        })
+      } catch {
+        /* invite row still created */
+      }
+      return json({
+        ok: true,
+        organizer: {
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          status: row.status,
+          profileId: row.profile_id || ''
+        },
+        inviteUrl: `${EVENTS_ORIGIN}/login`
       })
     }
   }

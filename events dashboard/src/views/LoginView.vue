@@ -28,7 +28,7 @@ async function submit() {
 <template>
   <main class="wrap narrow">
     <h1>Events admin</h1>
-    <p class="muted">Staff and invited organizers manage events here. Cards and the current admin stay on their existing hosts.</p>
+    <p class="muted">Invite-only access for event organizers and event admins. Manage the events you were invited to. Super admin stays on admin.tapnam.com.</p>
     <div class="row" style="margin:16px 0;">
       <button class="btn" :class="{ secondary: mode !== 'staff' }" type="button" @click="mode = 'staff'">Staff</button>
       <button class="btn" :class="{ secondary: mode !== 'organizer' }" type="button" @click="mode = 'organizer'">Organizer</button>

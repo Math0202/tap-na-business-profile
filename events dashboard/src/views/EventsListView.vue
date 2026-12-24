@@ -52,13 +52,14 @@ onMounted(load)
     <div class="row" style="justify-content:space-between;">
       <div>
         <h1>Events</h1>
-        <p class="muted">Admin only. Attendees see events in the Tap-na app.</p>
+        <p class="muted">Invite only. Organizers and event admins manage their events here. Attendees see events in the Tap-na app.</p>
       </div>
       <button class="btn secondary" @click="logout">Logout</button>
     </div>
     <p v-if="error" class="muted">{{ error }}</p>
     <div v-if="session?.kind === 'staff'" class="card" style="margin-bottom:16px;">
       <h3>Create event</h3>
+      <p class="muted">Create events here or from the Super admin Events tab. Organizer access stays invite only.</p>
       <label>Name</label>
       <input v-model="name" />
       <label>Venue</label>

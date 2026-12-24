@@ -25,7 +25,11 @@ import {
   apiAdminListTeamMembers,
   apiAdminAddTeamMember,
   apiAdminUpdateTeamMember,
-  apiAdminDeleteTeamMember
+  apiAdminDeleteTeamMember,
+  apiAdminEventHubs,
+  apiAdminCreateEventHub,
+  apiAdminUpdateEventHub,
+  apiAdminInviteEventOrganizer
 } from '../lib/api'
 import { personalTypeLabel, memberStatusLabel, PERSONAL_TYPES } from '../lib/teamRoles'
 import { CARD_ID_LABEL, CARD_ID_HINT } from '../lib/cardLabels'
@@ -72,10 +76,20 @@ const usageError = ref('')
 const usageData = ref(null)
 const usageUnusedOnly = ref(false)
 const usageExpandedId = ref('')
+const eventHubs = ref([])
+const eventTotals = ref({ events: 0, organizers: 0, attendees: 0, invites: 0, pendingInvites: 0 })
+const eventQuery = ref('')
+const eventForm = ref({ name: '', venue: '', dateLabel: '' })
+const eventSaving = ref(false)
+const eventNotice = ref('')
+const expandedEventId = ref('')
+const organizerForm = ref({ name: '', email: '' })
+const organizerSaving = ref(false)
 
 const panels = [
   { id: 'profiles', label: 'Profiles', icon: 'group' },
   { id: 'teams', label: 'Groups', icon: 'groups' },
+  { id: 'events', label: 'Events', icon: 'event' },
   { id: 'usage', label: 'Usage', icon: 'touch_app' },
   { id: 'analytics', label: 'Analytics', icon: 'monitoring' },
   { id: 'log', label: 'Log', icon: 'history' },
@@ -131,8 +145,7 @@ const newMemberSharing = ref({
 })
 
 function panelFromRoute() {
-  let p = String(route.query.panel || 'profiles').toLowerCase()
-  if (p === 'events') p = 'usage'
+  const p = String(route.query.panel || 'profiles').toLowerCase()
   return panels.some((x) => x.id === p) ? p : 'profiles'
 }
 
@@ -157,6 +170,14 @@ async function refresh() {
         appTotals.value = res.data.appTotals || { accounts: 0, contacts: 0, notes: 0, actions: 0 }
       } else {
         loadError.value = res.error || 'Could not load live data'
+      }
+    } else if (panel.value === 'events') {
+      const res = await apiAdminEventHubs()
+      if (res.ok && res.data?.ok) {
+        eventHubs.value = res.data.events || []
+        eventTotals.value = res.data.totals || { events: 0, organizers: 0, attendees: 0, invites: 0, pendingInvites: 0 }
+      } else {
+        loadError.value = res.error || 'Could not load events'
       }
     } else if (panel.value === 'teams') {
       teamsLoading.value = true
@@ -536,6 +557,76 @@ function viewPath(p) {
 function appViewUrl(p) {
   const slug = String(p?.appSlug || '').trim()
   return slug ? `https://app.tapnam.com/p/${encodeURIComponent(slug)}` : ''
+}
+
+const filteredEvents = computed(() => {
+  const q = eventQuery.value.trim().toLowerCase()
+  if (!q) return eventHubs.value
+  return eventHubs.value.filter((event) =>
+    [event.name, event.venue, event.dateLabel, event.status, event.slug]
+      .join(' ')
+      .toLowerCase()
+      .includes(q)
+  )
+})
+
+async function createEventHub() {
+  if (!eventForm.value.name.trim() || eventSaving.value) return
+  eventSaving.value = true
+  eventNotice.value = ''
+  try {
+    const res = await apiAdminCreateEventHub({
+      name: eventForm.value.name,
+      venue: eventForm.value.venue,
+      dateLabel: eventForm.value.dateLabel,
+      status: 'draft'
+    })
+    if (!res.ok) {
+      eventNotice.value = res.error || 'Could not create event'
+      return
+    }
+    eventForm.value = { name: '', venue: '', dateLabel: '' }
+    eventNotice.value = 'Event created as a draft. Invite organizers so they can manage it.'
+    await refresh()
+  } finally {
+    eventSaving.value = false
+  }
+}
+
+async function setEventStatus(event, status) {
+  const res = await apiAdminUpdateEventHub(event.id, { status })
+  if (!res.ok) {
+    eventNotice.value = res.error || 'Could not update event'
+    return
+  }
+  await refresh()
+}
+
+function toggleEvent(id) {
+  expandedEventId.value = expandedEventId.value === id ? '' : id
+  organizerForm.value = { name: '', email: '' }
+}
+
+async function inviteOrganizer(event) {
+  if (!organizerForm.value.email.trim() || organizerSaving.value) return
+  organizerSaving.value = true
+  eventNotice.value = ''
+  try {
+    const res = await apiAdminInviteEventOrganizer(event.id, {
+      name: organizerForm.value.name,
+      email: organizerForm.value.email
+    })
+    if (!res.ok) {
+      eventNotice.value = res.error || 'Could not invite organizer'
+      return
+    }
+    organizerForm.value = { name: '', email: '' }
+    eventNotice.value = `Organizer invited. They manage this event at ${res.data?.inviteUrl || 'https://events.tapnam.com/login'}`
+    await refresh()
+    expandedEventId.value = event.id
+  } finally {
+    organizerSaving.value = false
+  }
 }
 
 function formatDate(iso) {
@@ -1003,7 +1094,7 @@ onMounted(() => {
         <BrandMark size="sm" class="mb-2" />
         <h1 class="text-2xl font-bold tracking-tight mt-1">Admin dashboard</h1>
         <p class="text-gray-400 text-sm mt-1">
-          Live overview, audit log, errors, and deleted sales records
+          Live overview, events, audit log, errors, and deleted sales records
         </p>
         <div class="flex flex-wrap gap-2 mt-4">
           <button
@@ -1431,6 +1522,152 @@ onMounted(() => {
                 @click="deleteTeam(t)"
               >
                 <span class="material-symbols-outlined text-[16px]">delete</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Events panel -->
+      <section v-else-if="panel === 'events'" class="mb-8 space-y-4">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-gray-400">Events</h2>
+            <p class="text-xs text-gray-500 mt-1">
+              Super admin overview. Event organizers and event admins manage their own events on events.tapnam.com. Access is invite only.
+            </p>
+          </div>
+        </div>
+
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">Events</p>
+            <p class="text-2xl font-bold mt-1">{{ eventTotals.events || 0 }}</p>
+          </div>
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">Organizers</p>
+            <p class="text-2xl font-bold mt-1">{{ eventTotals.organizers || 0 }}</p>
+          </div>
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">Attendees</p>
+            <p class="text-2xl font-bold mt-1">{{ eventTotals.attendees || 0 }}</p>
+          </div>
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">Invites</p>
+            <p class="text-2xl font-bold mt-1">{{ eventTotals.invites || 0 }}</p>
+          </div>
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">Pending</p>
+            <p class="text-2xl font-bold mt-1 text-amber-200">{{ eventTotals.pendingInvites || 0 }}</p>
+          </div>
+        </section>
+
+        <div class="card-item-bg rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-semibold">Create event</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input v-model="eventForm.name" class="field-input" placeholder="Event name">
+            <input v-model="eventForm.venue" class="field-input" placeholder="Venue">
+            <input v-model="eventForm.dateLabel" class="field-input" placeholder="Dates">
+          </div>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white text-black text-xs font-bold hover:bg-gray-100 disabled:opacity-40"
+            :disabled="eventSaving || !eventForm.name.trim()"
+            @click="createEventHub"
+          >
+            {{ eventSaving ? 'Creating…' : 'Create draft event' }}
+          </button>
+          <p v-if="eventNotice" class="text-xs text-gray-400">{{ eventNotice }}</p>
+        </div>
+
+        <div class="card-item-bg rounded-2xl p-3">
+          <input
+            v-model="eventQuery"
+            type="search"
+            class="field-input w-full"
+            placeholder="Search events by name, venue, or status…"
+          >
+        </div>
+
+        <div v-if="loading" class="card-item-bg rounded-2xl p-6 text-sm text-gray-400 text-center">
+          Loading events…
+        </div>
+        <div v-else-if="loadError" class="card-item-bg rounded-2xl p-6 text-sm text-amber-300">
+          {{ loadError }}
+        </div>
+        <div v-else-if="!filteredEvents.length" class="card-item-bg rounded-2xl p-6 text-sm text-gray-400">
+          No events match this search.
+        </div>
+        <div v-else class="space-y-3">
+          <article
+            v-for="event in filteredEvents"
+            :key="event.id"
+            class="card-item-bg rounded-2xl p-4 space-y-3"
+          >
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div class="min-w-0">
+                <h3 class="text-base font-bold truncate">{{ event.name }}</h3>
+                <p class="text-xs text-gray-500 mt-1">{{ event.venue || 'No venue' }} · {{ event.dateLabel || 'No dates' }}</p>
+                <p class="text-[11px] text-gray-500 mt-1">
+                  {{ event.attendeeCount || 0 }} attendees · {{ event.organizerCount || 0 }} organizers · {{ event.pendingInviteCount || 0 }} pending invites
+                </p>
+              </div>
+              <span class="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-white/10 text-gray-200">
+                {{ event.status }}
+              </span>
+            </div>
+            <div class="flex gap-2 flex-wrap">
+              <button
+                type="button"
+                class="px-3 py-2 rounded-full text-xs font-semibold border border-[var(--border)] hover:text-white"
+                @click="toggleEvent(event.id)"
+              >
+                {{ expandedEventId === event.id ? 'Hide' : 'Organizers' }}
+              </button>
+              <button
+                v-if="event.status !== 'published'"
+                type="button"
+                class="px-3 py-2 rounded-full text-xs font-semibold bg-white text-black"
+                @click="setEventStatus(event, 'published')"
+              >
+                Publish
+              </button>
+              <button
+                v-if="event.status === 'published'"
+                type="button"
+                class="px-3 py-2 rounded-full text-xs font-semibold border border-[var(--border)] hover:text-white"
+                @click="setEventStatus(event, 'archived')"
+              >
+                Archive
+              </button>
+              <a
+                :href="event.manageUrl"
+                target="_blank"
+                rel="noopener"
+                class="px-3 py-2 rounded-full text-xs font-semibold border border-[var(--border)] no-underline hover:text-white"
+              >
+                Open event admin
+              </a>
+            </div>
+            <div v-if="expandedEventId === event.id" class="space-y-3 pt-1">
+              <p class="text-xs text-gray-500">Invite an organizer or event admin. They sign in on events.tapnam.com and only see events they were invited to.</p>
+              <div v-if="!(event.organizers || []).length" class="text-xs text-gray-500">No organizers invited yet.</div>
+              <ul v-else class="space-y-1">
+                <li v-for="org in event.organizers" :key="org.id" class="text-xs text-gray-300">
+                  {{ org.name || 'Organizer' }} · {{ org.email }} · {{ org.status }}
+                </li>
+              </ul>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input v-model="organizerForm.name" class="field-input" placeholder="Organizer name">
+                <input v-model="organizerForm.email" class="field-input" placeholder="Organizer email">
+              </div>
+              <button
+                type="button"
+                class="px-4 py-2.5 rounded-full bg-white text-black text-xs font-bold disabled:opacity-40"
+                :disabled="organizerSaving || !organizerForm.email.trim()"
+                @click="inviteOrganizer(event)"
+              >
+                {{ organizerSaving ? 'Inviting…' : 'Invite organizer' }}
               </button>
             </div>
           </article>
