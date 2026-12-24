@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
 import '../home/card_preview_sheet.dart';
+import 'card_web_fallback_page.dart';
 import 'contact_store.dart';
 import 'contacts_api.dart';
 import 'saved_contact.dart';
@@ -30,11 +30,19 @@ String webCardUrlForSlug(String slug) {
   return '${AppConstants.appPublicOrigin}/p/${Uri.encodeComponent(code)}';
 }
 
-Future<void> openWebCardFallback(String slug, {String url = ''}) async {
+Future<void> openWebCardFallback(
+  BuildContext context,
+  String slug, {
+  String url = '',
+}) async {
   final target = url.trim().isNotEmpty ? url.trim() : webCardUrlForSlug(slug);
   final uri = Uri.tryParse(target);
-  if (uri == null) return;
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (uri == null || !context.mounted) return;
+  await Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      builder: (_) => CardWebFallbackPage(url: uri.toString()),
+    ),
+  );
 }
 
 Future<LeadExchangeResult> exchangeLeadFromSlug(
@@ -125,8 +133,8 @@ Future<void> openLeadExchange(
     return;
   }
   if (result.handoffUrl.isNotEmpty || result.error.isNotEmpty) {
-    await openWebCardFallback(slug, url: result.handoffUrl);
+    await openWebCardFallback(context, slug, url: result.handoffUrl);
     return;
   }
-  await openWebCardFallback(slug);
+  await openWebCardFallback(context, slug);
 }
