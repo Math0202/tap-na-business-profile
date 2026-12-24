@@ -166,10 +166,26 @@ class ContactsApi {
     );
   }
 
-  Future<void> sendLeadMessage(String roomId, String text) async {
-    await _post(
+  Future<LeadMessageNotice> sendLeadMessage(String roomId, String text) async {
+    final json = await _post(
       '/api/app/lead-rooms/${Uri.encodeComponent(roomId)}/messages',
       {'text': text},
+    );
+    return LeadMessageNotice.fromJson(
+      Map<String, dynamic>.from(json['notice'] as Map? ?? {}),
+    );
+  }
+
+  Future<LeadMessageNotice> sendLeadMessageNotice(
+    String contactId,
+    String text,
+  ) async {
+    final json = await _post(
+      '/api/app/contacts/${Uri.encodeComponent(contactId)}/message-notice',
+      {'text': text},
+    );
+    return LeadMessageNotice.fromJson(
+      Map<String, dynamic>.from(json['notice'] as Map? ?? {}),
     );
   }
 
@@ -364,6 +380,39 @@ class LeadChatRoom {
                 )
                 .toList()
           : const [],
+    );
+  }
+}
+
+class LeadMessageNotice {
+  const LeadMessageNotice({
+    this.channel = '',
+    this.status = '',
+    this.destination = '',
+  });
+
+  final String channel;
+  final String status;
+  final String destination;
+
+  String get confirmation {
+    if (channel == 'email' && status == 'sent') {
+      return 'Email sent. They need to download Tap Na to read and reply.';
+    }
+    if (channel == 'email') {
+      return 'The message was saved, but the email could not be sent.';
+    }
+    if (channel == 'sms') {
+      return 'SMS is still in draft, so the text was saved and not sent.';
+    }
+    return 'Message saved.';
+  }
+
+  factory LeadMessageNotice.fromJson(Map<String, dynamic> json) {
+    return LeadMessageNotice(
+      channel: '${json['channel'] ?? ''}',
+      status: '${json['status'] ?? ''}',
+      destination: '${json['destination'] ?? ''}',
     );
   }
 }

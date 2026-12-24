@@ -1,7 +1,11 @@
 /**
  * Lead messaging for Tap Na profiles.
  * Rooms are created when someone messages a lead who also has an account.
+ * Leads with an email get a download notice. Phone-only leads get a draft SMS.
  */
+
+const APP_DOWNLOAD_URL = 'https://play.google.com/store/apps/details?id=com.tapna.app'
+const APP_WEB_URL = 'https://app.tapnam.com'
 
 function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase()
@@ -9,6 +13,28 @@ function normalizeEmail(value) {
 
 function escapeIlike(value) {
   return String(value || '').replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+}
+
+function noticeCopy(senderName) {
+  const who = String(senderName || 'Someone').trim() || 'Someone'
+  const text =
+    `${who} sent you a message on Tap Na. Download the Tap Na app to read and reply. ` +
+    `Android: ${APP_DOWNLOAD_URL} Web: ${APP_WEB_URL}`
+  const html =
+    `<p>Hi there,</p>` +
+    `<p>${escapeHtml(who)} sent you a message on Tap Na.</p>` +
+    `<p>Download the Tap Na app to read and reply to it.</p>` +
+    `<p><a href="${APP_DOWNLOAD_URL}">Download Tap Na for Android</a></p>` +
+    `<p>You can also open <a href="${APP_WEB_URL}">${APP_WEB_URL}</a>.</p>`
+  return { who, text, html, subject: `${who} sent you a message on Tap Na` }
+}
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 async function loadOwnedContact(sb, env, profileId, contactId) {
@@ -130,31 +156,93 @@ async function ensureRecipientLead(sb, env, uid, recipient, sender) {
   })
 }
 
-async function notifyLeadMessage(h, env, recipient, sender, preview) {
-  if (!recipient?.id || !h.sendCloudflareEmail) return
-  const to = String(recipient.email || recipient.login_email || '').trim()
-  if (!to) return
-  const who = String(sender?.name || 'Someone').trim() || 'Someone'
-  const text = String(preview || '').trim().slice(0, 180)
-  try {
-    await h.sendCloudflareEmail(env, {
-      to,
-      silentSkip: true,
-      subject: `${who} sent you a message on tap-na`,
-      html: `<p>Hi ${recipient.name || 'there'},</p><p>${who} sent you a message.</p><p>${text}</p><p>Open the Tap-na app, go to Leads, and reply.</p>`,
-      text: `${who} sent you a message: ${text}. Open the Tap-na app to reply.`
-    })
-  } catch {
-    /* non-fatal */
+function leadEmail(contact, peer) {
+  return String(contact?.email || peer?.email || peer?.login_email || '').trim()
+}
+
+function leadPhone(contact, peer) {
+  return String(contact?.phone || peer?.phone || '').trim()
+}
+
+async function recordNotice(h, env, row) {
+  await h.sb(env, 'lead_message_notices', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: row
+  })
+}
+
+async function notifyLeadAboutMessage(h, env, { sender, contact, peer, roomId = '', messageText = '' }) {
+  const email = leadEmail(contact, peer)
+  const phone = leadPhone(contact, peer)
+  const copy = noticeCopy(sender?.name)
+  const base = {
+    from_profile_id: sender.id,
+    contact_id: String(contact?.id || ''),
+    room_id: roomId,
+    body: copy.text,
+    message_body: String(messageText || '').trim().slice(0, 2000)
   }
+
+  if (email) {
+    const notice = {
+      id: h.uid('lnt'),
+      ...base,
+      channel: 'email',
+      destination: email,
+      status: 'failed',
+      detail: ''
+    }
+    try {
+      if (!h.sendCloudflareEmail) throw new Error('Email is not configured')
+      const result = await h.sendCloudflareEmail(env, {
+        to: email,
+        silentSkip: true,
+        subject: copy.subject,
+        html: copy.html,
+        text: copy.text
+      })
+      notice.status = result?.skipped ? 'skipped' : 'sent'
+      notice.detail = result?.skipped ? String(result.reason || 'skipped') : ''
+    } catch (err) {
+      notice.status = 'failed'
+      notice.detail = String(err?.message || 'Email failed').slice(0, 300)
+    }
+    await recordNotice(h, env, notice)
+    return {
+      channel: 'email',
+      status: notice.status,
+      destination: email
+    }
+  }
+
+  if (phone) {
+    const notice = {
+      id: h.uid('lnt'),
+      ...base,
+      channel: 'sms',
+      destination: phone,
+      status: 'draft',
+      detail: 'SMS is still in draft mode'
+    }
+    await recordNotice(h, env, notice)
+    return {
+      channel: 'sms',
+      status: 'draft',
+      destination: phone
+    }
+  }
+
+  return { channel: '', status: 'skipped', destination: '' }
 }
 
 export async function handleLeadChatApi(request, env, url, h) {
   const { pathname } = url
   const method = request.method
   const contactChat = pathname.match(/^\/api\/app\/contacts\/([^/]+)\/chat$/)
+  const contactNotice = pathname.match(/^\/api\/app\/contacts\/([^/]+)\/message-notice$/)
   const roomMatch = pathname.match(/^\/api\/app\/lead-rooms\/([^/]+)(?:\/(messages))?$/)
-  if (!contactChat && !roomMatch) return null
+  if (!contactChat && !contactNotice && !roomMatch) return null
 
   const profile = await h.getSessionProfile(env, request)
   if (!profile) return h.bad('Unauthorized', 401)
@@ -179,6 +267,26 @@ export async function handleLeadChatApi(request, env, url, h) {
     await ensureRecipientLead(h.sb, env, h.uid, peer, profile)
     const messages = await loadMessages(h.sb, env, room.id, profile.id)
     return h.json({ ok: true, room: serializeRoom(room, profile, peer, messages) })
+  }
+
+  if (contactNotice && method === 'POST') {
+    const contactId = decodeURIComponent(contactNotice[1])
+    const contact = await loadOwnedContact(h.sb, env, profile.id, contactId)
+    if (!contact) return h.bad('Lead not found', 404)
+    const body = await h.readJson(request)
+    const text = String(body?.text || '').trim()
+    if (!text) return h.bad('Message required')
+    if (text.length > 2000) return h.bad('Message is too long')
+    if (!leadEmail(contact, null) && !leadPhone(contact, null)) {
+      return h.bad('Add an email or phone number to message this lead')
+    }
+    const notice = await notifyLeadAboutMessage(h, env, {
+      sender: profile,
+      contact,
+      peer: null,
+      messageText: text
+    })
+    return h.json({ ok: true, notice })
   }
 
   if (roomMatch && method === 'GET' && !roomMatch[2]) {
@@ -209,10 +317,6 @@ export async function handleLeadChatApi(request, env, url, h) {
     if (!text) return h.bad('Message required')
     if (text.length > 2000) return h.bad('Message is too long')
 
-    const prior = await h.sb(
-      env,
-      `lead_messages?room_id=eq.${encodeURIComponent(room.id)}&select=id&limit=1`
-    )
     const msg = {
       id: h.uid('lmsg'),
       room_id: room.id,
@@ -229,11 +333,11 @@ export async function handleLeadChatApi(request, env, url, h) {
     const peerId = room.from_profile_id === profile.id ? room.to_profile_id : room.from_profile_id
     const peer = await loadProfile(h.sb, env, peerId)
     if (peer) await ensureRecipientLead(h.sb, env, h.uid, peer, profile)
-    if (!prior?.[0] && peer) await notifyLeadMessage(h, env, peer, profile, text)
 
     return h.json({
       ok: true,
-      message: { id: msg.id, text, fromMe: true, sentAt: new Date().toISOString() }
+      message: { id: msg.id, text, fromMe: true, sentAt: new Date().toISOString() },
+      notice: { channel: '', status: 'skipped', destination: '' }
     })
   }
 

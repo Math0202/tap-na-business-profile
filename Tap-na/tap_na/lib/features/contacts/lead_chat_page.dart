@@ -67,12 +67,17 @@ class _LeadChatPageState extends State<LeadChatPage> {
     if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
-      await _api.sendLeadMessage(_room.id, text);
+      final notice = await _api.sendLeadMessage(_room.id, text);
       _controller.clear();
       final next = await _api.fetchLeadChat(_room.id);
       if (!mounted) return;
       setState(() => _room = next);
       _jumpToEnd();
+      if (notice.channel.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(notice.confirmation)),
+        );
+      }
     } on ContactsApiException catch (err) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

@@ -589,18 +589,6 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
   }
 
   Future<void> _composeLeadMessage(SavedContact contact) async {
-    final phone = contact.phone.trim();
-    final email = contact.email.trim();
-    if (phone.isEmpty && email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Add a phone number or email to message this lead.'),
-        ),
-      );
-      return;
-    }
-
-    final controller = TextEditingController();
     final text = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -609,83 +597,20 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
-        final muted = AppConstants.textSecondaryColor(context);
-        final bottom = MediaQuery.viewInsetsOf(context).bottom;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Message ${contact.displayName}',
-                style: TextStyle(
-                  color: AppConstants.textColor(context),
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                phone.isNotEmpty
-                    ? 'This lead is not on Tap Na yet. Send it by text or WhatsApp.'
-                    : 'This lead is not on Tap Na yet. Send it by email.',
-                style: TextStyle(color: muted, fontSize: 13),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                minLines: 3,
-                maxLines: 5,
-                style: TextStyle(color: AppConstants.textColor(context)),
-                decoration: InputDecoration(
-                  hintText: 'Write a message…',
-                  hintStyle: TextStyle(color: muted),
-                  filled: true,
-                  fillColor: AppConstants.cardColor(context),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.black,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: () => Navigator.pop(context, controller.text.trim()),
-                child: const Text('Send message'),
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (context) => _LeadMessageComposer(contact: contact),
     );
-    controller.dispose();
     if (text == null || text.isEmpty || !mounted) return;
 
-    final digits = contact.whatsappNumber;
-    final uri = phone.isNotEmpty
-        ? Uri.parse(
-            'https://wa.me/${digits.replaceAll('+', '')}?text=${Uri.encodeComponent(text)}',
-          )
-        : Uri(
-            scheme: 'mailto',
-            path: email,
-            queryParameters: {'body': text},
-          );
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
+      final notice = await _api.sendLeadMessageNotice(contact.id, text);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open a message app.')),
+        SnackBar(content: Text(notice.confirmation)),
+      );
+    } on ContactsApiException catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.message)),
       );
     }
   }
@@ -2326,6 +2251,89 @@ class _ContactLinkRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _LeadMessageComposer extends StatefulWidget {
+  const _LeadMessageComposer({required this.contact});
+
+  final SavedContact contact;
+
+  @override
+  State<_LeadMessageComposer> createState() => _LeadMessageComposerState();
+}
+
+class _LeadMessageComposerState extends State<_LeadMessageComposer> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final contact = widget.contact;
+    final phone = contact.phone.trim();
+    final email = contact.email.trim();
+    final muted = AppConstants.textSecondaryColor(context);
+    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Message ${contact.displayName}',
+            style: TextStyle(
+              color: AppConstants.textColor(context),
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            email.isNotEmpty
+                ? 'We will email this lead that someone sent them a message on Tap Na. They need to download the app to read and reply.'
+                : phone.isNotEmpty
+                ? 'This lead only has a phone number. SMS is still in draft, so the text will be saved and not sent yet.'
+                : 'If this lead has an email, we will send a download notice. If only a phone number is saved, the SMS stays in draft.',
+            style: TextStyle(color: muted, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            minLines: 3,
+            maxLines: 5,
+            style: TextStyle(color: AppConstants.textColor(context)),
+            decoration: InputDecoration(
+              hintText: 'Write a message…',
+              hintStyle: TextStyle(color: muted),
+              filled: true,
+              fillColor: AppConstants.cardColor(context),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: Colors.black,
+              minimumSize: const Size.fromHeight(48),
+              shape: const StadiumBorder(),
+            ),
+            onPressed: () => Navigator.pop(context, _controller.text.trim()),
+            child: const Text('Send message'),
+          ),
+        ],
       ),
     );
   }
