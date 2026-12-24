@@ -109,6 +109,7 @@ Future<LeadExchangeResult> exchangeLeadFromSlug(
       bannerUrl: snap.bannerUrl,
       photoUrl: snap.photoUrl,
       enrichmentStatus: snap.status.isEmpty ? 'confirmed' : snap.status,
+      peerProfileId: snap.peerProfileId,
     );
     await ContactStore.instance.upsertRemote(contact);
     ProfileData? profile;

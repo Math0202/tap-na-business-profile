@@ -26,6 +26,7 @@ import {
   displayLogoUrl
 } from './companies.js'
 import { handleEventApi, ensureAppShareSlug } from './event_hub.js'
+import { handleLeadChatApi } from './lead_chat.js'
 
 const SLUG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const TABLE_ORIGIN = 'https://tapnam.com'
@@ -5940,6 +5941,19 @@ async function handleApi(request, env, url, ctx) {
       publicProfile
     })
     if (eventRes) return eventRes
+  }
+
+  {
+    const leadChatRes = await handleLeadChatApi(request, env, url, {
+      json,
+      bad,
+      readJson,
+      sb,
+      uid,
+      getSessionProfile,
+      sendCloudflareEmail
+    })
+    if (leadChatRes) return leadChatRes
   }
 
   if (pathname === '/api/staff/login' && method === 'POST') {

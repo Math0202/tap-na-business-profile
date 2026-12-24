@@ -223,6 +223,7 @@ class SavedContact {
     this.enrichmentStage = '',
     this.enrichment = const ContactEnrichment(),
     this.tags = const [],
+    this.peerProfileId = '',
   });
 
   final String id;
@@ -251,6 +252,7 @@ class SavedContact {
   final String enrichmentStage;
   final ContactEnrichment enrichment;
   final List<String> tags;
+  final String peerProfileId;
 
   String get displayName {
     final trimmed = name.trim();
@@ -330,6 +332,7 @@ class SavedContact {
     String? enrichmentStage,
     ContactEnrichment? enrichment,
     List<String>? tags,
+    String? peerProfileId,
     bool clearPhoto = false,
     bool clearCardImage = false,
     bool clearAudio = false,
@@ -368,6 +371,7 @@ class SavedContact {
       enrichmentStage: enrichmentStage ?? this.enrichmentStage,
       enrichment: enrichment ?? this.enrichment,
       tags: tags ?? this.tags,
+      peerProfileId: peerProfileId ?? this.peerProfileId,
     );
   }
 
@@ -399,6 +403,7 @@ class SavedContact {
       'enrichmentStage': enrichmentStage,
       'enrichment': enrichment.toJson(),
       'tags': tags,
+      'peerProfileId': peerProfileId,
     };
   }
 
@@ -442,6 +447,11 @@ class SavedContact {
           .map((item) => item.toString().trim())
           .where((item) => item.isNotEmpty)
           .toList(),
+      peerProfileId:
+          (json['peerProfileId'] as String? ??
+                  json['peer_profile_id'] as String? ??
+                  '')
+              .trim(),
     );
   }
 }

@@ -1535,6 +1535,8 @@ export function serializeContactRow(row, env = null) {
   return {
     id: row.id,
     profileId: row.profile_id,
+    peerProfileId: row.peer_profile_id || '',
+    leadSource: row.lead_source || '',
     name: row.name || '',
     phone: row.phone || '',
     email: row.email || '',

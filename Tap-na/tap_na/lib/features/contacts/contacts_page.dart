@@ -187,6 +187,9 @@ class _ContactsPageState extends State<ContactsPage> {
             enrichmentStage: snap.enrichmentStage,
             enrichment: snap.enrichment,
             tags: existing?.tags ?? const [],
+            peerProfileId: snap.peerProfileId.isNotEmpty
+                ? snap.peerProfileId
+                : (existing?.peerProfileId ?? ''),
           ),
         );
       }

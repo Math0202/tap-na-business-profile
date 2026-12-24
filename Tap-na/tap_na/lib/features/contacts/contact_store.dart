@@ -122,6 +122,9 @@ class ContactStore extends ChangeNotifier {
         audioPath: contact.audioPath ?? existing.audioPath,
         logoPath: contact.logoPath ?? existing.logoPath,
         bannerPath: contact.bannerPath ?? existing.bannerPath,
+        peerProfileId: contact.peerProfileId.isNotEmpty
+            ? contact.peerProfileId
+            : existing.peerProfileId,
       );
     }
     _contacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));

@@ -147,6 +147,32 @@ class ContactsApi {
     );
   }
 
+  Future<LeadChatRoom> openLeadChat(String contactId) async {
+    final json = await _post(
+      '/api/app/contacts/${Uri.encodeComponent(contactId)}/chat',
+      {},
+    );
+    return LeadChatRoom.fromJson(
+      Map<String, dynamic>.from(json['room'] as Map? ?? {}),
+    );
+  }
+
+  Future<LeadChatRoom> fetchLeadChat(String roomId) async {
+    final json = await _get(
+      '/api/app/lead-rooms/${Uri.encodeComponent(roomId)}',
+    );
+    return LeadChatRoom.fromJson(
+      Map<String, dynamic>.from(json['room'] as Map? ?? {}),
+    );
+  }
+
+  Future<void> sendLeadMessage(String roomId, String text) async {
+    await _post(
+      '/api/app/lead-rooms/${Uri.encodeComponent(roomId)}/messages',
+      {'text': text},
+    );
+  }
+
   Future<Map<String, dynamic>> _post(
     String path,
     Map<String, dynamic> body,
@@ -211,6 +237,7 @@ class ContactEnrichmentSnapshot {
     this.error = '',
     this.createdAt = '',
     this.updatedAt = '',
+    this.peerProfileId = '',
   });
 
   final String id;
@@ -233,6 +260,7 @@ class ContactEnrichmentSnapshot {
   final String error;
   final String createdAt;
   final String updatedAt;
+  final String peerProfileId;
 
   factory ContactEnrichmentSnapshot.fromJson(Map<String, dynamic> json) {
     final enrichmentMap = json['enrichment'] is Map
@@ -272,6 +300,70 @@ class ContactEnrichmentSnapshot {
       updatedAt:
           (json['updatedAt'] as String? ?? json['updated_at'] as String? ?? '')
               .trim(),
+      peerProfileId:
+          (json['peerProfileId'] as String? ??
+                  json['peer_profile_id'] as String? ??
+                  '')
+              .trim(),
+    );
+  }
+}
+
+class LeadChatMessage {
+  const LeadChatMessage({
+    required this.id,
+    required this.text,
+    required this.fromMe,
+    required this.sentAt,
+  });
+
+  final String id;
+  final String text;
+  final bool fromMe;
+  final DateTime sentAt;
+
+  factory LeadChatMessage.fromJson(Map<String, dynamic> json) {
+    return LeadChatMessage(
+      id: '${json['id'] ?? ''}',
+      text: '${json['text'] ?? ''}',
+      fromMe: json['fromMe'] == true,
+      sentAt: DateTime.tryParse('${json['sentAt'] ?? ''}') ?? DateTime.now(),
+    );
+  }
+}
+
+class LeadChatRoom {
+  const LeadChatRoom({
+    required this.id,
+    required this.peerName,
+    required this.peerCompany,
+    required this.peerPhotoUrl,
+    required this.messages,
+  });
+
+  final String id;
+  final String peerName;
+  final String peerCompany;
+  final String peerPhotoUrl;
+  final List<LeadChatMessage> messages;
+
+  factory LeadChatRoom.fromJson(Map<String, dynamic> json) {
+    final raw = json['messages'];
+    return LeadChatRoom(
+      id: '${json['id'] ?? ''}',
+      peerName: '${json['peerName'] ?? ''}',
+      peerCompany: '${json['peerCompany'] ?? ''}',
+      peerPhotoUrl: '${json['peerPhotoUrl'] ?? ''}',
+      messages: raw is List
+          ? raw
+                .whereType<Map>()
+                .map(
+                  (row) => LeadChatMessage.fromJson(
+                    Map<String, dynamic>.from(row),
+                  ),
+                )
+                .toList()
+          : const [],
     );
   }
 }
