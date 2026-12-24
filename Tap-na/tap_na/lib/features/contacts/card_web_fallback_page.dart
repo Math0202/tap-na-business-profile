@@ -14,7 +14,6 @@ class CardWebFallbackPage extends StatefulWidget {
 
 class _CardWebFallbackPageState extends State<CardWebFallbackPage> {
   late final WebViewController _controller;
-  bool _loaded = false;
 
   @override
   void initState() {
@@ -24,14 +23,6 @@ class _CardWebFallbackPageState extends State<CardWebFallbackPage> {
       ..setBackgroundColor(AppConstants.cream)
       ..setNavigationDelegate(
         NavigationDelegate(
-          onPageFinished: (_) {
-            if (!mounted) return;
-            setState(() => _loaded = true);
-          },
-          onWebResourceError: (_) {
-            if (!mounted) return;
-            setState(() => _loaded = true);
-          },
           onNavigationRequest: (request) {
             final uri = Uri.tryParse(request.url);
             if (uri == null) return NavigationDecision.prevent;
@@ -58,15 +49,7 @@ class _CardWebFallbackPageState extends State<CardWebFallbackPage> {
         elevation: 0,
         title: const Text('Digital business card'),
       ),
-      body: Stack(
-        children: [
-          WebViewWidget(controller: _controller),
-          if (!_loaded)
-            const Center(
-              child: CircularProgressIndicator(),
-            ),
-        ],
-      ),
+      body: WebViewWidget(controller: _controller),
     );
   }
 }

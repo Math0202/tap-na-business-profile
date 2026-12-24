@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../core/app_constants.dart';
 import '../../core/models/profile_data.dart';
 import '../contacts/saved_contact.dart';
-import 'digital_card_preview_skeleton.dart';
 import 'owner_home.dart';
 
 class TappedCardPreviewData {
@@ -22,6 +21,15 @@ class TappedCardPreviewData {
   final String error;
 
   bool get canPreview => contact != null && profile != null;
+}
+
+ProfileData pendingTappedCardProfile() {
+  return ProfileData.fromApi({
+    'profile': {
+      'name': '',
+      'banner': '${AppConstants.baseUrl}/images/background.png',
+    },
+  });
 }
 
 Future<void> showDigitalCardPreview(
@@ -101,15 +109,13 @@ class DigitalCardPreviewSheet extends StatefulWidget {
 class _DigitalCardPreviewSheetState extends State<DigitalCardPreviewSheet> {
   ProfileData? _profile;
   SavedContact? _contact;
-  bool _loading = false;
   bool _showLeadAlert = false;
   Timer? _leadAlertTimer;
 
   @override
   void initState() {
     super.initState();
-    _profile = widget.profile;
-    _loading = widget.load != null && widget.profile == null;
+    _profile = widget.profile ?? (widget.load != null ? pendingTappedCardProfile() : null);
     final load = widget.load;
     if (load != null) {
       _runLoad(load);
@@ -129,7 +135,6 @@ class _DigitalCardPreviewSheetState extends State<DigitalCardPreviewSheet> {
       return;
     }
     setState(() {
-      _loading = false;
       _profile = result.profile;
       _contact = result.contact;
     });
@@ -166,8 +171,9 @@ class _DigitalCardPreviewSheetState extends State<DigitalCardPreviewSheet> {
   @override
   Widget build(BuildContext context) {
     final height = MediaQuery.sizeOf(context).height * 0.92;
-    final profile = _profile;
-    final label = profile?.safeName ?? widget.label;
+    final profile = _profile ?? pendingTappedCardProfile();
+    final named = profile.safeName.trim().isNotEmpty && profile.name.trim().isNotEmpty;
+    final label = named ? profile.safeName : widget.label;
     return SizedBox(
       height: height,
       child: Material(
@@ -192,7 +198,7 @@ class _DigitalCardPreviewSheetState extends State<DigitalCardPreviewSheet> {
                       const SizedBox(width: 48),
                       Expanded(
                         child: Text(
-                          _loading ? 'Digital business card' : label,
+                          label,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: AppConstants.textSecondaryColor(context),
@@ -212,20 +218,19 @@ class _DigitalCardPreviewSheetState extends State<DigitalCardPreviewSheet> {
                   ),
                 ),
                 Expanded(
-                  child: _loading || profile == null
-                      ? const DigitalCardPreviewSkeleton()
-                      : OwnerProfileView(
-                          profile: profile,
-                          errorMessage: widget.errorMessage,
-                          offline: widget.offline,
-                          showEdit: widget.showEdit,
-                          padding: EdgeInsets.fromLTRB(
-                            0,
-                            0,
-                            0,
-                            widget.load != null ? 96 : 32,
-                          ),
-                        ),
+                  child: OwnerProfileView(
+                    profile: profile,
+                    errorMessage: widget.errorMessage,
+                    offline: widget.offline,
+                    showEdit: widget.showEdit,
+                    contact: _contact,
+                    padding: EdgeInsets.fromLTRB(
+                      0,
+                      0,
+                      0,
+                      widget.load != null ? 96 : 32,
+                    ),
+                  ),
                 ),
               ],
             ),

@@ -173,17 +173,11 @@ class _SessionGateState extends State<SessionGate> {
   }
 
   Future<void> _bootstrap() async {
-    try {
-      await _widgetSync.configure();
-    } catch (_) {}
     var hasSession = false;
     var online = true;
     ProfileData? cached;
     try {
       hasSession = await _sessionService.hasActiveSession();
-    } catch (_) {}
-    try {
-      online = await _connectivityService.hasConnection();
     } catch (_) {}
     try {
       cached = await _cacheService.getCachedProfile();
@@ -192,13 +186,28 @@ class _SessionGateState extends State<SessionGate> {
     if (!mounted) return;
     setState(() {
       _loggedIn = hasSession;
-      _online = online;
       _cachedProfile = cached;
       _ready = true;
-      if (hasSession && !online) {
-        _errorMessage = 'Offline – view only';
-      }
     });
+    if (hasSession && cached != null && !_needsInterests) {
+      _openPendingBadge();
+      _openPendingExchange();
+    }
+
+    try {
+      await _widgetSync.configure();
+    } catch (_) {}
+    try {
+      online = await _connectivityService.hasConnection();
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _online = online;
+        if (hasSession && !online) {
+          _errorMessage = 'Offline – view only';
+        }
+      });
+    }
 
     if (cached != null) {
       await _bindTenant(cached);
@@ -345,9 +354,7 @@ class _SessionGateState extends State<SessionGate> {
     if (!_ready) {
       return Scaffold(
         backgroundColor: AppConstants.backgroundColor(context),
-        body: Center(
-          child: CircularProgressIndicator(color: AppConstants.textColor(context)),
-        ),
+        body: const SizedBox.expand(),
       );
     }
 
@@ -393,9 +400,7 @@ class _SessionGateState extends State<SessionGate> {
     if (_loggedIn) {
       return Scaffold(
         backgroundColor: AppConstants.backgroundColor(context),
-        body: Center(
-          child: CircularProgressIndicator(color: AppConstants.textColor(context)),
-        ),
+        body: const SizedBox.expand(),
       );
     }
 

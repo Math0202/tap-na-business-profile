@@ -7,7 +7,7 @@ import 'package:tap_na/features/contacts/saved_contact.dart';
 import 'package:tap_na/features/home/card_preview_sheet.dart';
 
 void main() {
-  testWidgets('tap preview shows skeleton then profile and undo alert', (
+  testWidgets('tap preview shows banner and actions, then profile and undo', (
     tester,
   ) async {
     final load = Completer<TappedCardPreviewData>();
@@ -20,6 +20,7 @@ void main() {
         'company': 'Tap Na',
         'phone': '+264811234567',
         'email': 'ada@tapnam.com',
+        'banner': 'https://tapnam.com/images/background.png',
       },
     });
     final contact = SavedContact(
@@ -61,9 +62,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.byKey(const Key('digital-card-preview-skeleton')), findsOneWidget);
+    expect(find.byKey(const Key('digital-card-preview-skeleton')), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Save to phone book'), findsOneWidget);
+    expect(find.text('Create note'), findsOneWidget);
+    expect(find.text('Book meeting'), findsOneWidget);
+    expect(find.text('Add tag'), findsOneWidget);
+    expect(find.text('AI Notetaker'), findsOneWidget);
     expect(find.text('Ada Lovelace'), findsNothing);
-    expect(find.text('Save Contact'), findsNothing);
 
     load.complete(
       TappedCardPreviewData(profile: profile, contact: contact),
@@ -71,9 +77,9 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.byKey(const Key('digital-card-preview-skeleton')), findsNothing);
     expect(find.text('Ada Lovelace'), findsWidgets);
-    expect(find.text('Save Contact'), findsOneWidget);
+    expect(find.text('Save to phone book'), findsOneWidget);
+    expect(find.text('Create note'), findsOneWidget);
     expect(find.text('Added to leads'), findsOneWidget);
     expect(find.text('Undo'), findsOneWidget);
 

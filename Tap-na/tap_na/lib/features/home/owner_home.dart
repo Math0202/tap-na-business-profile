@@ -7,16 +7,22 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/add_tag_dialog.dart';
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
 import '../../core/models/vcard.dart';
 import '../../core/services/session_service.dart';
+import '../contacts/contact_store.dart';
+import '../contacts/saved_contact.dart';
 import '../insurance/insurance_catalog.dart';
 import '../insurance/insurance_page.dart';
+import '../notes/note_detail_page.dart';
+import '../notes/note_recording_session.dart';
+import '../notes/note_store.dart';
+import '../notes/record_note_page.dart';
 import 'brand_icons.dart';
 import 'connect_sheet.dart';
-import 'digital_card_preview_skeleton.dart';
 import 'meeting_sheet.dart';
 import 'share_profile_sheet.dart';
 
@@ -56,6 +62,7 @@ class OwnerProfileView extends StatefulWidget {
     this.offline = false,
     this.showEdit = true,
     this.padding = const EdgeInsets.fromLTRB(0, 0, 0, 24),
+    this.contact,
   });
 
   final ProfileData profile;
@@ -63,6 +70,7 @@ class OwnerProfileView extends StatefulWidget {
   final bool offline;
   final bool showEdit;
   final EdgeInsetsGeometry padding;
+  final SavedContact? contact;
 
   @override
   State<OwnerProfileView> createState() => _OwnerProfileViewState();
@@ -70,6 +78,28 @@ class OwnerProfileView extends StatefulWidget {
 
 class _OwnerProfileViewState extends State<OwnerProfileView> {
   bool _saving = false;
+  SavedContact? _contact;
+
+  @override
+  void initState() {
+    super.initState();
+    _contact = widget.contact;
+  }
+
+  @override
+  void didUpdateWidget(covariant OwnerProfileView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.contact?.id != oldWidget.contact?.id ||
+        widget.contact?.tags != oldWidget.contact?.tags) {
+      _contact = widget.contact;
+    }
+  }
+
+  SavedContact? get _lead {
+    final contact = _contact ?? widget.contact;
+    if (contact == null) return null;
+    return ContactStore.instance.find(contact.id) ?? contact;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -232,7 +262,7 @@ class _OwnerProfileViewState extends State<OwnerProfileView> {
                   const SizedBox(width: 8),
                   _ActionButton(
                     icon: lucide.calendar_days,
-                    label: 'Meeting',
+                    label: widget.showEdit ? 'Meeting' : 'Book meeting',
                     enabled: true,
                     onTap: () => showMeetingSheet(context, profile),
                   ),
@@ -277,11 +307,18 @@ class _OwnerProfileViewState extends State<OwnerProfileView> {
                       loop: _saving,
                     ),
                     const SizedBox(width: 8),
-                    Text(_saving ? 'Preparing contact…' : 'Save Contact'),
+                    Text(
+                      _saving
+                          ? 'Preparing contact…'
+                          : (widget.showEdit
+                                ? 'Save Contact'
+                                : 'Save to phone book'),
+                    ),
                   ],
                 ),
               ),
             ),
+            if (!widget.showEdit) _visitorLeadActions(context),
             if (!profile.isVenue && ownerPhone.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
@@ -359,6 +396,168 @@ class _OwnerProfileViewState extends State<OwnerProfileView> {
               ),
           ],
     );
+  }
+
+  Widget _visitorLeadActions(BuildContext context) {
+    final contact = _lead;
+    final enabled = contact != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _LeadActionChip(
+            icon: Icons.note_add_outlined,
+            label: 'Create note',
+            enabled: enabled,
+            onTap: () => _createNote(contact!),
+          ),
+          _LeadActionChip(
+            icon: Icons.add,
+            label: 'Add tag',
+            enabled: enabled,
+            onTap: () => _addTag(contact!),
+          ),
+          _LeadActionChip(
+            icon: Icons.mic_none,
+            label: 'AI Notetaker',
+            enabled: enabled,
+            onTap: () => _recordNote(contact!),
+          ),
+          _LeadActionChip(
+            icon: Icons.mail_outline,
+            label: 'Request meeting',
+            enabled: enabled,
+            onTap: () => _requestMeeting(contact!),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _createNote(SavedContact contact) async {
+    final note = await NoteStore.instance.create(
+      title: 'Note · ${contact.displayName}',
+      contactIds: [contact.id],
+      status: 'ready',
+      kind: 'text',
+    );
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NoteDetailPage(noteId: note.id),
+      ),
+    );
+  }
+
+  Future<void> _addTag(SavedContact contact) async {
+    final tag = await showAddTagDialog(context);
+    if (tag == null || tag.isEmpty || !mounted) return;
+    final latest = ContactStore.instance.find(contact.id) ?? contact;
+    if (latest.tags.map((item) => item.toLowerCase()).contains(tag.toLowerCase())) {
+      return;
+    }
+    final next = latest.copyWith(tags: [...latest.tags, tag]);
+    await ContactStore.instance.update(next);
+    if (!mounted) return;
+    setState(() => _contact = next);
+  }
+
+  Future<void> _recordNote(SavedContact contact) async {
+    final session = NoteRecordingSession.instance;
+    final existing = session.note;
+    if (session.isActive && existing != null) {
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'record'),
+          builder: (_) => RecordNotePage(note: existing),
+        ),
+      );
+      return;
+    }
+    final note = await NoteStore.instance.create(
+      title: 'Note · ${contact.displayName}',
+      contactIds: [contact.id],
+      kind: 'voice',
+    );
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'record'),
+        builder: (_) => RecordNotePage(note: note),
+      ),
+    );
+  }
+
+  Future<void> _requestMeeting(SavedContact contact) async {
+    final when = TextEditingController();
+    final note = TextEditingController();
+    final submitted = await showModalBottomSheet<bool>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: AppConstants.backgroundColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        final bottom = MediaQuery.viewInsetsOf(context).bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Request a meeting with ${contact.name}',
+                style: TextStyle(
+                  color: AppConstants.textColor(context),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: when,
+                decoration: const InputDecoration(labelText: 'Preferred time'),
+              ),
+              TextField(
+                controller: note,
+                decoration: const InputDecoration(labelText: 'What to discuss'),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Send request'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    final timeLabel = when.text.trim();
+    final topic = note.text.trim();
+    when.dispose();
+    note.dispose();
+    if (submitted != true || !mounted) return;
+    final message =
+        'Meeting request${timeLabel.isEmpty ? '' : ' for $timeLabel'}'
+        '${topic.isEmpty ? '' : ': $topic'}';
+    if (contact.email.trim().isNotEmpty) {
+      final uri = Uri(
+        scheme: 'mailto',
+        path: contact.email.trim(),
+        queryParameters: {
+          'subject': 'Meeting request',
+          'body': message,
+        },
+      );
+      try {
+        await launchUrl(uri);
+      } catch (_) {}
+    }
   }
 
   Future<void> _editProfile(ProfileData profile) async {
@@ -503,7 +702,7 @@ class _Identity extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          profile.safeName,
+          profile.name.trim().isEmpty ? '' : profile.safeName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -695,10 +894,6 @@ class _Banner extends StatelessWidget {
           banner,
           fit: BoxFit.fitHeight,
           alignment: Alignment.center,
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
-            return const DigitalCardImagePlaceholder();
-          },
           errorBuilder: (_, _, _) => ColoredBox(color: fallback),
         ),
       ),
@@ -746,10 +941,6 @@ class _Avatar extends StatelessWidget {
               fit: BoxFit.cover,
               width: 136,
               height: 136,
-              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                if (wasSynchronouslyLoaded || frame != null) return child;
-                return const DigitalCardImagePlaceholder(circle: true);
-              },
               errorBuilder: (_, _, _) => TapIcon(
                 lucide.user,
                 color: dark ? Colors.white : AppConstants.textColor(context),
@@ -871,8 +1062,8 @@ class _ActionButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           onTap: enabled ? onTap : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-            child: Row(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+            child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (icon != null)
@@ -888,23 +1079,54 @@ class _ActionButton extends StatelessWidget {
                     size: 18,
                     color: color,
                   ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _LeadActionChip extends StatelessWidget {
+  const _LeadActionChip({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = enabled
+        ? AppConstants.textColor(context)
+        : AppConstants.textMutedColor(context);
+    return ActionChip(
+      onPressed: enabled ? onTap : null,
+      avatar: Icon(icon, size: 16, color: text),
+      label: Text(label),
+      backgroundColor: AppConstants.elevatedColor(context),
+      side: BorderSide(color: AppConstants.borderColor(context)),
+      labelStyle: TextStyle(
+        color: text,
+        fontWeight: FontWeight.w600,
       ),
     );
   }
@@ -1037,5 +1259,5 @@ String? profileBannerUrl(ProfileData profile) {
     if (trimmed.startsWith('/')) return '${AppConstants.baseUrl}$trimmed';
     return '${AppConstants.baseUrl}/$trimmed';
   }
-  return null;
+  return '${AppConstants.baseUrl}/images/background.png';
 }
