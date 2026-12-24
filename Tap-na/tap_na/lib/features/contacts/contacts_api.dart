@@ -125,6 +125,39 @@ class ContactsApi {
     _decode(response);
   }
 
+  Future<ContactEnrichmentSnapshot> update({
+    required String id,
+    required String name,
+    String phone = '',
+    String email = '',
+    String company = '',
+    String title = '',
+    String about = '',
+    String location = '',
+    String website = '',
+    String linkedinUrl = '',
+    String country = 'NA',
+  }) async {
+    final json = await _patch(
+      '/api/app/contacts/${Uri.encodeComponent(id)}',
+      {
+        'name': name,
+        'phone': phone,
+        'email': email,
+        'company': company,
+        'title': title,
+        'about': about,
+        'location': location,
+        'website': website,
+        'linkedinUrl': linkedinUrl,
+        'country': country,
+      },
+    );
+    return ContactEnrichmentSnapshot.fromJson(
+      Map<String, dynamic>.from(json['contact'] as Map? ?? {}),
+    );
+  }
+
   Future<ContactEnrichmentSnapshot> fetchEnrichment(String id) async {
     final json = await _get(
       '/api/app/contacts/${Uri.encodeComponent(id)}/enrichment',
@@ -194,6 +227,18 @@ class ContactsApi {
     Map<String, dynamic> body,
   ) async {
     final response = await http.post(
+      Uri.parse('${AppConstants.baseUrl}$path'),
+      headers: await _headers(),
+      body: jsonEncode(body),
+    );
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> _patch(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await http.patch(
       Uri.parse('${AppConstants.baseUrl}$path'),
       headers: await _headers(),
       body: jsonEncode(body),

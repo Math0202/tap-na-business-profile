@@ -270,12 +270,22 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   Future<void> _deleteContact(SavedContact contact) async {
-    await ContactStore.instance.delete(contact.id);
     try {
       await ContactsApi().delete(contact.id);
+    } on ContactsApiException catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.message)),
+      );
+      return;
     } catch (_) {
-      /* local delete still applies */
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not delete this lead.')),
+      );
+      return;
     }
+    await ContactStore.instance.delete(contact.id);
   }
 
   @override

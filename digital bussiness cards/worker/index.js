@@ -11145,11 +11145,68 @@ async function handleApi(request, env, url, ctx) {
     })
   }
 
-  const contactDeleteMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)$/)
-  if (contactDeleteMatch && method === 'DELETE') {
+  const contactItemMatch = pathname.match(/^\/api\/app\/contacts\/([^/]+)$/)
+  if (contactItemMatch && method === 'PATCH') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
-    const contactId = decodeURIComponent(contactDeleteMatch[1])
+    const contactId = decodeURIComponent(contactItemMatch[1])
+    if (!contactId || contactId.includes('/')) return bad('Contact not found', 404)
+    const body = await readJson(request)
+    const clip = (value, max) => String(value ?? '').trim().slice(0, max)
+    const name = clip(body?.name, 160)
+    if (!name) return bad('Name is required')
+    const patch = {
+      name,
+      phone: clip(body?.phone, 40),
+      email: clip(body?.email, 160),
+      company: clip(body?.company, 160),
+      title: clip(body?.title, 160),
+      about: clip(body?.about, 2000),
+      location: clip(body?.location, 240),
+      website: clip(body?.website, 300),
+      linkedin_url: clip(body?.linkedinUrl ?? body?.linkedin_url, 300),
+      country: clip(body?.country, 8) || 'NA',
+      updated_at: new Date().toISOString()
+    }
+    const existingRows = await sb(
+      env,
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)&limit=1`
+    )
+    const existing = existingRows?.[0]
+    if (existing) {
+      if (patch.company !== String(existing.company || '').trim()) patch.company_id = null
+      await sb(
+        env,
+        `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}`,
+        { method: 'PATCH', body: patch, prefer: 'return=minimal' }
+      )
+    } else {
+      await sb(env, 'app_contacts', {
+        method: 'POST',
+        prefer: 'return=minimal',
+        body: {
+          id: contactId,
+          profile_id: profile.id,
+          ...patch,
+          status: 'confirmed',
+          enrichment_stage: '',
+          enrichment: {},
+          lead_source: 'manual'
+        }
+      })
+    }
+    const next = await sb(
+      env,
+      `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)&limit=1`
+    )
+    if (!next?.[0]) return bad('Could not save contact', 500)
+    return json({ ok: true, contact: serializeContactRow(next[0], env) })
+  }
+
+  if (contactItemMatch && method === 'DELETE') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const contactId = decodeURIComponent(contactItemMatch[1])
     await sb(
       env,
       `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}`,

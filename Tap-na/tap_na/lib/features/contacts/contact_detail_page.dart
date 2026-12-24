@@ -345,15 +345,53 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
       linkedinUrl: _linkedin.text.trim(),
       country: _country.iso2,
     );
-    await ContactStore.instance.update(next);
-    if (!mounted) return;
-    setState(() {
-      _contact = next;
-      _editing = false;
-    });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Contact saved')));
+    if (next.name.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add a name before saving.')),
+      );
+      return;
+    }
+    try {
+      final snap = await _api.update(
+        id: next.id,
+        name: next.name,
+        phone: next.phone,
+        email: next.email,
+        company: next.company,
+        title: next.title,
+        about: next.about,
+        location: next.location,
+        website: next.website,
+        linkedinUrl: next.linkedinUrl,
+        country: next.country,
+      );
+      final saved = next.copyWith(
+        name: snap.name.isNotEmpty ? snap.name : next.name,
+        phone: snap.phone,
+        email: snap.email,
+        company: snap.company,
+        title: snap.title,
+        about: snap.about,
+        location: snap.location,
+        website: snap.website,
+        linkedinUrl: snap.linkedinUrl,
+        country: snap.country.isEmpty ? next.country : snap.country,
+      );
+      await ContactStore.instance.update(saved);
+      if (!mounted) return;
+      setState(() {
+        _contact = saved;
+        _editing = false;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Contact saved')));
+    } on ContactsApiException catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(err.message)));
+    }
   }
 
   EnrichmentCandidate _fieldCandidate(
@@ -435,6 +473,19 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
         'location': draft.location?.toJson(),
       };
       final snap = await _api.confirm(id: contact.id, body: body);
+      await _api.update(
+        id: contact.id,
+        name: _fullName,
+        phone: _fullPhone,
+        email: _email.text.trim(),
+        company: _company.text.trim(),
+        title: _title.text.trim(),
+        about: aboutClipped,
+        location: _location.text.trim(),
+        website: _website.text.trim(),
+        linkedinUrl: _linkedin.text.trim(),
+        country: _country.iso2,
+      );
       final userPhoto = _userEdited.contains('photo');
       final userLogo = _userEdited.contains('logo');
       final acceptedPhoto = !userPhoto && draft.photo?.accepted == true
