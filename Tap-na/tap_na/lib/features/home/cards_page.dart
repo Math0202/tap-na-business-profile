@@ -5,8 +5,8 @@ import '../../core/models/profile_data.dart';
 import '../../core/services/local_card_faces_store.dart';
 import '../../core/services/wallet_card_service.dart';
 import 'card_editor_sheet.dart';
+import 'card_preview_sheet.dart';
 import 'digital_business_card.dart';
-import 'owner_home.dart';
 import 'share_card_sheet.dart';
 
 class CardsPage extends StatefulWidget {
@@ -97,67 +97,13 @@ class _CardsPageState extends State<CardsPage> {
         : profile.publicProfileUrl;
     final previewProfile = profile.copyWith(publicProfileUrl: previewUrl);
 
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: AppConstants.backgroundColor(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        final height = MediaQuery.sizeOf(context).height * 0.92;
-        return SizedBox(
-          height: height,
-          child: Column(
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppConstants.borderColor(context),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                child: Row(
-                  children: [
-                    const SizedBox(width: 48),
-                    Expanded(
-                      child: Text(
-                        face.label,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppConstants.textSecondaryColor(context),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(
-                        Icons.close,
-                        color: AppConstants.textColor(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: OwnerProfileView(
-                  profile: previewProfile,
-                  errorMessage: widget.errorMessage,
-                  offline: widget.offline,
-                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 32),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    await showDigitalCardPreview(
+      context,
+      profile: previewProfile,
+      label: face.label,
+      showEdit: true,
+      errorMessage: widget.errorMessage,
+      offline: widget.offline,
     );
   }
 

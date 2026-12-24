@@ -10598,7 +10598,13 @@ async function handleApi(request, env, url, ctx) {
     }
     const owner = resolved.profile
     if (!owner?.id) return bad('Profile not found', 404)
-    if (owner.id === viewer.id) return bad('You cannot add yourself as a lead')
+    const tappedUrl =
+      slug.length === 6
+        ? `${CANONICAL_ORIGIN}/c/${encodeURIComponent(slug)}`
+        : `${APP_PUBLIC_ORIGIN}/p/${encodeURIComponent(slug)}`
+    if (owner.id === viewer.id) {
+      return json({ ok: true, handoff: 'self', url: tappedUrl })
+    }
     const myLead = await upsertExchangeLead(env, viewer.id, owner, 'exchange')
     const theirLead = await upsertExchangeLead(env, owner.id, viewer, 'inbound_exchange')
     await logMobileActivity(env, viewer.id, 'exchange', owner.id, {
@@ -10609,10 +10615,13 @@ async function handleApi(request, env, url, ctx) {
       channel: String(body?.channel || 'qr').slice(0, 32) || 'qr',
       slug
     })
+    const preview = await publicProfile(env, owner, { includeCards: true })
     return json({
       ok: true,
       contact: myLead,
       peerContactId: theirLead?.id || '',
+      url: tappedUrl,
+      profile: preview,
       owner: {
         id: owner.id,
         name: owner.name || '',

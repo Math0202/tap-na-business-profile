@@ -15,7 +15,13 @@ class MainActivity : FlutterActivity() {
         // only appears while this app session is running.
         LockQrNotification.hide(this)
         super.onCreate(savedInstanceState)
+        LockQrNotification.startWatching(this)
         pendingLink = intent?.dataString
+    }
+
+    override fun onResume() {
+        super.onResume()
+        LockQrNotification.syncVisibility(this)
     }
 
     override fun onDestroy() {

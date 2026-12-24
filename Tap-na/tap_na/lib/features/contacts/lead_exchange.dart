@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'contact_detail_page.dart';
+import '../../core/app_constants.dart';
+import '../../core/models/profile_data.dart';
+import '../home/card_preview_sheet.dart';
 import 'contact_store.dart';
 import 'contacts_api.dart';
 import 'saved_contact.dart';
@@ -9,13 +11,30 @@ import 'saved_contact.dart';
 class LeadExchangeResult {
   const LeadExchangeResult({
     this.contact,
+    this.profile,
     this.handoffUrl = '',
     this.error = '',
   });
 
   final SavedContact? contact;
+  final ProfileData? profile;
   final String handoffUrl;
   final String error;
+}
+
+String webCardUrlForSlug(String slug) {
+  final code = slug.trim();
+  if (code.length == 6) {
+    return '${AppConstants.baseUrl}/c/${Uri.encodeComponent(code)}';
+  }
+  return '${AppConstants.appPublicOrigin}/p/${Uri.encodeComponent(code)}';
+}
+
+Future<void> openWebCardFallback(String slug, {String url = ''}) async {
+  final target = url.trim().isNotEmpty ? url.trim() : webCardUrlForSlug(slug);
+  final uri = Uri.tryParse(target);
+  if (uri == null) return;
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
 Future<LeadExchangeResult> exchangeLeadFromSlug(
@@ -30,12 +49,17 @@ Future<LeadExchangeResult> exchangeLeadFromSlug(
     final json = await ContactsApi().exchange(code, channel: channel);
     final handoff = (json['handoff'] as String? ?? '').trim();
     final url = (json['url'] as String? ?? '').trim();
-    if (handoff.isNotEmpty && url.isNotEmpty) {
-      return LeadExchangeResult(handoffUrl: url);
+    if (handoff.isNotEmpty) {
+      return LeadExchangeResult(
+        handoffUrl: url.isNotEmpty ? url : webCardUrlForSlug(code),
+      );
     }
     final raw = json['contact'];
     if (raw is! Map) {
-      return const LeadExchangeResult(error: 'Could not add this lead');
+      return LeadExchangeResult(
+        error: 'Could not add this lead',
+        handoffUrl: url.isNotEmpty ? url : webCardUrlForSlug(code),
+      );
     }
     final snap = ContactEnrichmentSnapshot.fromJson(
       Map<String, dynamic>.from(raw),
@@ -61,11 +85,27 @@ Future<LeadExchangeResult> exchangeLeadFromSlug(
       enrichmentStatus: snap.status.isEmpty ? 'confirmed' : snap.status,
     );
     await ContactStore.instance.upsertRemote(contact);
-    return LeadExchangeResult(contact: contact);
+    ProfileData? profile;
+    final profileRaw = json['profile'];
+    if (profileRaw is Map) {
+      profile = ProfileData.fromApi({
+        'profile': Map<String, dynamic>.from(profileRaw),
+        'shareSlug': profileRaw['shareSlug'],
+        'publicProfileUrl':
+            (profileRaw['publicProfileUrl'] as String? ?? url).trim(),
+      });
+    }
+    return LeadExchangeResult(contact: contact, profile: profile);
   } on ContactsApiException catch (err) {
-    return LeadExchangeResult(error: err.message);
+    return LeadExchangeResult(
+      error: err.message,
+      handoffUrl: webCardUrlForSlug(code),
+    );
   } catch (err) {
-    return LeadExchangeResult(error: err.toString());
+    return LeadExchangeResult(
+      error: err.toString(),
+      handoffUrl: webCardUrlForSlug(code),
+    );
   }
 }
 
@@ -76,24 +116,17 @@ Future<void> openLeadExchange(
 }) async {
   final result = await exchangeLeadFromSlug(slug, channel: channel);
   if (!context.mounted) return;
-  if (result.handoffUrl.isNotEmpty) {
-    final uri = Uri.tryParse(result.handoffUrl);
-    if (uri != null) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-    return;
-  }
-  if (result.contact != null) {
-    await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ContactDetailPage(contactId: result.contact!.id),
-      ),
+  if (result.contact != null && result.profile != null) {
+    await showDigitalCardPreview(
+      context,
+      profile: result.profile!,
+      label: result.profile!.safeName,
     );
     return;
   }
-  if (result.error.isNotEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result.error)),
-    );
+  if (result.handoffUrl.isNotEmpty || result.error.isNotEmpty) {
+    await openWebCardFallback(slug, url: result.handoffUrl);
+    return;
   }
+  await openWebCardFallback(slug);
 }

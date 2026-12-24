@@ -126,7 +126,7 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'The lock-screen QR appears while Tap Na is open on Android.',
+            'The lock-screen QR appears on Android when the phone is locked.',
           ),
         ),
       );
@@ -147,7 +147,7 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Your QR stays on the lock screen while Tap Na is open.'),
+        content: Text('Your QR appears on the lock screen when the phone is locked.'),
       ),
     );
   }

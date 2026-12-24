@@ -1,10 +1,13 @@
 package com.tapna.app
 
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -28,6 +31,34 @@ object LockQrNotification {
     private const val KEY_COMPANY = "company"
     private const val PREF_QR_MODE = "widget_qr_mode"
     private const val MODE_OFFLINE = "offline"
+    private var receiverRegistered = false
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF,
+                Intent.ACTION_SCREEN_ON,
+                Intent.ACTION_USER_PRESENT -> syncVisibility(context)
+            }
+        }
+    }
+
+    fun startWatching(context: Context) {
+        if (receiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        val app = context.applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            app.registerReceiver(screenReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            app.registerReceiver(screenReceiver, filter)
+        }
+        receiverRegistered = true
+        syncVisibility(app)
+    }
 
     fun show(context: Context, name: String, title: String, company: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -37,12 +68,12 @@ object LockQrNotification {
             .putString(KEY_TITLE, title)
             .putString(KEY_COMPANY, company)
             .apply()
-        post(context)
+        startWatching(context)
+        syncVisibility(context)
     }
 
     fun refreshIfActive(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_ACTIVE, false)) post(context)
+        syncVisibility(context)
     }
 
     fun hide(context: Context) {
@@ -51,6 +82,20 @@ object LockQrNotification {
             .putBoolean(KEY_ACTIVE, false)
             .apply()
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    fun syncVisibility(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_ACTIVE, false) && isPhoneLocked(context)) {
+            post(context)
+        } else {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        }
+    }
+
+    private fun isPhoneLocked(context: Context): Boolean {
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        return keyguard.isKeyguardLocked
     }
 
     private fun post(context: Context) {
@@ -221,7 +266,7 @@ object LockQrNotification {
             "Lock screen QR",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Shows your Tap Na QR while the app is open"
+            description = "Shows your Tap Na QR when the phone is locked"
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             setShowBadge(false)
         }

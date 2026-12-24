@@ -53,12 +53,14 @@ class OwnerProfileView extends StatefulWidget {
     required this.profile,
     this.errorMessage,
     this.offline = false,
+    this.showEdit = true,
     this.padding = const EdgeInsets.fromLTRB(0, 0, 0, 24),
   });
 
   final ProfileData profile;
   final String? errorMessage;
   final bool offline;
+  final bool showEdit;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -130,7 +132,9 @@ class _OwnerProfileViewState extends State<OwnerProfileView> {
                                 url: profile.publicProfileUrl,
                                 name: profile.safeName,
                               ),
-                              onEdit: () => _editProfile(profile),
+                              onEdit: widget.showEdit
+                                  ? () => _editProfile(profile)
+                                  : null,
                             ),
                           ),
                         ),
@@ -482,12 +486,12 @@ class _Identity extends StatelessWidget {
   const _Identity({
     required this.profile,
     required this.onShare,
-    required this.onEdit,
+    this.onEdit,
   });
 
   final ProfileData profile;
   final VoidCallback onShare;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -550,29 +554,31 @@ class _Identity extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: textColor,
-                backgroundColor: btnBg,
-                shape: StadiumBorder(
-                  side: BorderSide(color: AppConstants.borderColor(context)),
+            if (onEdit != null) ...[
+              const SizedBox(width: 8),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: textColor,
+                  backgroundColor: btnBg,
+                  shape: StadiumBorder(
+                    side: BorderSide(color: AppConstants.borderColor(context)),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  minimumSize: const Size(0, 36),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: const Size(0, 36),
+                onPressed: onEdit,
+                icon: TapIcon(
+                  lucide.square_pen,
+                  size: 16,
+                  color: textColor,
+                  onTap: onEdit,
+                ),
+                label: const Text(
+                  'Edit',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
               ),
-              onPressed: onEdit,
-              icon: TapIcon(
-                lucide.square_pen,
-                size: 16,
-                color: textColor,
-                onTap: onEdit,
-              ),
-              label: const Text(
-                'Edit',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-              ),
-            ),
+            ],
           ],
         ),
       ],
