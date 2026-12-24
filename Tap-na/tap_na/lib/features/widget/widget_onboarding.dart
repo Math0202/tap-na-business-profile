@@ -178,35 +178,22 @@ class _LandscapeSkeleton extends StatelessWidget {
         child: Row(
           children: [
             const Expanded(
+              flex: 4,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        SizedBox(width: 42, height: 42, child: _PhotoDot()),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _Bar(width: 64),
-                              SizedBox(height: 4),
-                              _Bar(width: 48, color: Color(0xFF52525B)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: _PhotoDot()),
+                  SizedBox(height: 4),
+                  _Bar(width: 48),
+                  SizedBox(height: 3),
+                  _Bar(width: 36, color: Color(0xFF52525B)),
+                  SizedBox(height: 4),
                   _ActionRowSkeleton(),
                 ],
               ),
             ),
             const SizedBox(width: 10),
-            AspectRatio(
-              aspectRatio: 1,
+            Expanded(
+              flex: 6,
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
