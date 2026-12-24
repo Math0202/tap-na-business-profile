@@ -169,37 +169,120 @@ class _CrmConnectSheetState extends State<CrmConnectSheet> {
               )
             else ...[
               for (final provider in crmProviders)
-                ListTile(
-                  title: Text(provider.label, style: TextStyle(color: text)),
-                  subtitle: _pref.provider == provider.id
-                      ? Text('Connected', style: TextStyle(color: muted))
-                      : null,
-                  trailing: _busyId == provider.id
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(Icons.chevron_right, color: muted),
-                  onTap: _busyId == null ? () => _connect(provider) : null,
+                _CrmRow(
+                  logo: Image.asset(
+                    provider.logoAsset,
+                    width: 42,
+                    height: 42,
+                    fit: BoxFit.contain,
+                  ),
+                  title: provider.label,
+                  subtitle: _pref.provider == provider.id ? 'Connected' : null,
+                  actionLabel: 'Connect',
+                  busy: _busyId == provider.id,
+                  enabled: _busyId == null,
+                  titleColor: text,
+                  mutedColor: muted,
+                  onPressed: () => _connect(provider),
                 ),
-              ListTile(
-                title: Text(
-                  'Request custom or other CRM',
-                  style: TextStyle(color: text),
+              _CrmRow(
+                logo: Image.asset(
+                  'public/crm/crm-other.png',
+                  width: 42,
+                  height: 42,
+                  fit: BoxFit.contain,
                 ),
-                trailing: _busyId == 'other'
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(Icons.chevron_right, color: muted),
-                onTap: _busyId == null ? _requestOther : null,
+                title: 'Request custom or other CRM',
+                actionLabel: 'Connect',
+                busy: _busyId == 'other',
+                enabled: _busyId == null,
+                titleColor: text,
+                mutedColor: muted,
+                onPressed: _requestOther,
               ),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CrmRow extends StatelessWidget {
+  const _CrmRow({
+    required this.logo,
+    required this.title,
+    required this.actionLabel,
+    required this.busy,
+    required this.enabled,
+    required this.titleColor,
+    required this.mutedColor,
+    required this.onPressed,
+    this.subtitle,
+  });
+
+  final Widget logo;
+  final String title;
+  final String? subtitle;
+  final String actionLabel;
+  final bool busy;
+  final bool enabled;
+  final Color titleColor;
+  final Color mutedColor;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: ColoredBox(
+              color: Colors.white,
+              child: SizedBox(width: 42, height: 42, child: logo),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: titleColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(subtitle!, style: TextStyle(color: mutedColor, fontSize: 12)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppConstants.mint,
+              foregroundColor: Colors.black,
+              minimumSize: const Size(92, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: const StadiumBorder(),
+            ),
+            onPressed: enabled ? onPressed : null,
+            child: busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.black,
+                    ),
+                  )
+                : Text(actionLabel),
+          ),
+        ],
       ),
     );
   }

@@ -47,6 +47,7 @@ class _SessionGateState extends State<SessionGate> {
   bool _handlingToken = false;
   bool _showAppSignup = false;
   bool _needsInterests = false;
+  bool _freshLoginRequired = false;
   ProfileData? _cachedProfile;
   String? _errorMessage;
   String? _pendingBadgeSlug;
@@ -267,6 +268,7 @@ class _SessionGateState extends State<SessionGate> {
   Future<void> _onTokenCaptured(String token) async {
     if (_handlingToken) return;
     _handlingToken = true;
+    _freshLoginRequired = false;
     await _sessionService.storeSession(accessToken: token);
     if (!mounted) return;
     setState(() => _loggedIn = true);
@@ -288,6 +290,9 @@ class _SessionGateState extends State<SessionGate> {
   }
 
   Future<void> _logout({bool fromExpiredSession = false}) async {
+    _freshLoginRequired = true;
+    _handlingToken = false;
+    await clearWebCookies();
     final controller = _webHandle.controller;
     if (controller != null) {
       await clearWebSession(controller);
@@ -307,9 +312,6 @@ class _SessionGateState extends State<SessionGate> {
           ? 'Your session expired. Please log in.'
           : null;
     });
-    try {
-      await controller?.loadRequest(Uri.parse(AppConstants.loginUrl));
-    } catch (_) {}
   }
 
   Future<void> _bindTenant(ProfileData? profile) async {
@@ -418,6 +420,7 @@ class _SessionGateState extends State<SessionGate> {
           initialUrl: AppConstants.loginUrl,
           showAppBar: false,
           enableTokenCapture: true,
+          clearExistingSession: _freshLoginRequired,
           controllerHandle: _webHandle,
           onTokenCaptured: _onTokenCaptured,
           onLogout: _logout,

@@ -98,10 +98,13 @@ void main() {
     expect(find.text('Add 4x2 widget'), findsOneWidget);
     expect(find.text('Add 2x4 Widget'), findsNothing);
     expect(find.text('Pin a 2x2 QR or a 4x2 card. These are the only widget sizes.'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Lock screen widget'), 80);
     expect(find.text('Lock screen widget'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Connect to CRM'), 80);
     expect(find.text('Connect to CRM'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Log out'), 80);
     expect(find.text('Log out'), findsOneWidget);
+    expect(find.text('Delete account online'), findsNothing);
     await tester.scrollUntilVisible(find.text('Delete account'), 80);
     expect(find.text('Delete account'), findsOneWidget);
   });
@@ -133,15 +136,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Edit profile'), findsOneWidget);
     expect(find.text('Home screen widgets'), findsOneWidget);
-    expect(find.text('Lock screen widget'), findsOneWidget);
-    expect(find.text('Connect to CRM'), findsOneWidget);
     final drawerScroll = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(
+      find.text('Lock screen widget'),
+      80,
+      scrollable: drawerScroll,
+    );
+    expect(find.text('Lock screen widget'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Connect to CRM'),
+      80,
+      scrollable: drawerScroll,
+    );
+    expect(find.text('Connect to CRM'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Log out'),
       80,
       scrollable: drawerScroll,
     );
     expect(find.text('Log out'), findsOneWidget);
+    expect(find.text('Delete account online'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Delete account'),
       80,

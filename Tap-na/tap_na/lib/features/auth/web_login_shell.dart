@@ -21,6 +21,7 @@ class WebLoginShell extends StatefulWidget {
     this.onUrlChanged,
     this.controllerHandle,
     this.enableTokenCapture = true,
+    this.clearExistingSession = false,
     this.onAppSignup,
   });
 
@@ -32,6 +33,7 @@ class WebLoginShell extends StatefulWidget {
   final Future<void> Function(String url)? onUrlChanged;
   final WebViewControllerHandle? controllerHandle;
   final bool enableTokenCapture;
+  final bool clearExistingSession;
   final VoidCallback? onAppSignup;
 
   @override
@@ -95,10 +97,30 @@ class _WebLoginShellState extends State<WebLoginShell> {
       );
     _configurePlatform();
     widget.controllerHandle?.controller = _controller;
-    _controller.loadRequest(Uri.parse(widget.initialUrl));
+    if (widget.clearExistingSession) {
+      unawaited(_boot(clearFirst: true));
+    } else {
+      _controller.loadRequest(Uri.parse(widget.initialUrl));
+      _startTokenPoll();
+    }
+  }
+
+  void _startTokenPoll() {
+    if (!widget.enableTokenCapture) return;
+    _tokenPoll?.cancel();
     _tokenPoll = Timer.periodic(const Duration(seconds: 1), (_) {
       _tryCaptureToken();
     });
+  }
+
+  Future<void> _boot({required bool clearFirst}) async {
+    if (clearFirst) {
+      await clearWebSession(_controller);
+    }
+    if (!mounted) return;
+    await _controller.loadRequest(Uri.parse(widget.initialUrl));
+    if (!mounted) return;
+    _startTokenPoll();
   }
 
   void _configurePlatform() {
@@ -180,10 +202,7 @@ class _WebLoginShellState extends State<WebLoginShell> {
     }
     if (widget.enableTokenCapture && !oldWidget.enableTokenCapture) {
       _tokenEmitted = false;
-      _tokenPoll?.cancel();
-      _tokenPoll = Timer.periodic(const Duration(seconds: 1), (_) {
-        _tryCaptureToken();
-      });
+      _startTokenPoll();
     }
     if (!widget.enableTokenCapture) {
       _tokenPoll?.cancel();
@@ -310,6 +329,12 @@ Future<void> injectOfflineWriteGuard(WebViewController controller) async {
       };
     })();
   ''');
+}
+
+Future<void> clearWebCookies() async {
+  try {
+    await WebViewCookieManager().clearCookies();
+  } catch (_) {}
 }
 
 Future<void> clearWebSession(WebViewController controller) async {

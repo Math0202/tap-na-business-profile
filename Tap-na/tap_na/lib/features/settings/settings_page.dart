@@ -115,6 +115,14 @@ class _SettingsPageState extends State<SettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
       return;
     }
+    await _signOut();
+  }
+
+  Future<void> _signOut() async {
+    final scaffold = Scaffold.maybeOf(context);
+    if (scaffold?.isDrawerOpen ?? false) {
+      Navigator.of(context).pop();
+    }
     await widget.onLogout();
   }
 
@@ -187,32 +195,26 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WidgetPreviewOption(
-                  title: 'Add 2x2 widget',
-                  onTap: () => pinHomeWidget(context, AppConstants.widgetQrName),
-                  child: WidgetQrPreview(size: 120, profile: profile),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return WidgetPreviewOption(
-                        title: 'Add 4x2 widget',
-                        onTap: () =>
-                            pinHomeWidget(context, AppConstants.widgetCardName),
-                        child: WidgetCardPreview(
-                          width: constraints.maxWidth,
-                          height: 120,
-                          profile: profile,
-                        ),
-                      );
-                    },
+            WidgetPreviewOption(
+              title: 'Add 2x2 widget',
+              onTap: () => pinHomeWidget(context, AppConstants.widgetQrName),
+              child: WidgetQrPreview(size: 120, profile: profile),
+            ),
+            const SizedBox(height: 16),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return WidgetPreviewOption(
+                  title: 'Add 4x2 widget',
+                  onTap: () =>
+                      pinHomeWidget(context, AppConstants.widgetCardName),
+                  child: WidgetCardPreview(
+                    width: width,
+                    height: width / 2,
+                    profile: profile,
                   ),
-                ),
-              ],
+                );
+              },
             ),
             const SizedBox(height: 20),
             SwitchListTile(
@@ -249,10 +251,6 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 28),
             _TextLink(label: 'Support', url: AppConstants.supportUrl),
             _TextLink(label: 'Privacy', url: AppConstants.privacyUrl),
-            _TextLink(
-              label: 'Delete account online',
-              url: AppConstants.deleteAccountUrl,
-            ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
@@ -261,7 +259,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 minimumSize: const Size.fromHeight(48),
                 shape: const StadiumBorder(),
               ),
-              onPressed: widget.onLogout,
+              onPressed: _signOut,
               icon: TapIcon(lucide.logout, color: textColor),
               label: const Text('Log out'),
             ),

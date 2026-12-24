@@ -85,6 +85,7 @@ flutter:
     - public/backward_arrow_icon.png
     - public/forward_arrow_icon.png
     - public/msti/
+    - public/crm/
 
 flutter_launcher_icons:
   android: true

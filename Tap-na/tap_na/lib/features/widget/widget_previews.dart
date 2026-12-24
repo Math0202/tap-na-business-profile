@@ -58,7 +58,7 @@ class WidgetQrPreview extends StatelessWidget {
 }
 
 class WidgetCardPreview extends StatelessWidget {
-  const WidgetCardPreview({super.key, this.width, this.height = 110, this.profile});
+  const WidgetCardPreview({super.key, this.width, this.height = 140, this.profile});
 
   final double? width;
   final double height;
@@ -72,13 +72,10 @@ class WidgetCardPreview extends StatelessWidget {
       child: _UnifiedPanel(
         child: Row(
           children: [
-            Expanded(
-              flex: 42,
-              child: _IdentityBlock(profile: profile, compact: true),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 58,
+            Expanded(child: _LandscapeIdentity(profile: profile)),
+            const SizedBox(width: 10),
+            AspectRatio(
+              aspectRatio: 1,
               child: _QrPlate(
                 data: profile?.qrShareUrl.trim() ?? '',
                 centerIcon: Icons.wifi,
@@ -146,6 +143,100 @@ class _UnifiedPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: child,
+    );
+  }
+}
+
+class _LandscapeIdentity extends StatelessWidget {
+  const _LandscapeIdentity({this.profile});
+
+  final ProfileData? profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = profile?.localImagePath;
+    final hasPhoto = photo != null && File(photo).existsSync();
+    final name = profile?.safeName ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              SizedBox(
+                width: 46,
+                height: 46,
+                child: hasPhoto
+                    ? ClipOval(
+                        child: Image.file(File(photo), fit: BoxFit.cover),
+                      )
+                    : CircleAvatar(
+                        backgroundColor: const Color(0xFF3F3F46),
+                        child: name.isEmpty
+                            ? null
+                            : Text(
+                                name.substring(0, 1).toUpperCase(),
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                      ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: profile == null
+                    ? const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _Bar(width: 72),
+                          SizedBox(height: 6),
+                          _Bar(width: 52, color: Color(0xFF52525B)),
+                        ],
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profile!.safeName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (profile!.title.isNotEmpty)
+                            Text(
+                              profile!.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFFA1A1AA),
+                                fontSize: 11,
+                              ),
+                            ),
+                          if (profile!.company.isNotEmpty)
+                            Text(
+                              profile!.company,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF71717A),
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: _ActionRow(),
+        ),
+      ],
     );
   }
 }
