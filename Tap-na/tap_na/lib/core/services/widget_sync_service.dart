@@ -137,7 +137,7 @@ class _QrPlate extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(24),
           child: ColoredBox(
             color: Colors.white,
             child: Stack(
