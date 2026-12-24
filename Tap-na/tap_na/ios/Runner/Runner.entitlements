@@ -9,6 +9,7 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:app.tapnam.com</string>
+		<string>applinks:tapnam.com</string>
 	</array>
 </dict>
 </plist>

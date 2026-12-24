@@ -59,6 +59,8 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
   bool _asVcard = false;
 
   String get _url {
+    final appUrl = widget.profile.qrShareUrl.trim();
+    if (appUrl.isNotEmpty) return appUrl;
     final faceUrl = widget.face.publicUrl.trim();
     if (faceUrl.isNotEmpty) return faceUrl;
     return widget.profile.publicProfileUrl.trim();

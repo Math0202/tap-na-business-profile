@@ -469,21 +469,37 @@ function countByProfile(rows) {
   return map
 }
 
+function normalizeSignupSource(value, profileId = '') {
+  const raw = String(value || '').trim().toLowerCase()
+  if (raw === 'web' || raw === 'app' || raw === 'event') return raw
+  return String(profileId || '').startsWith('prf_') ? 'app' : 'web'
+}
+
 function classifyProfileSources({
   hasCard = false,
-  appShareSlug = '',
+  signupSource = '',
+  profileId = '',
   contactCount = 0,
   noteCount = 0,
-  activityCount = 0
+  activityCount = 0,
+  attendeeCount = 0
 } = {}) {
-  const web = !!hasCard
-  const app = !!(
-    String(appShareSlug || '').trim() ||
+  const origin = normalizeSignupSource(signupSource, profileId)
+  const usesApp = !!(
+    origin === 'app' ||
+    origin === 'event' ||
     Number(contactCount) ||
     Number(noteCount) ||
-    Number(activityCount)
+    Number(activityCount) ||
+    Number(attendeeCount)
   )
-  return { web, app }
+  return {
+    web: origin === 'web' || !!hasCard,
+    app: usesApp,
+    signupSource: origin,
+    hasCard: !!hasCard,
+    usesApp
+  }
 }
 
 function matchesAdminSource(sources, source) {
@@ -492,27 +508,175 @@ function matchesAdminSource(sources, source) {
   return true
 }
 
-async function loadAppAdminIndex(env) {
-  const empty = { contacts: [], notes: [], activity: [], contactCounts: {}, noteCounts: {}, activityCounts: {} }
+function sourcesForProfile(profile, cardsByProfile, appIndex) {
+  const id = profile?.id
+  return classifyProfileSources({
+    hasCard: !!(cardsByProfile?.[id] || []).length,
+    signupSource: profile?.signup_source,
+    profileId: id,
+    contactCount: appIndex?.createdContactCounts?.[id] || 0,
+    noteCount: appIndex?.noteCounts?.[id] || 0,
+    activityCount: appIndex?.activityCounts?.[id] || 0,
+    attendeeCount: appIndex?.attendeeCounts?.[id] || 0
+  })
+}
+
+async function logMobileActivity(env, profileId, action, detail = '', extra = {}) {
   try {
-    const [contacts, notes, activity] = await Promise.all([
-      sbPaged(env, 'app_contacts?select=id,profile_id,name,title,status,created_at,updated_at&order=updated_at.desc', {
+    await sb(env, 'app_activity', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: {
+        id: uid('aact'),
+        profile_id: profileId || null,
+        action,
+        detail: String(detail || '').slice(0, 500),
+        channel: String(extra.channel || '').slice(0, 32),
+        slug: String(extra.slug || '').slice(0, 80)
+      }
+    })
+  } catch {
+    /* non-fatal */
+  }
+}
+
+async function resolveExchangeOwner(env, slug) {
+  const code = String(slug || '').trim()
+  if (!code) return { error: 'Card or profile ID is required', status: 400 }
+  if (code.length === 6) {
+    const cards = await sb(
+      env,
+      `cards?slug=eq.${encodeURIComponent(code)}&deleted=eq.false&select=*&limit=1`
+    )
+    const card = cards?.[0]
+    const claimUrl = `${CANONICAL_ORIGIN}/c/${encodeURIComponent(code)}`
+    if (!card) return { error: 'Card not found', status: 404 }
+    const status = String(card.status || '').toLowerCase()
+    if (status !== 'linked' || !card.profile_id) {
+      return { handoff: 'claim', url: claimUrl }
+    }
+    const profiles = await sb(
+      env,
+      `profiles?id=eq.${encodeURIComponent(card.profile_id)}&deleted=eq.false&select=*&limit=1`
+    )
+    const profile = profiles?.[0]
+    if (!profile || profile.disabled || profile.is_claimed === false) {
+      return { handoff: status === 'disabled' || profile?.disabled ? 'disabled' : 'claim', url: claimUrl }
+    }
+    return { profile, channelHint: 'nfc' }
+  }
+  const profiles = await sb(
+    env,
+    `profiles?app_share_slug=eq.${encodeURIComponent(code)}&deleted=eq.false&select=*&limit=1`
+  )
+  const profile = profiles?.[0]
+  if (!profile || profile.disabled) return { error: 'Profile not found', status: 404 }
+  return { profile, channelHint: 'qr' }
+}
+
+async function upsertExchangeLead(env, ownerId, peer, leadSource) {
+  const existing = await sb(
+    env,
+    `app_contacts?profile_id=eq.${encodeURIComponent(ownerId)}&peer_profile_id=eq.${encodeURIComponent(peer.id)}&select=*,companies(*)&limit=1`
+  )
+  if (existing?.[0]) return serializeContactRow(existing[0], env)
+  const id = uid('lead')
+  const name = String(peer.name || peer.company || 'Lead').trim() || 'Lead'
+  const company = String(peer.company || '').trim()
+  await sb(env, 'app_contacts', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id,
+      profile_id: ownerId,
+      peer_profile_id: peer.id,
+      lead_source: leadSource,
+      name,
+      phone: String(peer.phone || '').trim(),
+      email: String(peer.email || '').trim(),
+      company,
+      title: String(peer.title || '').trim(),
+      about: String(peer.bio || '').trim(),
+      location: String(peer.address || '').trim(),
+      website: String(peer.website || '').trim(),
+      country: 'NA',
+      photo_url: String(peer.avatar || '').trim(),
+      logo_url: String(peer.logo || '').trim(),
+      status: 'confirmed',
+      enrichment_stage: '',
+      enrichment: {},
+      error: '',
+      updated_at: new Date().toISOString()
+    }
+  })
+  const rows = await sb(
+    env,
+    `app_contacts?id=eq.${encodeURIComponent(id)}&select=*,companies(*)&limit=1`
+  )
+  return serializeContactRow(rows?.[0] || { id, profile_id: ownerId, name, company }, env)
+}
+
+async function logMobileLogin(env, profileId) {
+  const id = String(profileId || '').trim()
+  if (!id) return
+  try {
+    const since = new Date(Date.now() - 30 * 60 * 1000).toISOString()
+    const recent = await sb(
+      env,
+      `app_activity?profile_id=eq.${encodeURIComponent(id)}&action=eq.login&created_at=gte.${encodeURIComponent(since)}&select=id&limit=1`,
+      { skipErrorLog: true }
+    )
+    if (recent?.length) return
+  } catch {
+    /* still record login */
+  }
+  await logMobileActivity(env, id, 'login', 'app')
+}
+
+async function loadAppAdminIndex(env) {
+  const empty = {
+    contacts: [],
+    notes: [],
+    activity: [],
+    attendees: [],
+    contactCounts: {},
+    createdContactCounts: {},
+    noteCounts: {},
+    activityCounts: {},
+    attendeeCounts: {}
+  }
+  try {
+    const [contacts, notes, activity, attendees] = await Promise.all([
+      sbPaged(env, 'app_contacts?select=id,profile_id,name,title,status,lead_source,peer_profile_id,created_at,updated_at&order=updated_at.desc', {
         skipErrorLog: true
       }),
       sbPaged(env, 'app_voice_notes?select=id,profile_id,title,status,created_at,updated_at&order=created_at.desc', {
         skipErrorLog: true
       }),
-      sbPaged(env, 'app_activity?select=id,profile_id,action,detail,created_at&order=created_at.desc', {
+      sbPaged(env, 'app_activity?select=id,profile_id,action,detail,channel,slug,created_at&order=created_at.desc', {
+        skipErrorLog: true
+      }),
+      sbPaged(env, 'event_attendees?select=id,profile_id&profile_id=not.is.null', {
         skipErrorLog: true
       })
     ])
+    const createdContacts = (contacts || []).filter(
+      (row) => String(row.lead_source || 'manual') !== 'inbound_exchange'
+    )
+    const ownActivity = (activity || []).filter((row) => {
+      const action = String(row.action || '')
+      return action !== 'open' && action !== 'exchange_in'
+    })
     return {
       contacts: contacts || [],
       notes: notes || [],
       activity: activity || [],
+      attendees: attendees || [],
       contactCounts: countByProfile(contacts),
+      createdContactCounts: countByProfile(createdContacts),
       noteCounts: countByProfile(notes),
-      activityCounts: countByProfile(activity)
+      activityCounts: countByProfile(ownActivity),
+      attendeeCounts: countByProfile(attendees)
     }
   } catch {
     return empty
@@ -522,8 +686,8 @@ async function loadAppAdminIndex(env) {
 function mapAppActivityRows(rows, slugByProfile = {}) {
   return (rows || []).map((row) => ({
     id: row.id,
-    slug: slugByProfile[row.profile_id] || '',
-    channel: 'app',
+    slug: row.slug || slugByProfile[row.profile_id] || '',
+    channel: row.channel || 'app',
     action: row.action || 'app',
     device: '',
     browser: '',
@@ -1221,7 +1385,8 @@ async function ensureProfileStub(env, profileId, venueName = '') {
       id: profileId,
       card_type: 'table',
       name: venueName || 'Venue',
-      company: venueName || ''
+      company: venueName || '',
+      signup_source: 'web'
     },
     prefer: 'resolution=ignore-duplicates,return=minimal'
   })
@@ -3189,13 +3354,6 @@ async function publicProfile(env, row, { includeCards = false, includePrivate = 
 
   let appShareSlug = String(row.app_share_slug || '').trim()
   let publicProfileUrl = ''
-  if (!row.disabled) {
-    try {
-      appShareSlug = await ensureAppShareSlug(env, sb, row)
-    } catch {
-      appShareSlug = String(row.app_share_slug || '').trim()
-    }
-  }
   if (shareHit?.slug) {
     publicProfileUrl = `${CANONICAL_ORIGIN}/c/${encodeURIComponent(shareHit.slug)}`
   } else if (appShareSlug) {
@@ -7128,6 +7286,7 @@ async function handleApi(request, env, url, ctx) {
           login_phone: body.loginPhone || seeded.phone || unclaimedProfile.login_phone || '',
           password_hash: passwordHash,
           is_claimed: true,
+          signup_source: unclaimedProfile.signup_source || 'web',
           checkin_form:
             unclaimedProfile.checkin_form && typeof unclaimedProfile.checkin_form === 'object'
               ? Object.fromEntries(
@@ -7152,7 +7311,8 @@ async function handleApi(request, env, url, ctx) {
           login_email: email,
           login_phone: body.loginPhone || seeded.phone || '',
           password_hash: passwordHash,
-          is_claimed: true
+          is_claimed: true,
+          signup_source: 'web'
         },
         prefer: 'return=minimal'
       })
@@ -8578,6 +8738,7 @@ async function handleApi(request, env, url, ctx) {
         email: String(card.contact_email || '').trim(),
         phone: String(card.contact_phone || '').trim(),
         is_claimed: false,
+        signup_source: 'web',
         checkin_form: { _tap_is_claimed: false }
       },
       prefer: 'return=minimal'
@@ -8651,7 +8812,7 @@ async function handleApi(request, env, url, ctx) {
     if (gate.error) return gate.error
     const source = parseAdminSource(request)
     const [profiles, cards, batches, appIndex] = await Promise.all([
-      sb(env, 'profiles?deleted=eq.false&select=id,card_type,name,title,company,email,phone,address,avatar,logo,disabled,created_at,updated_at,app_share_slug&order=created_at.desc&limit=500'),
+      sb(env, 'profiles?deleted=eq.false&select=id,card_type,name,title,company,email,phone,address,avatar,logo,disabled,created_at,updated_at,app_share_slug,signup_source&order=created_at.desc&limit=500'),
       sb(env, 'cards?select=slug,kind,industry,personal_type,product_id,status,profile_id,linked_at,created_at,deleted,deleted_at,deleted_by,batch_id,contact_name,contact_company,contact_phone,contact_work_cell,contact_email,contact_title&order=created_at.desc&limit=2000'),
       sb(env, 'card_batches?select=id,name,kind,personal_type,created_by,created_at&order=created_at.desc&limit=500'),
       loadAppAdminIndex(env)
@@ -8670,35 +8831,45 @@ async function handleApi(request, env, url, ctx) {
       nameByProfile[p.id] = p.name || p.company || ''
       statsByProfile[p.id] = { logins: 0, visits: 0, saveContacts: 0, lastActivityAt: null }
     }
-    try {
-      const opens = await sbPaged(env, 'card_opens?select=slug,action,opened_at')
-      for (const o of opens || []) {
-        const pid = slugToProfile[o.slug]
-        if (!pid || !statsByProfile[pid]) continue
-        const action = String(o.action || 'open')
-        if (action === 'open') statsByProfile[pid].visits += 1
-        else if (action === 'click:save_contact') statsByProfile[pid].saveContacts += 1
-        const at = o.opened_at || ''
-        if (at && (!statsByProfile[pid].lastActivityAt || at > statsByProfile[pid].lastActivityAt)) {
-          statsByProfile[pid].lastActivityAt = at
+    if (source !== 'app') {
+      try {
+        const opens = await sbPaged(env, 'card_opens?select=slug,action,opened_at')
+        for (const o of opens || []) {
+          const pid = slugToProfile[o.slug]
+          if (!pid || !statsByProfile[pid]) continue
+          const action = String(o.action || 'open')
+          if (action === 'open') statsByProfile[pid].visits += 1
+          else if (action === 'click:save_contact') statsByProfile[pid].saveContacts += 1
+          const at = o.opened_at || ''
+          if (at && (!statsByProfile[pid].lastActivityAt || at > statsByProfile[pid].lastActivityAt)) {
+            statsByProfile[pid].lastActivityAt = at
+          }
         }
+      } catch {
+        /* activity stats optional */
       }
-    } catch {
-      /* activity stats optional */
-    }
-    try {
-      const sessions = await sbPaged(env, 'sessions?select=profile_id')
-      for (const s of sessions || []) {
-        const pid = s.profile_id
-        if (pid && statsByProfile[pid]) statsByProfile[pid].logins += 1
+      try {
+        const sessions = await sbPaged(env, 'sessions?select=profile_id')
+        for (const s of sessions || []) {
+          const pid = s.profile_id
+          if (pid && statsByProfile[pid]) statsByProfile[pid].logins += 1
+        }
+      } catch {
+        /* login stats optional */
       }
-    } catch {
-      /* login stats optional */
     }
-    for (const row of appIndex.activity || []) {
-      const pid = row.profile_id
-      if (!pid || !statsByProfile[pid]) continue
-      statsByProfile[pid].lastActivityAt = laterIso(statsByProfile[pid].lastActivityAt, row.created_at)
+    if (source !== 'web') {
+      for (const row of appIndex.activity || []) {
+        const pid = row.profile_id
+        if (!pid || !statsByProfile[pid]) continue
+        const action = String(row.action || '')
+        if (source === 'app') {
+          if (action === 'login') statsByProfile[pid].logins += 1
+          if (action === 'open') statsByProfile[pid].visits += 1
+          if (action === 'exchange') statsByProfile[pid].saveContacts += 1
+        }
+        statsByProfile[pid].lastActivityAt = laterIso(statsByProfile[pid].lastActivityAt, row.created_at)
+      }
     }
     const mappedBatches = (batches || []).map((b) => ({
       id: b.id,
@@ -8721,13 +8892,7 @@ async function handleApi(request, env, url, ctx) {
       const appContacts = appIndex.contactCounts[p.id] || 0
       const appNotes = appIndex.noteCounts[p.id] || 0
       const appActions = appIndex.activityCounts[p.id] || 0
-      const sources = classifyProfileSources({
-        hasCard: !!(cardsByProfile[p.id] || []).length,
-        appShareSlug: appSlug,
-        contactCount: appContacts,
-        noteCount: appNotes,
-        activityCount: appActions
-      })
+      const sources = sourcesForProfile(p, cardsByProfile, appIndex)
       return {
         id: p.id,
         cardType: p.card_type === 'table' ? 'table' : 'personal',
@@ -8747,6 +8912,9 @@ async function handleApi(request, env, url, ctx) {
         saveContacts: st.saveContacts,
         lastActivityAt: st.lastActivityAt,
         appSlug,
+        signupSource: sources.signupSource,
+        hasCard: sources.hasCard,
+        usesApp: sources.usesApp,
         sources,
         appContacts,
         appNotes,
@@ -8828,7 +8996,7 @@ async function handleApi(request, env, url, ctx) {
     }
     const exclusion = await loadAnalyticsExclusion(env)
     const [sourceProfiles, sourceCards, appIndex] = await Promise.all([
-      sbPaged(env, 'profiles?deleted=eq.false&select=id,app_share_slug'),
+      sbPaged(env, 'profiles?deleted=eq.false&select=id,app_share_slug,signup_source'),
       sbPaged(env, 'cards?deleted=eq.false&select=slug,profile_id'),
       loadAppAdminIndex(env)
     ])
@@ -8846,13 +9014,7 @@ async function handleApi(request, env, url, ctx) {
     }
     const sourcesByProfile = {}
     for (const p of sourceProfiles || []) {
-      sourcesByProfile[p.id] = classifyProfileSources({
-        hasCard: !!(cardsByProfile[p.id] || []).length,
-        appShareSlug: appSlugByProfile[p.id],
-        contactCount: appIndex.contactCounts[p.id] || 0,
-        noteCount: appIndex.noteCounts[p.id] || 0,
-        activityCount: appIndex.activityCounts[p.id] || 0
-      })
+      sourcesByProfile[p.id] = sourcesForProfile(p, cardsByProfile, appIndex)
     }
     const allowedProfile = (pid) =>
       pid && !exclusion.ids.has(pid) && matchesAdminSource(sourcesByProfile[pid] || {}, source)
@@ -8911,9 +9073,21 @@ async function handleApi(request, env, url, ctx) {
       const sessionPath = sessionFilter
         ? `sessions?${sessionFilter}&select=id,profile_id,created_at&order=created_at.desc`
         : `sessions?select=id,profile_id,created_at&order=created_at.desc`
-      const sessions = ((await sbPaged(env, sessionPath)) || []).filter(
-        (s) => !exclusion.ids.has(s.profile_id) && (source === 'all' || allowedProfile(s.profile_id))
-      )
+      const sessions =
+        source === 'app'
+          ? (appIndex.activity || [])
+              .filter((row) => String(row.action || '') === 'login')
+              .filter((row) => allowedProfile(row.profile_id))
+              .filter((row) => {
+                const at = String(row.created_at || '')
+                if (since && at < since) return false
+                if (until && at > until) return false
+                return true
+              })
+              .map((row) => ({ id: row.id, profile_id: row.profile_id, created_at: row.created_at }))
+          : ((await sbPaged(env, sessionPath)) || []).filter(
+              (s) => !exclusion.ids.has(s.profile_id) && (source === 'all' || allowedProfile(s.profile_id))
+            )
       logins = sessions.length
       const map = {}
       const splitMap = {}
@@ -8946,9 +9120,12 @@ async function handleApi(request, env, url, ctx) {
       const connPath = connFilter
         ? `profile_connections?deleted=eq.false&${connFilter}&select=id,profile_id`
         : `profile_connections?deleted=eq.false&select=id,profile_id`
-      const rows = ((await sbPaged(env, connPath)) || []).filter(
-        (row) => !exclusion.ids.has(row.profile_id) && (source === 'all' || allowedProfile(row.profile_id))
-      )
+      const rows =
+        source === 'app'
+          ? []
+          : ((await sbPaged(env, connPath)) || []).filter(
+              (row) => !exclusion.ids.has(row.profile_id) && (source === 'all' || allowedProfile(row.profile_id))
+            )
       connections = rows.length
     } catch {
       connections = 0
@@ -9086,6 +9263,7 @@ async function handleApi(request, env, url, ctx) {
         city: a.city,
         dwellMs: a.dwellMs,
         at: a.at,
+        source: a.source === 'app' ? 'app' : 'web',
         label: a.action
       })),
       ...recentLogins,
@@ -9147,7 +9325,7 @@ async function handleApi(request, env, url, ctx) {
     const allProfiles = (
       await sb(
         env,
-        'profiles?deleted=eq.false&select=id,card_type,name,company,phone,work_cell,email,whatsapp,linkedin,youtube,x,facebook,instagram,tiktok,website,video,show_booking,show_checkin,show_feedback,menu_url,menu_pdf,menu_images,google_review,catalog_items,vehicle_finance,disabled,app_share_slug&order=created_at.desc&limit=500'
+        'profiles?deleted=eq.false&select=id,card_type,name,company,phone,work_cell,email,whatsapp,linkedin,youtube,x,facebook,instagram,tiktok,website,video,show_booking,show_checkin,show_feedback,menu_url,menu_pdf,menu_images,google_review,catalog_items,vehicle_finance,disabled,app_share_slug,signup_source&order=created_at.desc&limit=500'
       )
     )?.filter((row) => !exclusion.ids.has(row.id))
     const cards = await sb(
@@ -9161,14 +9339,7 @@ async function handleApi(request, env, url, ctx) {
       cardsByProfile[c.profile_id].push(c)
     }
     const profiles = (allProfiles || []).filter((p) => {
-      const sources = classifyProfileSources({
-        hasCard: !!(cardsByProfile[p.id] || []).length,
-        appShareSlug: p.app_share_slug,
-        contactCount: appIndex.contactCounts[p.id] || 0,
-        noteCount: appIndex.noteCounts[p.id] || 0,
-        activityCount: appIndex.activityCounts[p.id] || 0
-      })
-      return matchesAdminSource(sources, source)
+      return matchesAdminSource(sourcesForProfile(p, cardsByProfile, appIndex), source)
     })
     const allowedIds = new Set(profiles.map((p) => p.id))
 
@@ -9193,7 +9364,6 @@ async function handleApi(request, env, url, ctx) {
             const pid = slugToProfile[row.slug]
             return !pid || allowedIds.has(pid)
           })
-
     let meetings = []
     try {
       const meetingPath = meetingFilter
@@ -9220,6 +9390,10 @@ async function handleApi(request, env, url, ctx) {
     } catch {
       carts = []
     }
+    if (source === 'app') {
+      meetings = []
+      carts = []
+    }
 
     const usage = buildAdminUsagePayload({
       profiles: profiles || [],
@@ -9236,13 +9410,7 @@ async function handleApi(request, env, url, ctx) {
     }))
     const appTotals = {
       accounts: (profiles || []).filter((p) =>
-        classifyProfileSources({
-          hasCard: !!(cardsByProfile[p.id] || []).length,
-          appShareSlug: p.app_share_slug,
-          contactCount: appIndex.contactCounts[p.id] || 0,
-          noteCount: appIndex.noteCounts[p.id] || 0,
-          activityCount: appIndex.activityCounts[p.id] || 0
-        }).app
+        sourcesForProfile(p, cardsByProfile, appIndex).app
       ).length,
       contacts: appProfiles.reduce((n, p) => n + p.appContacts, 0),
       notes: appProfiles.reduce((n, p) => n + p.appNotes, 0),
@@ -9277,6 +9445,7 @@ async function handleApi(request, env, url, ctx) {
     const profileId = decodeURIComponent(adminActivitiesMatch[1])
     const days = parseAnalyticsDays(request, 30)
     const since = analyticsSinceIso(days)
+    const source = parseAdminSource(request)
     const profiles = await sb(env, `profiles?id=eq.${encodeURIComponent(profileId)}&select=*`)
     const profile = profiles?.[0]
     if (!profile) return bad('Profile not found', 404)
@@ -9286,7 +9455,7 @@ async function handleApi(request, env, url, ctx) {
     )
     const slugs = (cards || []).map((c) => c.slug).filter(Boolean)
     let opens = []
-    if (slugs.length) {
+    if (source !== 'app' && slugs.length) {
       const orFilter = slugs.map((s) => `slug.eq.${encodeURIComponent(s)}`).join(',')
       opens = await sbPaged(
         env,
@@ -9300,7 +9469,7 @@ async function handleApi(request, env, url, ctx) {
     try {
       appContacts = (await sb(
         env,
-        `app_contacts?profile_id=eq.${encodeURIComponent(profileId)}&select=id,name,title,status,created_at,updated_at&order=updated_at.desc&limit=50`
+        `app_contacts?profile_id=eq.${encodeURIComponent(profileId)}&select=id,name,title,status,lead_source,created_at,updated_at&order=updated_at.desc&limit=50`
       )) || []
     } catch {
       appContacts = []
@@ -9316,22 +9485,43 @@ async function handleApi(request, env, url, ctx) {
     try {
       appRows = (await sbPaged(
         env,
-        `app_activity?profile_id=eq.${encodeURIComponent(profileId)}&created_at=gte.${encodeURIComponent(since)}&select=id,profile_id,action,detail,created_at&order=created_at.desc`
+        `app_activity?profile_id=eq.${encodeURIComponent(profileId)}&created_at=gte.${encodeURIComponent(since)}&select=id,profile_id,action,detail,channel,slug,created_at&order=created_at.desc`
       )) || []
     } catch {
       appRows = []
     }
+    const visibleAppRows = source === 'web' ? [] : appRows
+    const visibleContacts = source === 'web' ? [] : appContacts
+    const visibleNotes = source === 'web' ? [] : appNotes
     const activities = [
-      ...mapOpenRows(opens).map((row) => ({ ...row, source: 'web' })),
-      ...mapAppActivityRows(appRows, { [profileId]: appSlug })
+      ...(source === 'app' ? [] : mapOpenRows(opens).map((row) => ({ ...row, source: 'web' }))),
+      ...mapAppActivityRows(visibleAppRows, { [profileId]: appSlug })
     ].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
     const analytics = buildActivityAnalytics(activities)
+    const createdContacts = appContacts.filter(
+      (row) => String(row.lead_source || 'manual') !== 'inbound_exchange'
+    )
+    let attendeeCount = 0
+    try {
+      const attendees = await sb(
+        env,
+        `event_attendees?profile_id=eq.${encodeURIComponent(profileId)}&select=id&limit=20`
+      )
+      attendeeCount = (attendees || []).length
+    } catch {
+      attendeeCount = 0
+    }
     const sources = classifyProfileSources({
       hasCard: slugs.length > 0,
-      appShareSlug: appSlug,
-      contactCount: appContacts.length,
+      signupSource: profile.signup_source,
+      profileId,
+      contactCount: createdContacts.length,
       noteCount: appNotes.length,
-      activityCount: appRows.length
+      activityCount: appRows.filter((row) => {
+        const action = String(row.action || '')
+        return action !== 'open' && action !== 'exchange_in'
+      }).length,
+      attendeeCount
     })
 
     let connections = 0
@@ -9359,10 +9549,13 @@ async function handleApi(request, env, url, ctx) {
         avatar: profile.avatar || '',
         logo: profile.logo || '',
         appSlug,
+        signupSource: sources.signupSource,
+        hasCard: sources.hasCard,
+        usesApp: sources.usesApp,
         sources,
-        appContacts: appContacts.length,
-        appNotes: appNotes.length,
-        appActions: appRows.length,
+        appContacts: visibleContacts.length,
+        appNotes: visibleNotes.length,
+        appActions: visibleAppRows.length,
         slugs: (cards || []).map((c) => ({
           slug: c.slug,
           kind: c.kind === 'personal' ? 'personal' : 'table',
@@ -9375,14 +9568,14 @@ async function handleApi(request, env, url, ctx) {
           status: c.status
         }))
       },
-      contacts: appContacts.map((c) => ({
+      contacts: visibleContacts.map((c) => ({
         id: c.id,
         name: c.name || '',
         title: c.title || '',
         status: c.status || '',
         updatedAt: c.updated_at || c.created_at || ''
       })),
-      notes: appNotes.map((n) => ({
+      notes: visibleNotes.map((n) => ({
         id: n.id,
         title: n.title || '',
         status: n.status || '',
@@ -9430,7 +9623,7 @@ async function handleApi(request, env, url, ctx) {
     try {
       appContacts = (await sb(
         env,
-        `app_contacts?profile_id=eq.${encodeURIComponent(profileId)}&select=id,name,title,status,created_at,updated_at&order=updated_at.desc&limit=50`
+        `app_contacts?profile_id=eq.${encodeURIComponent(profileId)}&select=id,name,title,status,lead_source,created_at,updated_at&order=updated_at.desc&limit=50`
       )) || []
     } catch {
       appContacts = []
@@ -9446,19 +9639,37 @@ async function handleApi(request, env, url, ctx) {
     try {
       const rows = await sb(
         env,
-        `app_activity?profile_id=eq.${encodeURIComponent(profileId)}&select=id&limit=1000`
+        `app_activity?profile_id=eq.${encodeURIComponent(profileId)}&select=id,action&limit=1000`
       )
-      appActions = (rows || []).length
+      appActions = (rows || []).filter((row) => {
+        const action = String(row.action || '')
+        return action !== 'open' && action !== 'exchange_in'
+      }).length
     } catch {
       appActions = 0
     }
     const appSlug = String(profile.app_share_slug || pub.appShareSlug || '').trim()
+    const createdContacts = appContacts.filter(
+      (row) => String(row.lead_source || 'manual') !== 'inbound_exchange'
+    )
+    let attendeeCount = 0
+    try {
+      const attendees = await sb(
+        env,
+        `event_attendees?profile_id=eq.${encodeURIComponent(profileId)}&select=id&limit=20`
+      )
+      attendeeCount = (attendees || []).length
+    } catch {
+      attendeeCount = 0
+    }
     const sources = classifyProfileSources({
       hasCard: (cards || []).some((c) => c.slug),
-      appShareSlug: appSlug,
-      contactCount: appContacts.length,
+      signupSource: profile.signup_source,
+      profileId,
+      contactCount: createdContacts.length,
       noteCount: appNotes.length,
-      activityCount: appActions
+      activityCount: appActions,
+      attendeeCount
     })
     return json({
       ok: true,
@@ -9469,6 +9680,9 @@ async function handleApi(request, env, url, ctx) {
         loginEmail: profile.login_email || '',
         loginPhone: profile.login_phone || '',
         appSlug,
+        signupSource: sources.signupSource,
+        hasCard: sources.hasCard,
+        usesApp: sources.usesApp,
         sources,
         appContacts: appContacts.length,
         appNotes: appNotes.length,
@@ -10329,16 +10543,81 @@ async function handleApi(request, env, url, ctx) {
   if (pathname === '/api/app/me' && method === 'GET') {
     const profile = await getSessionProfile(env, request)
     if (!profile) return bad('Unauthorized', 401)
-    const pub = await publicProfile(env, profile, { includeCards: true, includePrivate: true })
+    try {
+      await ensureAppShareSlug(env, sb, profile)
+    } catch {
+      /* slug can be assigned on the next app profile fetch */
+    }
+    await logMobileLogin(env, profile.id)
+    const fresh = (await sb(env, `profiles?id=eq.${encodeURIComponent(profile.id)}&select=*`))?.[0] || profile
+    const pub = await publicProfile(env, fresh, { includeCards: true, includePrivate: true })
     const shareSlug = String(pub?.shareSlug || '').trim()
+    const appSlug = String(pub?.appShareSlug || fresh.app_share_slug || '').trim()
+    const appQrUrl = appSlug ? `${APP_PUBLIC_ORIGIN}/p/${encodeURIComponent(appSlug)}?via=qr` : ''
     const publicProfileUrl =
       String(pub?.publicProfileUrl || '').trim() ||
-      (shareSlug ? `${CANONICAL_ORIGIN}/c/${encodeURIComponent(shareSlug)}` : '')
+      (shareSlug ? `${CANONICAL_ORIGIN}/c/${encodeURIComponent(shareSlug)}` : '') ||
+      appQrUrl
     return json({
       ok: true,
-      profile: pub,
+      profile: { ...pub, appShareSlug: appSlug, appQrUrl },
       shareSlug,
-      publicProfileUrl
+      publicProfileUrl,
+      appQrUrl
+    })
+  }
+
+  if (pathname === '/api/app/qr-open' && method === 'POST') {
+    const body = await readJson(request)
+    const slug = String(body?.slug || '').trim()
+    if (!slug || slug.length < 12) return bad('Profile not found', 404)
+    const rows = await sb(
+      env,
+      `profiles?app_share_slug=eq.${encodeURIComponent(slug)}&deleted=eq.false&select=id,disabled&limit=1`
+    )
+    const owner = rows?.[0]
+    if (!owner || owner.disabled) return bad('Profile not found', 404)
+    const via = String(body?.via || '').trim().toLowerCase()
+    await logMobileActivity(env, owner.id, 'open', slug, {
+      channel: via === 'qr' ? 'qr' : 'other',
+      slug
+    })
+    return json({ ok: true })
+  }
+
+  if (pathname === '/api/app/exchange' && method === 'POST') {
+    const viewer = await getSessionProfile(env, request)
+    if (!viewer) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const slug = String(body?.slug || '').trim()
+    if (!slug) return bad('Card or profile ID is required')
+    const resolved = await resolveExchangeOwner(env, slug)
+    if (resolved.error) return bad(resolved.error, resolved.status || 404)
+    if (resolved.handoff) {
+      return json({ ok: true, handoff: resolved.handoff, url: resolved.url })
+    }
+    const owner = resolved.profile
+    if (!owner?.id) return bad('Profile not found', 404)
+    if (owner.id === viewer.id) return bad('You cannot add yourself as a lead')
+    const myLead = await upsertExchangeLead(env, viewer.id, owner, 'exchange')
+    const theirLead = await upsertExchangeLead(env, owner.id, viewer, 'inbound_exchange')
+    await logMobileActivity(env, viewer.id, 'exchange', owner.id, {
+      channel: String(body?.channel || 'qr').slice(0, 32) || 'qr',
+      slug
+    })
+    await logMobileActivity(env, owner.id, 'exchange_in', viewer.id, {
+      channel: String(body?.channel || 'qr').slice(0, 32) || 'qr',
+      slug
+    })
+    return json({
+      ok: true,
+      contact: myLead,
+      peerContactId: theirLead?.id || '',
+      owner: {
+        id: owner.id,
+        name: owner.name || '',
+        company: owner.company || ''
+      }
     })
   }
 
@@ -10511,6 +10790,7 @@ async function handleApi(request, env, url, ctx) {
     if (!imageBase64) return bad('imageBase64 is required')
     try {
       const result = await parseCardImage(env, { imageBase64, mimeType, kind })
+      await logMobileActivity(env, profile.id, 'scan_card', kind)
       return json({
         ok: true,
         fields: result.fields,
@@ -10620,6 +10900,7 @@ async function handleApi(request, env, url, ctx) {
     })
     if (ctx?.waitUntil) ctx.waitUntil(job)
     else await job
+    await logMobileActivity(env, profile.id, 'contact', contactId)
     const rows = await sb(
       env,
       `app_contacts?id=eq.${encodeURIComponent(contactId)}&profile_id=eq.${encodeURIComponent(profile.id)}&select=*,companies(*)`
@@ -10945,6 +11226,7 @@ async function handleApi(request, env, url, ctx) {
         },
         prefer: 'resolution=merge-duplicates,return=minimal'
       })
+      await logMobileActivity(env, profile.id, 'note', noteId)
       return json({ ok: true, noteId, meetingId, authToken, joinUrl: `${CANONICAL_ORIGIN}/notes-join.html?authToken=${encodeURIComponent(authToken)}` })
     } catch (err) {
       return bad(err.message || 'RealtimeKit is not configured', err.status || 503)
@@ -13422,6 +13704,34 @@ export default {
       next.protocol = 'https:'
       next.hostname = 'admin.tapnam.com'
       return Response.redirect(next.toString(), 302)
+    }
+
+    if (path === '/.well-known/assetlinks.json') {
+      return Response.json([
+        {
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: {
+            namespace: 'android_app',
+            package_name: 'com.tapna.app',
+            sha256_cert_fingerprints: [
+              '8D:6C:90:C1:21:C0:3B:74:D9:EB:11:F0:50:67:65:04:27:F2:47:1E:E6:4E:07:8B:95:DB:5A:99:D0:B5:6B:0E'
+            ]
+          }
+        }
+      ])
+    }
+    if (path === '/.well-known/apple-app-site-association') {
+      return Response.json({
+        applinks: {
+          apps: [],
+          details: [
+            {
+              appID: 'TEAMID.com.tapna.app',
+              paths: ['/c/*']
+            }
+          ]
+        }
+      })
     }
 
     if (url.pathname.startsWith('/api/')) {

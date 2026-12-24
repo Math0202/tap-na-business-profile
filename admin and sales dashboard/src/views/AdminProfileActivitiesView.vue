@@ -18,6 +18,7 @@ const contacts = ref([])
 const notes = ref([])
 const filter = ref('all') // all | open | click | share
 const days = ref(30)
+const sourceTab = ref('all') // all | web | app
 
 const profileId = computed(() => String(route.params.id || ''))
 
@@ -76,7 +77,12 @@ function actionIcon(action) {
   return 'ads_click'
 }
 
-function channelLabel(ch) {
+function channelLabel(ch, source) {
+  if (source === 'app') {
+    if (ch === 'qr') return 'App QR'
+    if (ch === 'nfc') return 'App NFC tap'
+    return 'Mobile app'
+  }
   if (ch === 'qr') return 'QR'
   if (ch === 'nfc') return 'NFC tap'
   if (ch === 'app') return 'App'
@@ -90,7 +96,7 @@ function place(a) {
 async function refresh() {
   loading.value = true
   error.value = ''
-  const res = await apiAdminProfileActivities(profileId.value, { days: days.value })
+  const res = await apiAdminProfileActivities(profileId.value, { days: days.value, source: sourceTab.value })
   if (res.ok && res.data?.ok) {
     profile.value = res.data.profile
     stats.value = res.data.stats
@@ -106,6 +112,10 @@ async function refresh() {
 }
 
 watch(days, () => {
+  refresh()
+})
+
+watch(sourceTab, () => {
   refresh()
 })
 
@@ -148,6 +158,22 @@ onMounted(() => {
         </div>
       </header>
 
+      <div class="flex gap-2 mb-3 overflow-x-auto pb-1">
+        <button
+          v-for="t in [
+            { id: 'all', label: 'All sources' },
+            { id: 'web', label: 'Web' },
+            { id: 'app', label: 'Mobile app' }
+          ]"
+          :key="t.id"
+          type="button"
+          class="px-3.5 py-2 rounded-full text-xs font-semibold border shrink-0"
+          :class="sourceTab === t.id ? 'bg-white text-black border-white' : 'border-[var(--border)] text-gray-400'"
+          @click="sourceTab = t.id"
+        >
+          {{ t.label }}
+        </button>
+      </div>
       <div class="flex gap-2 mb-5 overflow-x-auto pb-1">
         <button
           v-for="d in [7, 30, 90]"
@@ -266,13 +292,15 @@ onMounted(() => {
                 <p class="text-[11px] text-gray-500 shrink-0">{{ formatWhen(a.at) }}</p>
               </div>
               <p class="text-xs text-gray-400 mt-1">
-                {{ channelLabel(a.channel) }}
-                · {{ a.device || 'device?' }}
-                · {{ a.browser || 'browser?' }}
+                {{ channelLabel(a.channel, a.source) }}
+                <template v-if="a.source !== 'app'">
+                  · {{ a.device || 'device?' }}
+                  · {{ a.browser || 'browser?' }}
+                </template>
               </p>
               <p class="text-xs text-gray-500 mt-0.5">{{ place(a) }}</p>
               <p class="text-[11px] font-mono text-sky-300/80 mt-1 truncate">
-                {{ a.source === 'app' || a.channel === 'app' ? 'App' : 'Card ID' }} {{ a.slug || '—' }}
+                {{ a.source === 'app' ? 'Mobile app' : 'Web' }} · {{ a.slug || '—' }}
               </p>
             </div>
           </article>

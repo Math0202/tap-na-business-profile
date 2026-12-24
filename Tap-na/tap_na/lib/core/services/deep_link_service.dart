@@ -47,6 +47,30 @@ class DeepLinkService {
     return null;
   }
 
+  /// Card or app-profile slug that should open a mutual lead exchange.
+  static String? exchangeSlugFrom(Uri uri) {
+    if (uri.pathSegments.length < 2) return null;
+    final host = uri.host.toLowerCase();
+    final kind = uri.pathSegments.first;
+    final slug = uri.pathSegments[1].trim();
+    if (slug.isEmpty) return null;
+    if ((host == 'tapnam.com' || host == 'www.tapnam.com') &&
+        kind == 'c' &&
+        slug.length == 6) {
+      return slug;
+    }
+    if (host == 'app.tapnam.com' && kind == 'p' && slug.length >= 12) {
+      return slug;
+    }
+    return null;
+  }
+
+  static String? exchangeSlugFromRaw(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null) return null;
+    return exchangeSlugFrom(uri);
+  }
+
   /// AppShell tab for lock-screen / widget shortcuts, or null if this is not one.
   static int? shellTabFrom(Uri uri) {
     if (uri.scheme != 'tapna') return null;

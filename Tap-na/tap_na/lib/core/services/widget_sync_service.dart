@@ -28,10 +28,10 @@ class WidgetSyncService {
       );
       await HomeWidget.saveWidgetData<String>(
         'widget_url',
-        profile.publicProfileUrl,
+        profile.qrShareUrl,
       );
 
-      final url = profile.publicProfileUrl.trim();
+      final url = profile.qrShareUrl.trim();
       // Always rewrite QR plates so a previous tenant's bitmap cannot linger.
       final onlinePlate = _QrPlate(data: url, centerIcon: Icons.wifi);
       await HomeWidget.renderFlutterWidget(

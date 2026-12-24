@@ -44,7 +44,7 @@ class WidgetQrPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = profile?.publicProfileUrl.trim() ?? '';
+    final url = profile?.qrShareUrl.trim() ?? '';
     return _Shell(
       width: size,
       height: size,
@@ -80,7 +80,7 @@ class WidgetCardPreview extends StatelessWidget {
             Expanded(
               flex: 6,
               child: _QrPlate(
-                data: profile?.publicProfileUrl.trim() ?? '',
+                data: profile?.qrShareUrl.trim() ?? '',
                 centerIcon: Icons.wifi,
               ),
             ),
@@ -119,7 +119,7 @@ class WidgetProfilePreview extends StatelessWidget {
             Expanded(
               flex: 5,
               child: _QrPlate(
-                data: profile?.publicProfileUrl.trim() ?? '',
+                data: profile?.qrShareUrl.trim() ?? '',
                 centerIcon: Icons.wifi,
               ),
             ),

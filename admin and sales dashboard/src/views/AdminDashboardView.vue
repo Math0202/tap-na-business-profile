@@ -398,13 +398,21 @@ function matchesSource(p) {
   return true
 }
 
-function sourceBadge(p) {
-  const web = !!p.sources?.web
-  const app = !!p.sources?.app
-  if (web && app) return 'Both'
-  if (app) return 'App'
-  if (web) return 'Web'
-  return ''
+function signupLabel(p) {
+  const origin = String(p.signupSource || p.sources?.signupSource || '').toLowerCase()
+  if (origin === 'event') return 'Signed up: Event'
+  if (origin === 'app') return 'Signed up: App'
+  return 'Signed up: Web'
+}
+
+function cardLabel(p) {
+  const ids = (p.slugs || []).map((s) => s.slug).filter(Boolean)
+  if (ids.length) return `Card ${ids.join(' · ')}`
+  return 'No card'
+}
+
+function appUseLabel(p) {
+  return p.usesApp || p.sources?.usesApp || p.sources?.app ? 'Uses app' : 'No app use'
 }
 
 const filtered = computed(() => {
@@ -1285,12 +1293,17 @@ onMounted(() => {
               <div class="min-w-0 w-full">
                 <p class="font-semibold text-xs lg:text-sm leading-tight line-clamp-2 text-[var(--text)]">{{ profileLabel(p) }}</p>
                 <p class="text-[10px] lg:text-xs text-gray-400 line-clamp-2 mt-0.5">{{ profileMeta(p) }}</p>
-                <p
-                  v-if="sourceBadge(p)"
-                  class="mt-1 inline-flex px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase tracking-wide bg-white/10 text-gray-200"
-                >
-                  {{ sourceBadge(p) }}
-                </p>
+                <div class="mt-1 flex flex-wrap gap-1">
+                  <span class="inline-flex px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase tracking-wide bg-white/10 text-gray-200">
+                    {{ signupLabel(p) }}
+                  </span>
+                  <span class="inline-flex px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase tracking-wide bg-white/10 text-gray-200">
+                    {{ cardLabel(p) }}
+                  </span>
+                  <span class="inline-flex px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase tracking-wide bg-white/10 text-gray-200">
+                    {{ appUseLabel(p) }}
+                  </span>
+                </div>
               </div>
 
               <div class="text-[10px] text-gray-500 space-y-0.5 w-full min-w-0">
@@ -1305,14 +1318,21 @@ onMounted(() => {
               </div>
 
               <div class="w-full grid grid-cols-2 gap-x-1 gap-y-0.5 text-[9px] text-gray-400 tabular-nums">
-                <p><span class="text-gray-500">Logins</span> {{ p.logins || 0 }}</p>
-                <p><span class="text-gray-500">Visits</span> {{ p.visits || 0 }}</p>
-                <p><span class="text-gray-500">Saves</span> {{ p.saveContacts || 0 }}</p>
+                <template v-if="sourceTab !== 'app'">
+                  <p><span class="text-gray-500">Web logins</span> {{ p.logins || 0 }}</p>
+                  <p><span class="text-gray-500">Web visits</span> {{ p.visits || 0 }}</p>
+                  <p><span class="text-gray-500">Web saves</span> {{ p.saveContacts || 0 }}</p>
+                </template>
+                <template v-else>
+                  <p><span class="text-gray-500">App logins</span> {{ p.logins || 0 }}</p>
+                  <p><span class="text-gray-500">App QR opens</span> {{ p.visits || 0 }}</p>
+                  <p><span class="text-gray-500">Lead exchanges</span> {{ p.saveContacts || 0 }}</p>
+                </template>
                 <p class="truncate" :title="formatShortDate(p.lastActivityAt)">
                   <span class="text-gray-500">Last</span> {{ formatShortDate(p.lastActivityAt) }}
                 </p>
-                <p v-if="p.sources?.app"><span class="text-gray-500">Contacts</span> {{ p.appContacts || 0 }}</p>
-                <p v-if="p.sources?.app"><span class="text-gray-500">Notes</span> {{ p.appNotes || 0 }}</p>
+                <p v-if="sourceTab !== 'web'"><span class="text-gray-500">App contacts</span> {{ p.appContacts || 0 }}</p>
+                <p v-if="sourceTab !== 'web'"><span class="text-gray-500">App notes</span> {{ p.appNotes || 0 }}</p>
               </div>
 
               <div class="mt-auto w-full pt-1 flex items-center justify-center gap-1.5">
@@ -1859,7 +1879,7 @@ onMounted(() => {
                       <span v-if="row.hasCatalog"> · catalog {{ row.catalogVisits }}</span>
                       <span v-if="row.meetingsBooked"> · meetings {{ row.meetingsBooked }}</span>
                       <span v-if="row.financeEnabled"> · finance {{ row.financeVisits }}/{{ row.financeCalculates }}</span>
-                      <span v-if="row.appContacts || row.appNotes || row.appActions"> · app {{ row.appContacts || 0 }} contacts · {{ row.appNotes || 0 }} notes</span>
+                      <span v-if="sourceTab !== 'web' && (row.appContacts || row.appNotes || row.appActions)"> · app {{ row.appContacts || 0 }} contacts · {{ row.appNotes || 0 }} notes</span>
                     </p>
                   </div>
                   <RouterLink

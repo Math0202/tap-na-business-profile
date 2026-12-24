@@ -437,9 +437,17 @@ onMounted(load)
                   App profile {{ entry.appSlug }}
                 </a>
               </p>
-              <p v-if="entry.sources?.web || entry.sources?.app" class="text-[10px] uppercase tracking-wide text-gray-400 mt-2">
-                {{ entry.sources?.web && entry.sources?.app ? 'Both' : entry.sources?.app ? 'App' : 'Web' }}
-              </p>
+              <div class="flex flex-wrap gap-1 mt-2">
+                <span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-white/10 text-gray-300">
+                  Signed up: {{ entry.signupSource === 'event' ? 'Event' : entry.signupSource === 'app' ? 'App' : 'Web' }}
+                </span>
+                <span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-white/10 text-gray-300">
+                  {{ linkedCards.length ? 'Digital card' : 'No card' }}
+                </span>
+                <span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-white/10 text-gray-300">
+                  {{ entry.usesApp || entry.sources?.app ? 'Uses app' : 'No app use' }}
+                </span>
+              </div>
             </div>
           </div>
         </header>

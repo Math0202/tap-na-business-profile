@@ -105,6 +105,16 @@ class ContactsApi {
     }
   }
 
+  Future<Map<String, dynamic>> exchange(
+    String slug, {
+    String channel = 'qr',
+  }) {
+    return _post('/api/app/exchange', {
+      'slug': slug,
+      'channel': channel,
+    });
+  }
+
   Future<void> delete(String id) async {
     final response = await http.delete(
       Uri.parse(

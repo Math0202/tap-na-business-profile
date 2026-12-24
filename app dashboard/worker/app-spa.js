@@ -85,8 +85,24 @@ async function serveTapnamProfile(request) {
   return new Response(res.body, { status: res.status, headers: out })
 }
 
+async function logAppProfileOpen(url) {
+  const match = url.pathname.match(/^\/p\/([^/]+)/)
+  const slug = decodeURIComponent(match?.[1] || '').trim()
+  if (!slug || slug.length < 12) return
+  const via = String(url.searchParams.get('via') || '').trim().toLowerCase()
+  try {
+    await fetch('https://tapnam.com/api/app/qr-open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ slug, via })
+    })
+  } catch {
+    /* tracking must not block the profile page */
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     const host = url.hostname.toLowerCase()
 
@@ -147,6 +163,9 @@ export default {
       (request.method === 'GET' || request.method === 'HEAD') &&
       (isAppProfilePath(url.pathname) || shouldServeTapnamAsset(url, request))
     ) {
+      if (request.method === 'GET' && isAppProfilePath(url.pathname) && ctx?.waitUntil) {
+        ctx.waitUntil(logAppProfileOpen(url))
+      }
       return serveTapnamProfile(request)
     }
 

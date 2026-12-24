@@ -174,7 +174,7 @@ export async function handleEventApi(request, env, url, h) {
     }
   }
 
-  async function logApp(profileId, action, detail = '') {
+  async function logApp(profileId, action, detail = '', extra = {}) {
     try {
       await sb(env, 'app_activity', {
         method: 'POST',
@@ -183,7 +183,9 @@ export async function handleEventApi(request, env, url, h) {
           id: uid('aact'),
           profile_id: profileId || null,
           action,
-          detail: String(detail || '').slice(0, 500)
+          detail: String(detail || '').slice(0, 500),
+          channel: String(extra.channel || '').slice(0, 32),
+          slug: String(extra.slug || '').slice(0, 80)
         }
       })
     } catch {
@@ -536,7 +538,8 @@ export async function handleEventApi(request, env, url, h) {
         facebook: String(body?.facebook || '').trim(),
         x: String(body?.x || '').trim(),
         youtube: String(body?.youtube || '').trim(),
-        tiktok: String(body?.tiktok || '').trim()
+        tiktok: String(body?.tiktok || '').trim(),
+        signup_source: 'app'
       }
     })
     const interests = Array.isArray(body?.interests) ? body.interests : []
@@ -692,6 +695,7 @@ export async function handleEventApi(request, env, url, h) {
         error: 'An account already exists for this email. Sign in to join the event.'
       }, 409)
     }
+    let createdFromInvite = false
     if (!profile) {
       const password = String(body?.password || '')
       const name = String(body?.name || '').trim()
@@ -718,10 +722,12 @@ export async function handleEventApi(request, env, url, h) {
           linkedin: String(body?.linkedin || '').trim(),
           instagram: String(body?.instagram || '').trim(),
           facebook: String(body?.facebook || '').trim(),
-          x: String(body?.x || '').trim()
+          x: String(body?.x || '').trim(),
+          signup_source: 'event'
         }
       })
       profile = { id, name, email }
+      createdFromInvite = true
     }
     try {
       await ensureAppShareSlug(env, sb, profile)
@@ -786,6 +792,8 @@ export async function handleEventApi(request, env, url, h) {
     })
     const sessionToken = sessionProfile ? null : await issueSession(profile.id)
     await logActivity(invite.event_id, profile.id, 'invite_complete', invite.kind)
+    if (createdFromInvite) await logApp(profile.id, 'signup', invite.kind || 'invite')
+    else await logApp(profile.id, 'invite_complete', invite.kind || '')
     return json({ ok: true, token: sessionToken, profileId: profile.id, eventId: invite.event_id })
   }
 
@@ -884,6 +892,7 @@ export async function handleEventApi(request, env, url, h) {
     const people = await profilesByIds([ownerId])
     const reveal = await acceptedPair(viewer.id, ownerId, badge.event_id)
     await logActivity(badge.event_id, viewer.id, 'badge_scan', slug)
+    await logApp(viewer.id, 'badge_scan', slug, { channel: 'qr', slug })
     return json({
       ok: true,
       connect,
@@ -946,6 +955,7 @@ export async function handleEventApi(request, env, url, h) {
       )
     }
     await logActivity(reqRow.event_id, profile.id, `connect_${status}`, reqRow.from_profile_id)
+    await logApp(profile.id, `connect_${status}`, reqRow.from_profile_id)
     return json({ ok: true, status })
   }
 
@@ -1039,6 +1049,7 @@ export async function handleEventApi(request, env, url, h) {
       await sb(env, 'event_attendees', { method: 'POST', prefer: 'return=minimal', body: attendee })
       const badge = await ensureBadge(event.id, attendee)
       await logActivity(event.id, profile.id, 'join', 'self')
+      await logApp(profile.id, 'event_join', event.id)
       return json({ ok: true, attendee, badge: { slug: badge.slug, url: `${APP_ORIGIN}/c/${badge.slug}` } })
     }
 
@@ -1248,6 +1259,7 @@ export async function handleEventApi(request, env, url, h) {
       }).catch(() => {})
       await notifyConnectRequest(peerAtt.profile_id, profile, event.name)
       await logActivity(event.id, profile.id, 'connect', peerAtt.profile_id)
+      await logApp(profile.id, 'connect', peerAtt.profile_id)
       return json({ ok: true, room })
     }
 

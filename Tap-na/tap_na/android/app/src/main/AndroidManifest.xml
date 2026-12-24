@@ -40,6 +40,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="app.tapnam.com" android:pathPrefix="/c/" />
                 <data android:scheme="https" android:host="app.tapnam.com" android:pathPrefix="/p/" />
+                <data android:scheme="https" android:host="tapnam.com" android:pathPrefix="/c/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

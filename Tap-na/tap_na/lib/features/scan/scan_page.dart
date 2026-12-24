@@ -19,6 +19,7 @@ import '../../core/tap_icon.dart';
 import '../contacts/contact_media.dart';
 import '../contacts/contact_store.dart';
 import '../contacts/contacts_api.dart';
+import '../contacts/lead_exchange.dart';
 import '../contacts/saved_contact.dart';
 import '../events/badge_open_page.dart';
 import '../../core/services/deep_link_service.dart';
@@ -363,6 +364,11 @@ class _ScanPageState extends State<ScanPage> {
             builder: (_) => BadgeOpenPage(slug: badgeSlug),
           ),
         );
+        return;
+      }
+      final exchangeSlug = DeepLinkService.exchangeSlugFromRaw(raw);
+      if (exchangeSlug != null && exchangeSlug.isNotEmpty) {
+        await openLeadExchange(context, exchangeSlug, channel: 'qr');
         return;
       }
       await showModalBottomSheet<void>(

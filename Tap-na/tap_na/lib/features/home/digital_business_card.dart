@@ -54,9 +54,11 @@ class DigitalBusinessCard extends StatelessWidget {
         : profile.company.trim().isNotEmpty
             ? profile.safeCompany
             : '';
-    final qrData = face.publicUrl.trim().isNotEmpty
-        ? face.publicUrl.trim()
-        : profile.publicProfileUrl.trim();
+    final qrData = profile.qrShareUrl.trim().isNotEmpty
+        ? profile.qrShareUrl.trim()
+        : (face.publicUrl.trim().isNotEmpty
+            ? face.publicUrl.trim()
+            : profile.publicProfileUrl.trim());
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 300),

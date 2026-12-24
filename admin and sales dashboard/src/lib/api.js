@@ -598,9 +598,10 @@ export function apiAdminOverview({ source = '' } = {}) {
 }
 
 /** Live activity feed for one profile (opens, clicks, shares, device, location) */
-export function apiAdminProfileActivities(profileId, { days = 30 } = {}) {
+export function apiAdminProfileActivities(profileId, { days = 30, source = '' } = {}) {
   const q = new URLSearchParams()
   if (days) q.set('days', String(days))
+  if (source && source !== 'all') q.set('source', String(source))
   const qs = q.toString()
   return request(
     `/api/admin/profiles/${encodeURIComponent(profileId)}/activities${qs ? `?${qs}` : ''}`,

@@ -13,6 +13,7 @@ import '../../core/services/deep_link_service.dart';
 import '../../core/services/lock_screen_qr_service.dart';
 import '../../core/services/widget_sync_service.dart';
 import '../contacts/contact_store.dart';
+import '../contacts/lead_exchange.dart';
 import '../events/badge_open_page.dart';
 import '../events/events_api.dart';
 import '../notes/note_store.dart';
@@ -49,6 +50,7 @@ class _SessionGateState extends State<SessionGate> {
   ProfileData? _cachedProfile;
   String? _errorMessage;
   String? _pendingBadgeSlug;
+  String? _pendingExchangeSlug;
   int _initialTab = 0;
   int _openTabToken = 0;
   int? _openTab;
@@ -93,6 +95,14 @@ class _SessionGateState extends State<SessionGate> {
       _openShellTab(tab, fromLaunch: !_loggedIn);
       return;
     }
+    final exchangeSlug = DeepLinkService.exchangeSlugFrom(uri);
+    if (exchangeSlug != null && exchangeSlug.isNotEmpty) {
+      _pendingExchangeSlug = exchangeSlug;
+      if (_loggedIn && _cachedProfile != null && !_needsInterests) {
+        _openPendingExchange();
+      }
+      return;
+    }
     final slug = DeepLinkService.badgeSlugFrom(uri);
     if (slug == null || slug.isEmpty) return;
     _pendingBadgeSlug = slug;
@@ -110,6 +120,17 @@ class _SessionGateState extends State<SessionGate> {
       Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => BadgeOpenPage(slug: slug)),
       );
+    });
+  }
+
+  void _openPendingExchange() {
+    final slug = _pendingExchangeSlug;
+    if (slug == null || slug.isEmpty) return;
+    _pendingExchangeSlug = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final channel = slug.length == 6 ? 'nfc' : 'qr';
+      openLeadExchange(context, slug, channel: channel);
     });
   }
 
@@ -197,6 +218,7 @@ class _SessionGateState extends State<SessionGate> {
     }
     if (_loggedIn && _cachedProfile != null) {
       _openPendingBadge();
+      _openPendingExchange();
     }
   }
 
@@ -253,6 +275,7 @@ class _SessionGateState extends State<SessionGate> {
     await _maybeShowInterests();
     _handlingToken = false;
     _openPendingBadge();
+    _openPendingExchange();
   }
 
   Future<void> _logout({bool fromExpiredSession = false}) async {
@@ -339,6 +362,7 @@ class _SessionGateState extends State<SessionGate> {
           if (!mounted) return;
           setState(() => _needsInterests = false);
           _openPendingBadge();
+          _openPendingExchange();
         },
       );
     }

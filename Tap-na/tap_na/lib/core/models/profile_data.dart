@@ -10,6 +10,7 @@ class ProfileData {
     required this.publicProfileUrl,
     required this.raw,
     this.shareSlug = '',
+    this.appQrUrl = '',
     this.cardType = 'personal',
     this.profileImageUrl,
     this.localImagePath,
@@ -23,6 +24,7 @@ class ProfileData {
   final String company;
   final String publicProfileUrl;
   final String shareSlug;
+  final String appQrUrl;
   final String cardType;
   final String? profileImageUrl;
   final String? localImagePath;
@@ -35,6 +37,15 @@ class ProfileData {
   String get safeName => name.trim().isNotEmpty ? name : 'Tap Na User';
   String get safeCompany => company.trim().isNotEmpty ? company : 'Tap Na';
   String get ownerHomeUrl => AppConstants.ownerHomeUrl(isVenue: isVenue);
+  String get qrShareUrl {
+    final appUrl = appQrUrl.trim();
+    if (appUrl.isNotEmpty) return appUrl;
+    final slug = (raw['appShareSlug'] as String? ?? '').trim();
+    if (slug.isNotEmpty) {
+      return '${AppConstants.appPublicOrigin}/p/$slug?via=qr';
+    }
+    return publicProfileUrl.trim();
+  }
 
   String get phone => _fieldOrLink('phone');
   String get email => _fieldOrLink('email');
@@ -68,6 +79,7 @@ class ProfileData {
     String? company,
     String? publicProfileUrl,
     String? shareSlug,
+    String? appQrUrl,
     String? cardType,
     String? profileImageUrl,
     String? localImagePath,
@@ -82,6 +94,7 @@ class ProfileData {
       company: company ?? this.company,
       publicProfileUrl: publicProfileUrl ?? this.publicProfileUrl,
       shareSlug: shareSlug ?? this.shareSlug,
+      appQrUrl: appQrUrl ?? this.appQrUrl,
       cardType: cardType ?? this.cardType,
       profileImageUrl: profileImageUrl ?? this.profileImageUrl,
       localImagePath: localImagePath ?? this.localImagePath,
@@ -99,6 +112,7 @@ class ProfileData {
       'company': company,
       'publicProfileUrl': publicProfileUrl,
       'shareSlug': shareSlug,
+      'appQrUrl': appQrUrl,
       'cardType': cardType,
       'profileImageUrl': profileImageUrl,
       'localImagePath': localImagePath,
@@ -116,6 +130,9 @@ class ProfileData {
     }
     if (json['shareSlug'] != null) {
       raw['shareSlug'] = json['shareSlug'];
+    }
+    if (json['appQrUrl'] != null) {
+      raw['appQrUrl'] = json['appQrUrl'];
     }
     return ProfileData.fromApi(raw).copyWith(
       localImagePath: json['localImagePath'] as String?,
@@ -137,11 +154,15 @@ class ProfileData {
                 profile['publicProfileUrl'] as String? ??
                 '')
             .trim();
+    final appQrUrl =
+        (json['appQrUrl'] as String? ?? profile['appQrUrl'] as String? ?? '')
+            .trim();
     return ProfileData(
       name: (profile['name'] as String? ?? '').trim(),
       title: (profile['title'] as String? ?? '').trim(),
       company: (profile['company'] as String? ?? '').trim(),
       shareSlug: shareSlug,
+      appQrUrl: appQrUrl,
       cardType: (profile['cardType'] as String? ?? 'personal').trim(),
       publicProfileUrl: publicUrl.isNotEmpty
           ? publicUrl
