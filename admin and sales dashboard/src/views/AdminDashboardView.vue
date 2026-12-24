@@ -44,6 +44,8 @@ const profiles = ref([])
 const cards = ref([])
 const query = ref('')
 const tab = ref('all') // all | personal | business
+const sourceTab = ref('all') // all | web | app
+const appTotals = ref({ accounts: 0, contacts: 0, notes: 0, actions: 0 })
 const profileSort = ref('lastSeen') // lastSeen | saves | views
 const profileVisibleCount = ref(30)
 const panel = ref('profiles') // profiles | usage | analytics | log | errors | deleted
@@ -148,10 +150,11 @@ async function refresh() {
   loadError.value = ''
   try {
     if (panel.value === 'profiles') {
-      const res = await apiAdminOverview()
+      const res = await apiAdminOverview({ source: sourceTab.value })
       if (res.ok && res.data?.ok) {
         profiles.value = res.data.profiles || []
         cards.value = res.data.cards || []
+        appTotals.value = res.data.appTotals || { accounts: 0, contacts: 0, notes: 0, actions: 0 }
       } else {
         loadError.value = res.error || 'Could not load live data'
       }
@@ -175,7 +178,7 @@ async function refresh() {
     } else if (panel.value === 'usage') {
       usageLoading.value = true
       usageError.value = ''
-      const res = await apiAdminUsage(analyticsQueryParams())
+      const res = await apiAdminUsage({ ...analyticsQueryParams(), source: sourceTab.value })
       if (res.ok && res.data?.ok) {
         usageData.value = res.data
       } else {
@@ -186,7 +189,7 @@ async function refresh() {
     } else if (panel.value === 'analytics') {
       analyticsLoading.value = true
       analyticsError.value = ''
-      const res = await apiAdminAnalytics(analyticsQueryParams())
+      const res = await apiAdminAnalytics({ ...analyticsQueryParams(), source: sourceTab.value })
       if (res.ok && res.data?.ok) {
         analyticsData.value = res.data
       } else {
@@ -360,6 +363,7 @@ function matchesQuery(p) {
     p.email,
     p.phone,
     p.address,
+    p.appSlug,
     ...(p.slugs || []).map((s) => s.slug)
   ]
     .join(' ')
@@ -367,10 +371,26 @@ function matchesQuery(p) {
   return hay.includes(q)
 }
 
+function matchesSource(p) {
+  if (sourceTab.value === 'web') return !!p.sources?.web
+  if (sourceTab.value === 'app') return !!p.sources?.app
+  return true
+}
+
+function sourceBadge(p) {
+  const web = !!p.sources?.web
+  const app = !!p.sources?.app
+  if (web && app) return 'Both'
+  if (app) return 'App'
+  if (web) return 'Web'
+  return ''
+}
+
 const filtered = computed(() => {
   const list = profiles.value.filter((p) => {
     if (tab.value === 'personal' && p.cardType === 'table') return false
     if (tab.value === 'business' && p.cardType !== 'table') return false
+    if (!matchesSource(p)) return false
     return matchesQuery(p)
   })
   const sorted = [...list]
@@ -511,6 +531,11 @@ function firstSlug(p) {
 function viewPath(p) {
   const s = firstSlug(p)
   return s ? `/c/${encodeURIComponent(s)}` : ''
+}
+
+function appViewUrl(p) {
+  const slug = String(p?.appSlug || '').trim()
+  return slug ? `https://app.tapnam.com/p/${encodeURIComponent(slug)}` : ''
 }
 
 function formatDate(iso) {
@@ -959,6 +984,11 @@ watch([query, tab, profileSort], () => {
   profileVisibleCount.value = 30
 })
 
+watch(sourceTab, () => {
+  profileVisibleCount.value = 30
+  refresh()
+})
+
 onMounted(() => {
   document.title = 'Admin dashboard - tap-na'
   panel.value = panelFromRoute()
@@ -1012,6 +1042,18 @@ onMounted(() => {
             <p class="text-2xl font-bold mt-1">{{ stats.total }}</p>
           </div>
           <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">App accounts</p>
+            <p class="text-2xl font-bold mt-1">{{ appTotals.accounts || 0 }}</p>
+          </div>
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">App contacts</p>
+            <p class="text-2xl font-bold mt-1">{{ appTotals.contacts || 0 }}</p>
+          </div>
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">App notes</p>
+            <p class="text-2xl font-bold mt-1">{{ appTotals.notes || 0 }}</p>
+          </div>
+          <div class="card-item-bg rounded-2xl p-4">
             <p class="text-[11px] uppercase tracking-wide text-gray-500">Personal</p>
             <p class="text-2xl font-bold mt-1">{{ stats.personal }}</p>
           </div>
@@ -1062,6 +1104,24 @@ onMounted(() => {
                 {{ t.label }}
               </button>
             </div>
+          </div>
+          <div class="flex gap-2 shrink-0 flex-wrap">
+            <button
+              v-for="t in [
+                { id: 'all', label: 'All sources' },
+                { id: 'web', label: 'Web' },
+                { id: 'app', label: 'Mobile app' }
+              ]"
+              :key="t.id"
+              type="button"
+              class="px-3.5 py-2.5 rounded-full text-xs font-semibold border transition-colors"
+              :class="sourceTab === t.id
+                ? 'bg-white text-black border-white'
+                : 'bg-transparent text-gray-400 border-[var(--border)] hover:text-white'"
+              @click="sourceTab = t.id"
+            >
+              {{ t.label }}
+            </button>
           </div>
           <div class="flex gap-2 flex-wrap items-center">
             <span class="text-[10px] uppercase tracking-wide text-gray-500 shrink-0">Sort</span>
@@ -1134,6 +1194,12 @@ onMounted(() => {
               <div class="min-w-0 w-full">
                 <p class="font-semibold text-xs lg:text-sm leading-tight line-clamp-2 text-[var(--text)]">{{ profileLabel(p) }}</p>
                 <p class="text-[10px] lg:text-xs text-gray-400 line-clamp-2 mt-0.5">{{ profileMeta(p) }}</p>
+                <p
+                  v-if="sourceBadge(p)"
+                  class="mt-1 inline-flex px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase tracking-wide bg-white/10 text-gray-200"
+                >
+                  {{ sourceBadge(p) }}
+                </p>
               </div>
 
               <div class="text-[10px] text-gray-500 space-y-0.5 w-full min-w-0">
@@ -1142,6 +1208,7 @@ onMounted(() => {
                   <template v-if="p.slugs?.length">
                     {{ p.slugs.map((s) => s.slug).join(' · ') }}
                   </template>
+                  <template v-else-if="p.appSlug">{{ p.appSlug }}</template>
                   <template v-else>No card ID</template>
                 </p>
               </div>
@@ -1153,6 +1220,8 @@ onMounted(() => {
                 <p class="truncate" :title="formatShortDate(p.lastActivityAt)">
                   <span class="text-gray-500">Last</span> {{ formatShortDate(p.lastActivityAt) }}
                 </p>
+                <p v-if="p.sources?.app"><span class="text-gray-500">Contacts</span> {{ p.appContacts || 0 }}</p>
+                <p v-if="p.sources?.app"><span class="text-gray-500">Notes</span> {{ p.appNotes || 0 }}</p>
               </div>
 
               <div class="mt-auto w-full pt-1 flex items-center justify-center gap-1.5">
@@ -1165,6 +1234,17 @@ onMounted(() => {
                 >
                   <span class="material-symbols-outlined text-[18px]">visibility</span>
                 </RouterLink>
+                <a
+                  v-else-if="appViewUrl(p)"
+                  :href="appViewUrl(p)"
+                  target="_blank"
+                  rel="noopener"
+                  class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white text-black no-underline hover:bg-gray-200 transition-colors"
+                  title="View app profile"
+                  aria-label="View app profile"
+                >
+                  <span class="material-symbols-outlined text-[18px]">visibility</span>
+                </a>
                 <span
                   v-else
                   class="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[var(--border)] text-gray-500"
@@ -1366,6 +1446,24 @@ onMounted(() => {
               Which buttons and features visitors use — and which they ignore
             </p>
           </div>
+          <div class="flex gap-2 shrink-0 flex-wrap">
+            <button
+              v-for="t in [
+                { id: 'all', label: 'All sources' },
+                { id: 'web', label: 'Web' },
+                { id: 'app', label: 'Mobile app' }
+              ]"
+              :key="'usage-' + t.id"
+              type="button"
+              class="px-3.5 py-2 rounded-full text-xs font-semibold border transition-colors"
+              :class="sourceTab === t.id
+                ? 'bg-white text-black border-white'
+                : 'bg-transparent text-gray-400 border-[var(--border)] hover:text-white'"
+              @click="sourceTab = t.id"
+            >
+              {{ t.label }}
+            </button>
+          </div>
           <div class="flex gap-2 overflow-x-auto pb-1 flex-wrap">
             <button
               v-for="d in [7, 30, 90]"
@@ -1424,6 +1522,18 @@ onMounted(() => {
         </div>
         <template v-else-if="usageData">
           <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div class="card-item-bg rounded-2xl p-4">
+              <p class="text-[11px] uppercase tracking-wide text-gray-500">App accounts</p>
+              <p class="text-2xl font-bold mt-1">{{ usageData.appTotals?.accounts || 0 }}</p>
+            </div>
+            <div class="card-item-bg rounded-2xl p-4">
+              <p class="text-[11px] uppercase tracking-wide text-gray-500">App contacts</p>
+              <p class="text-2xl font-bold mt-1">{{ usageData.appTotals?.contacts || 0 }}</p>
+            </div>
+            <div class="card-item-bg rounded-2xl p-4">
+              <p class="text-[11px] uppercase tracking-wide text-gray-500">App notes</p>
+              <p class="text-2xl font-bold mt-1">{{ usageData.appTotals?.notes || 0 }}</p>
+            </div>
             <div class="card-item-bg rounded-2xl p-4">
               <p class="text-[11px] uppercase tracking-wide text-gray-500">Button clicks</p>
               <p class="text-2xl font-bold mt-1 text-emerald-300">{{ usageData.kpis?.totalButtonClicks || 0 }}</p>
@@ -1512,6 +1622,7 @@ onMounted(() => {
                       <span v-if="row.hasCatalog"> · catalog {{ row.catalogVisits }}</span>
                       <span v-if="row.meetingsBooked"> · meetings {{ row.meetingsBooked }}</span>
                       <span v-if="row.financeEnabled"> · finance {{ row.financeVisits }}/{{ row.financeCalculates }}</span>
+                      <span v-if="row.appContacts || row.appNotes || row.appActions"> · app {{ row.appContacts || 0 }} contacts · {{ row.appNotes || 0 }} notes</span>
                     </p>
                   </div>
                   <RouterLink
@@ -1540,6 +1651,24 @@ onMounted(() => {
             <p class="text-xs text-gray-500 mt-1">
               Opens, clicks, shares, logins, and top profiles
             </p>
+          </div>
+          <div class="flex gap-2 shrink-0 flex-wrap">
+            <button
+              v-for="t in [
+                { id: 'all', label: 'All sources' },
+                { id: 'web', label: 'Web' },
+                { id: 'app', label: 'Mobile app' }
+              ]"
+              :key="'analytics-' + t.id"
+              type="button"
+              class="px-3.5 py-2 rounded-full text-xs font-semibold border transition-colors"
+              :class="sourceTab === t.id
+                ? 'bg-white text-black border-white'
+                : 'bg-transparent text-gray-400 border-[var(--border)] hover:text-white'"
+              @click="sourceTab = t.id"
+            >
+              {{ t.label }}
+            </button>
           </div>
           <div class="flex gap-2 overflow-x-auto pb-1 flex-wrap">
             <button

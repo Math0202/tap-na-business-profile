@@ -49,12 +49,23 @@ function onLocal(event) {
   local.value = String(event.target.value || '').replace(/\D/g, '')
   emitPhone()
 }
+
+function flagSrc(iso2) {
+  const code = String(iso2 || '').trim().toLowerCase()
+  return code ? `https://flagcdn.com/w40/${code}.png` : ''
+}
 </script>
 
 <template>
   <div class="phone-row">
     <button type="button" class="country-btn" @click="open = !open">
-      <span>{{ country.flag }}</span>
+      <img
+        class="country-flag"
+        :src="flagSrc(country.iso2)"
+        :alt="country.name"
+        width="20"
+        height="15"
+      >
       <strong>{{ country.dialCode }}</strong>
       <span class="muted">▾</span>
     </button>
@@ -76,7 +87,16 @@ function onLocal(event) {
       :class="{ on: item.iso2 === country.iso2 }"
       @click="pick(item)"
     >
-      <span>{{ item.flag }} {{ item.name }}</span>
+      <span class="country-option-label">
+        <img
+          class="country-flag"
+          :src="flagSrc(item.iso2)"
+          :alt="item.name"
+          width="20"
+          height="15"
+        >
+        {{ item.name }}
+      </span>
       <strong>{{ item.dialCode }}</strong>
     </button>
   </div>

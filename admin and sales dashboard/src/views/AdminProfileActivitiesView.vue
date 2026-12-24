@@ -14,6 +14,8 @@ const stats = ref(null)
 const analytics = ref(null)
 const activities = ref([])
 const connections = ref(0)
+const contacts = ref([])
+const notes = ref([])
 const filter = ref('all') // all | open | click | share
 const days = ref(30)
 
@@ -53,6 +55,7 @@ function formatWhen(iso) {
 function actionLabel(action) {
   const a = String(action || 'open')
   if (a === 'open') return 'Card open'
+  if (a === 'signup') return 'App signup'
   if (a.startsWith('share:')) return 'Share · ' + a.slice(6)
   if (a.startsWith('share')) return 'Share'
   if (a.startsWith('click:')) return 'Click · ' + a.slice(6)
@@ -76,6 +79,7 @@ function actionIcon(action) {
 function channelLabel(ch) {
   if (ch === 'qr') return 'QR'
   if (ch === 'nfc') return 'NFC tap'
+  if (ch === 'app') return 'App'
   return 'Web / other'
 }
 
@@ -93,6 +97,8 @@ async function refresh() {
     analytics.value = res.data.analytics || null
     activities.value = res.data.activities || []
     connections.value = Number(res.data.connections || 0)
+    contacts.value = res.data.contacts || []
+    notes.value = res.data.notes || []
   } else {
     error.value = res.error || 'Could not load activities'
   }
@@ -188,9 +194,41 @@ onMounted(() => {
           :days="days"
         />
 
-        <p class="text-xs text-gray-500 font-mono mb-4">
+        <p class="text-xs text-gray-500 font-mono mb-2">
           Card IDs: {{ (profile?.slugs || []).map((s) => s.slug).join(' · ') || 'None' }}
         </p>
+        <p v-if="profile?.appSlug" class="text-xs mb-4">
+          <a
+            class="text-sky-300 underline underline-offset-2"
+            :href="`https://app.tapnam.com/p/${encodeURIComponent(profile.appSlug)}`"
+            target="_blank"
+            rel="noopener"
+          >
+            App profile {{ profile.appSlug }}
+          </a>
+        </p>
+        <div v-if="contacts.length || notes.length" class="grid grid-cols-2 gap-3 mb-5">
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">App contacts</p>
+            <p class="text-2xl font-bold mt-1">{{ contacts.length }}</p>
+          </div>
+          <div class="card-item-bg rounded-2xl p-4">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500">App notes</p>
+            <p class="text-2xl font-bold mt-1">{{ notes.length }}</p>
+          </div>
+        </div>
+        <ul v-if="contacts.length" class="space-y-2 mb-4">
+          <li v-for="c in contacts" :key="c.id" class="card-item-bg rounded-2xl p-3 text-sm">
+            <p class="font-semibold">{{ c.name || 'Contact' }}</p>
+            <p class="text-xs text-gray-400">{{ c.title || c.status || 'Saved contact' }}</p>
+          </li>
+        </ul>
+        <ul v-if="notes.length" class="space-y-2 mb-4">
+          <li v-for="n in notes" :key="n.id" class="card-item-bg rounded-2xl p-3 text-sm">
+            <p class="font-semibold">{{ n.title || 'Note' }}</p>
+            <p class="text-xs text-gray-400">{{ n.status || 'note' }}</p>
+          </li>
+        </ul>
 
         <div class="flex gap-2 mb-4 overflow-x-auto pb-1">
           <button
@@ -233,7 +271,9 @@ onMounted(() => {
                 · {{ a.browser || 'browser?' }}
               </p>
               <p class="text-xs text-gray-500 mt-0.5">{{ place(a) }}</p>
-              <p class="text-[11px] font-mono text-sky-300/80 mt-1 truncate">Card ID {{ a.slug || '—' }}</p>
+              <p class="text-[11px] font-mono text-sky-300/80 mt-1 truncate">
+                {{ a.source === 'app' || a.channel === 'app' ? 'App' : 'Card ID' }} {{ a.slug || '—' }}
+              </p>
             </div>
           </article>
         </section>

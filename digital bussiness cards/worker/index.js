@@ -447,6 +447,105 @@ async function loadAnalyticsExclusion(env) {
   return { ids, slugs }
 }
 
+function parseAdminSource(request) {
+  try {
+    const raw = String(new URL(request.url).searchParams.get('source') || 'all')
+      .trim()
+      .toLowerCase()
+    if (raw === 'web' || raw === 'app') return raw
+    return 'all'
+  } catch {
+    return 'all'
+  }
+}
+
+function countByProfile(rows) {
+  const map = {}
+  for (const row of rows || []) {
+    const id = String(row?.profile_id || '').trim()
+    if (!id) continue
+    map[id] = (map[id] || 0) + 1
+  }
+  return map
+}
+
+function classifyProfileSources({
+  hasCard = false,
+  appShareSlug = '',
+  contactCount = 0,
+  noteCount = 0,
+  activityCount = 0
+} = {}) {
+  const web = !!hasCard
+  const app = !!(
+    String(appShareSlug || '').trim() ||
+    Number(contactCount) ||
+    Number(noteCount) ||
+    Number(activityCount)
+  )
+  return { web, app }
+}
+
+function matchesAdminSource(sources, source) {
+  if (source === 'web') return !!sources?.web
+  if (source === 'app') return !!sources?.app
+  return true
+}
+
+async function loadAppAdminIndex(env) {
+  const empty = { contacts: [], notes: [], activity: [], contactCounts: {}, noteCounts: {}, activityCounts: {} }
+  try {
+    const [contacts, notes, activity] = await Promise.all([
+      sbPaged(env, 'app_contacts?select=id,profile_id,name,title,status,created_at,updated_at&order=updated_at.desc', {
+        skipErrorLog: true
+      }),
+      sbPaged(env, 'app_voice_notes?select=id,profile_id,title,status,created_at,updated_at&order=created_at.desc', {
+        skipErrorLog: true
+      }),
+      sbPaged(env, 'app_activity?select=id,profile_id,action,detail,created_at&order=created_at.desc', {
+        skipErrorLog: true
+      })
+    ])
+    return {
+      contacts: contacts || [],
+      notes: notes || [],
+      activity: activity || [],
+      contactCounts: countByProfile(contacts),
+      noteCounts: countByProfile(notes),
+      activityCounts: countByProfile(activity)
+    }
+  } catch {
+    return empty
+  }
+}
+
+function mapAppActivityRows(rows, slugByProfile = {}) {
+  return (rows || []).map((row) => ({
+    id: row.id,
+    slug: slugByProfile[row.profile_id] || '',
+    channel: 'app',
+    action: row.action || 'app',
+    device: '',
+    browser: '',
+    country: '',
+    city: '',
+    region: '',
+    userAgent: '',
+    dwellMs: null,
+    sessionKey: '',
+    at: row.created_at,
+    source: 'app',
+    profileId: row.profile_id || '',
+    detail: row.detail || ''
+  }))
+}
+
+function laterIso(a, b) {
+  if (!a) return b || null
+  if (!b) return a
+  return String(b) > String(a) ? b : a
+}
+
 function buildActivityAnalytics(rows = []) {
   const byChannelAll = {}
   const byChannelOpens = {}
@@ -8550,10 +8649,12 @@ async function handleApi(request, env, url, ctx) {
   if (pathname === '/api/admin/overview' && method === 'GET') {
     const gate = await requireStaff(env, request, { roles: ['admin'] })
     if (gate.error) return gate.error
-    const [profiles, cards, batches] = await Promise.all([
-      sb(env, 'profiles?deleted=eq.false&select=id,card_type,name,title,company,email,phone,address,avatar,logo,disabled,created_at,updated_at&order=created_at.desc&limit=500'),
+    const source = parseAdminSource(request)
+    const [profiles, cards, batches, appIndex] = await Promise.all([
+      sb(env, 'profiles?deleted=eq.false&select=id,card_type,name,title,company,email,phone,address,avatar,logo,disabled,created_at,updated_at,app_share_slug&order=created_at.desc&limit=500'),
       sb(env, 'cards?select=slug,kind,industry,personal_type,product_id,status,profile_id,linked_at,created_at,deleted,deleted_at,deleted_by,batch_id,contact_name,contact_company,contact_phone,contact_work_cell,contact_email,contact_title&order=created_at.desc&limit=2000'),
-      sb(env, 'card_batches?select=id,name,kind,personal_type,created_by,created_at&order=created_at.desc&limit=500')
+      sb(env, 'card_batches?select=id,name,kind,personal_type,created_by,created_at&order=created_at.desc&limit=500'),
+      loadAppAdminIndex(env)
     ])
     const cardsByProfile = {}
     const slugToProfile = {}
@@ -8594,6 +8695,11 @@ async function handleApi(request, env, url, ctx) {
     } catch {
       /* login stats optional */
     }
+    for (const row of appIndex.activity || []) {
+      const pid = row.profile_id
+      if (!pid || !statsByProfile[pid]) continue
+      statsByProfile[pid].lastActivityAt = laterIso(statsByProfile[pid].lastActivityAt, row.created_at)
+    }
     const mappedBatches = (batches || []).map((b) => ({
       id: b.id,
       name: b.name || '',
@@ -8604,47 +8710,73 @@ async function handleApi(request, env, url, ctx) {
       createdAt: b.created_at || ''
     }))
     const batchNameById = Object.fromEntries(mappedBatches.map((b) => [b.id, b.name]))
+    const mappedProfiles = (profiles || []).map((p) => {
+      const st = statsByProfile[p.id] || {
+        logins: 0,
+        visits: 0,
+        saveContacts: 0,
+        lastActivityAt: null
+      }
+      const appSlug = String(p.app_share_slug || '').trim()
+      const appContacts = appIndex.contactCounts[p.id] || 0
+      const appNotes = appIndex.noteCounts[p.id] || 0
+      const appActions = appIndex.activityCounts[p.id] || 0
+      const sources = classifyProfileSources({
+        hasCard: !!(cardsByProfile[p.id] || []).length,
+        appShareSlug: appSlug,
+        contactCount: appContacts,
+        noteCount: appNotes,
+        activityCount: appActions
+      })
+      return {
+        id: p.id,
+        cardType: p.card_type === 'table' ? 'table' : 'personal',
+        name: p.name || '',
+        title: p.title || '',
+        company: p.company || '',
+        email: p.email || '',
+        phone: p.phone || '',
+        address: p.address || '',
+        avatar: p.avatar || '',
+        logo: p.logo || '',
+        disabled: !!p.disabled,
+        createdAt: p.created_at,
+        updatedAt: p.updated_at,
+        logins: st.logins,
+        visits: st.visits,
+        saveContacts: st.saveContacts,
+        lastActivityAt: st.lastActivityAt,
+        appSlug,
+        sources,
+        appContacts,
+        appNotes,
+        appActions,
+        slugs: (cardsByProfile[p.id] || []).map((c) => ({
+          slug: c.slug,
+          kind: c.kind === 'personal' ? 'personal' : 'table',
+          industry: normalizeIndustry(c.industry),
+          personalType:
+            c.kind === 'personal'
+              ? normalizePersonalType(c.personal_type || 'business')
+              : '',
+          productId: c.product_id || '',
+          status: c.status
+        }))
+      }
+    })
+    const visibleProfiles = mappedProfiles.filter((p) => matchesAdminSource(p.sources, source))
+    const appAccounts = mappedProfiles.filter((p) => p.sources.app).length
     return json({
       ok: true,
+      source,
       batches: mappedBatches,
-      profiles: (profiles || []).map((p) => {
-        const st = statsByProfile[p.id] || {
-          logins: 0,
-          visits: 0,
-          saveContacts: 0,
-          lastActivityAt: null
-        }
-        return {
-          id: p.id,
-          cardType: p.card_type === 'table' ? 'table' : 'personal',
-          name: p.name || '',
-          title: p.title || '',
-          company: p.company || '',
-          email: p.email || '',
-          phone: p.phone || '',
-          address: p.address || '',
-          avatar: p.avatar || '',
-          logo: p.logo || '',
-          disabled: !!p.disabled,
-          createdAt: p.created_at,
-          updatedAt: p.updated_at,
-          logins: st.logins,
-          visits: st.visits,
-          saveContacts: st.saveContacts,
-          lastActivityAt: st.lastActivityAt,
-          slugs: (cardsByProfile[p.id] || []).map((c) => ({
-            slug: c.slug,
-            kind: c.kind === 'personal' ? 'personal' : 'table',
-            industry: normalizeIndustry(c.industry),
-            personalType:
-              c.kind === 'personal'
-                ? normalizePersonalType(c.personal_type || 'business')
-                : '',
-            productId: c.product_id || '',
-            status: c.status
-          }))
-        }
-      }),
+      appTotals: {
+        accounts: appAccounts,
+        contacts: (appIndex.contacts || []).length,
+        notes: (appIndex.notes || []).length,
+        actions: (appIndex.activity || []).length
+      },
+      profiles: visibleProfiles,
       cards: (cards || []).map((c) => ({
         slug: c.slug,
         kind: c.kind === 'personal' ? 'personal' : 'table',
@@ -8680,6 +8812,7 @@ async function handleApi(request, env, url, ctx) {
     if (gate.error) return gate.error
     const range = parseAnalyticsRange(request, 30)
     const { since, until, days, mode, granularity } = range
+    const source = parseAdminSource(request)
     const openFilter = timeRangeQuery('opened_at', since, until)
     const sessionFilter = timeRangeQuery('created_at', since, until)
     const connFilter = timeRangeQuery('created_at', since, until)
@@ -8694,7 +8827,58 @@ async function handleApi(request, env, url, ctx) {
       opens = []
     }
     const exclusion = await loadAnalyticsExclusion(env)
-    const activities = mapOpenRows(opens).filter((row) => !exclusion.slugs.has(row.slug))
+    const [sourceProfiles, sourceCards, appIndex] = await Promise.all([
+      sbPaged(env, 'profiles?deleted=eq.false&select=id,app_share_slug'),
+      sbPaged(env, 'cards?deleted=eq.false&select=slug,profile_id'),
+      loadAppAdminIndex(env)
+    ])
+    const cardsByProfile = {}
+    const profileIdBySlug = {}
+    const appSlugByProfile = {}
+    for (const p of sourceProfiles || []) {
+      appSlugByProfile[p.id] = String(p.app_share_slug || '').trim()
+    }
+    for (const c of sourceCards || []) {
+      if (!c.profile_id || !c.slug) continue
+      if (!cardsByProfile[c.profile_id]) cardsByProfile[c.profile_id] = []
+      cardsByProfile[c.profile_id].push(c)
+      profileIdBySlug[c.slug] = c.profile_id
+    }
+    const sourcesByProfile = {}
+    for (const p of sourceProfiles || []) {
+      sourcesByProfile[p.id] = classifyProfileSources({
+        hasCard: !!(cardsByProfile[p.id] || []).length,
+        appShareSlug: appSlugByProfile[p.id],
+        contactCount: appIndex.contactCounts[p.id] || 0,
+        noteCount: appIndex.noteCounts[p.id] || 0,
+        activityCount: appIndex.activityCounts[p.id] || 0
+      })
+    }
+    const allowedProfile = (pid) =>
+      pid && !exclusion.ids.has(pid) && matchesAdminSource(sourcesByProfile[pid] || {}, source)
+
+    const webActivities =
+      source === 'app'
+        ? []
+        : mapOpenRows(opens)
+            .filter((row) => !exclusion.slugs.has(row.slug))
+            .filter((row) => {
+              const pid = profileIdBySlug[row.slug]
+              if (!pid) return source !== 'web'
+              return allowedProfile(pid)
+            })
+            .map((row) => ({ ...row, source: 'web' }))
+    const appRows = (appIndex.activity || []).filter((row) => {
+      if (source === 'web') return false
+      if (!allowedProfile(row.profile_id)) return false
+      const at = String(row.created_at || '')
+      if (since && at < since) return false
+      if (until && at > until) return false
+      return true
+    })
+    const activities = [...webActivities, ...mapAppActivityRows(appRows, appSlugByProfile)].sort((a, b) =>
+      String(b.at || '').localeCompare(String(a.at || ''))
+    )
     const analytics = buildActivityAnalytics(activities)
 
     const ownerIds = new Set()
@@ -8728,7 +8912,7 @@ async function handleApi(request, env, url, ctx) {
         ? `sessions?${sessionFilter}&select=id,profile_id,created_at&order=created_at.desc`
         : `sessions?select=id,profile_id,created_at&order=created_at.desc`
       const sessions = ((await sbPaged(env, sessionPath)) || []).filter(
-        (s) => !exclusion.ids.has(s.profile_id)
+        (s) => !exclusion.ids.has(s.profile_id) && (source === 'all' || allowedProfile(s.profile_id))
       )
       logins = sessions.length
       const map = {}
@@ -8763,7 +8947,7 @@ async function handleApi(request, env, url, ctx) {
         ? `profile_connections?deleted=eq.false&${connFilter}&select=id,profile_id`
         : `profile_connections?deleted=eq.false&select=id,profile_id`
       const rows = ((await sbPaged(env, connPath)) || []).filter(
-        (row) => !exclusion.ids.has(row.profile_id)
+        (row) => !exclusion.ids.has(row.profile_id) && (source === 'all' || allowedProfile(row.profile_id))
       )
       connections = rows.length
     } catch {
@@ -8772,8 +8956,6 @@ async function handleApi(request, env, url, ctx) {
 
     const topProfiles = []
     try {
-      const slugHits = analytics.bySlug || []
-      const cards = await sbPaged(env, 'cards?deleted=eq.false&select=slug,profile_id')
       const profiles = await sbPaged(
         env,
         'profiles?deleted=eq.false&select=id,name,company,card_type'
@@ -8785,15 +8967,11 @@ async function handleApi(request, env, url, ctx) {
             ? p.company || p.name || p.id
             : p.name || p.company || p.id
       }
-      const profileIdBySlug = {}
-      for (const c of cards || []) {
-        if (c.slug) profileIdBySlug[c.slug] = c.profile_id
-      }
       const byProfile = {}
-      for (const row of slugHits) {
-        const pid = profileIdBySlug[row.name]
-        if (!pid || exclusion.ids.has(pid)) continue
-        byProfile[pid] = (byProfile[pid] || 0) + row.count
+      for (const row of activities) {
+        const pid = row.profileId || profileIdBySlug[row.slug]
+        if (!pid || !allowedProfile(pid)) continue
+        byProfile[pid] = (byProfile[pid] || 0) + 1
       }
       topProfiles.push(
         ...Object.entries(byProfile)
@@ -8815,6 +8993,7 @@ async function handleApi(request, env, url, ctx) {
       since,
       until,
       granularity,
+      source,
       sampleSize: activities.length,
       analytics,
       logins,
@@ -8958,21 +9137,40 @@ async function handleApi(request, env, url, ctx) {
     if (gate.error) return gate.error
     const range = parseAnalyticsRange(request, 30)
     const { since, until, days, mode } = range
+    const source = parseAdminSource(request)
     const openFilter = timeRangeQuery('opened_at', since, until)
     const meetingFilter = timeRangeQuery('created_at', since, until)
     const cartFilter = timeRangeQuery('created_at', since, until)
 
     const exclusion = await loadAnalyticsExclusion(env)
-    const profiles = (
+    const appIndex = await loadAppAdminIndex(env)
+    const allProfiles = (
       await sb(
         env,
-        'profiles?deleted=eq.false&select=id,card_type,name,company,phone,work_cell,email,whatsapp,linkedin,youtube,x,facebook,instagram,tiktok,website,video,show_booking,show_checkin,show_feedback,menu_url,menu_pdf,menu_images,google_review,catalog_items,vehicle_finance,disabled&order=created_at.desc&limit=500'
+        'profiles?deleted=eq.false&select=id,card_type,name,company,phone,work_cell,email,whatsapp,linkedin,youtube,x,facebook,instagram,tiktok,website,video,show_booking,show_checkin,show_feedback,menu_url,menu_pdf,menu_images,google_review,catalog_items,vehicle_finance,disabled,app_share_slug&order=created_at.desc&limit=500'
       )
     )?.filter((row) => !exclusion.ids.has(row.id))
     const cards = await sb(
       env,
       'cards?select=slug,profile_id,deleted&order=created_at.desc&limit=2000'
     )
+    const cardsByProfile = {}
+    for (const c of cards || []) {
+      if (!c.profile_id || c.deleted === true) continue
+      if (!cardsByProfile[c.profile_id]) cardsByProfile[c.profile_id] = []
+      cardsByProfile[c.profile_id].push(c)
+    }
+    const profiles = (allProfiles || []).filter((p) => {
+      const sources = classifyProfileSources({
+        hasCard: !!(cardsByProfile[p.id] || []).length,
+        appShareSlug: p.app_share_slug,
+        contactCount: appIndex.contactCounts[p.id] || 0,
+        noteCount: appIndex.noteCounts[p.id] || 0,
+        activityCount: appIndex.activityCounts[p.id] || 0
+      })
+      return matchesAdminSource(sources, source)
+    })
+    const allowedIds = new Set(profiles.map((p) => p.id))
 
     let opens = []
     try {
@@ -8983,7 +9181,18 @@ async function handleApi(request, env, url, ctx) {
     } catch {
       opens = []
     }
-    const activities = mapOpenRows(opens).filter((row) => !exclusion.slugs.has(row.slug))
+    const slugToProfile = {}
+    for (const c of cards || []) {
+      if (c?.slug && c.profile_id) slugToProfile[c.slug] = c.profile_id
+    }
+    const activities =
+      source === 'app'
+        ? []
+        : mapOpenRows(opens).filter((row) => {
+            if (exclusion.slugs.has(row.slug)) return false
+            const pid = slugToProfile[row.slug]
+            return !pid || allowedIds.has(pid)
+          })
 
     let meetings = []
     try {
@@ -8992,7 +9201,10 @@ async function handleApi(request, env, url, ctx) {
         : `meetings?select=id,profile_id,created_at,status`
       meetings = (await sbPaged(env, meetingPath)) || []
       meetings = meetings.filter(
-        (m) => String(m.status || '') !== 'cancelled' && !exclusion.ids.has(m.profile_id)
+        (m) =>
+          String(m.status || '') !== 'cancelled' &&
+          !exclusion.ids.has(m.profile_id) &&
+          allowedIds.has(m.profile_id)
       )
     } catch {
       meetings = []
@@ -9004,17 +9216,46 @@ async function handleApi(request, env, url, ctx) {
         ? `profile_catalog_carts?${cartFilter}&select=id,profile_id,created_at,deleted`
         : `profile_catalog_carts?select=id,profile_id,created_at,deleted`
       carts = (await sbPaged(env, cartPath)) || []
-      carts = carts.filter((c) => !exclusion.ids.has(c.profile_id))
+      carts = carts.filter((c) => !exclusion.ids.has(c.profile_id) && allowedIds.has(c.profile_id))
     } catch {
       carts = []
     }
 
     const usage = buildAdminUsagePayload({
       profiles: profiles || [],
-      cards: (cards || []).filter((c) => !exclusion.ids.has(c.profile_id)),
+      cards: (cards || []).filter((c) => !exclusion.ids.has(c.profile_id) && allowedIds.has(c.profile_id)),
       activities,
       meetings,
       carts
+    })
+    const appProfiles = (profiles || []).map((p) => ({
+      id: p.id,
+      appContacts: appIndex.contactCounts[p.id] || 0,
+      appNotes: appIndex.noteCounts[p.id] || 0,
+      appActions: appIndex.activityCounts[p.id] || 0
+    }))
+    const appTotals = {
+      accounts: (profiles || []).filter((p) =>
+        classifyProfileSources({
+          hasCard: !!(cardsByProfile[p.id] || []).length,
+          appShareSlug: p.app_share_slug,
+          contactCount: appIndex.contactCounts[p.id] || 0,
+          noteCount: appIndex.noteCounts[p.id] || 0,
+          activityCount: appIndex.activityCounts[p.id] || 0
+        }).app
+      ).length,
+      contacts: appProfiles.reduce((n, p) => n + p.appContacts, 0),
+      notes: appProfiles.reduce((n, p) => n + p.appNotes, 0),
+      actions: appProfiles.reduce((n, p) => n + p.appActions, 0)
+    }
+    usage.profiles = (usage.profiles || []).map((row) => {
+      const extra = appProfiles.find((p) => p.id === row.id) || {}
+      return {
+        ...row,
+        appContacts: extra.appContacts || 0,
+        appNotes: extra.appNotes || 0,
+        appActions: extra.appActions || 0
+      }
     })
 
     return json({
@@ -9023,6 +9264,8 @@ async function handleApi(request, env, url, ctx) {
       mode,
       since,
       until,
+      source,
+      appTotals,
       ...usage
     })
   }
@@ -9050,8 +9293,46 @@ async function handleApi(request, env, url, ctx) {
         `card_opens?or=(${orFilter})&opened_at=gte.${encodeURIComponent(since)}&select=id,slug,channel,action,user_agent,device_type,browser,ip_country,ip_city,ip_region,opened_at&order=opened_at.desc`
       )
     }
-    const activities = mapOpenRows(opens)
+    const appSlug = String(profile.app_share_slug || '').trim()
+    let appContacts = []
+    let appNotes = []
+    let appRows = []
+    try {
+      appContacts = (await sb(
+        env,
+        `app_contacts?profile_id=eq.${encodeURIComponent(profileId)}&select=id,name,title,status,created_at,updated_at&order=updated_at.desc&limit=50`
+      )) || []
+    } catch {
+      appContacts = []
+    }
+    try {
+      appNotes = (await sb(
+        env,
+        `app_voice_notes?profile_id=eq.${encodeURIComponent(profileId)}&select=id,title,status,created_at,updated_at&order=created_at.desc&limit=50`
+      )) || []
+    } catch {
+      appNotes = []
+    }
+    try {
+      appRows = (await sbPaged(
+        env,
+        `app_activity?profile_id=eq.${encodeURIComponent(profileId)}&created_at=gte.${encodeURIComponent(since)}&select=id,profile_id,action,detail,created_at&order=created_at.desc`
+      )) || []
+    } catch {
+      appRows = []
+    }
+    const activities = [
+      ...mapOpenRows(opens).map((row) => ({ ...row, source: 'web' })),
+      ...mapAppActivityRows(appRows, { [profileId]: appSlug })
+    ].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
     const analytics = buildActivityAnalytics(activities)
+    const sources = classifyProfileSources({
+      hasCard: slugs.length > 0,
+      appShareSlug: appSlug,
+      contactCount: appContacts.length,
+      noteCount: appNotes.length,
+      activityCount: appRows.length
+    })
 
     let connections = 0
     try {
@@ -9077,6 +9358,11 @@ async function handleApi(request, env, url, ctx) {
         email: profile.email || '',
         avatar: profile.avatar || '',
         logo: profile.logo || '',
+        appSlug,
+        sources,
+        appContacts: appContacts.length,
+        appNotes: appNotes.length,
+        appActions: appRows.length,
         slugs: (cards || []).map((c) => ({
           slug: c.slug,
           kind: c.kind === 'personal' ? 'personal' : 'table',
@@ -9089,6 +9375,19 @@ async function handleApi(request, env, url, ctx) {
           status: c.status
         }))
       },
+      contacts: appContacts.map((c) => ({
+        id: c.id,
+        name: c.name || '',
+        title: c.title || '',
+        status: c.status || '',
+        updatedAt: c.updated_at || c.created_at || ''
+      })),
+      notes: appNotes.map((n) => ({
+        id: n.id,
+        title: n.title || '',
+        status: n.status || '',
+        createdAt: n.created_at || ''
+      })),
       stats: {
         total: analytics.totals.total,
         opens: analytics.totals.opens,
@@ -9125,6 +9424,42 @@ async function handleApi(request, env, url, ctx) {
       `cards?profile_id=eq.${encodeURIComponent(profileId)}&select=slug,kind,industry,personal_type,product_id,status,linked_at&order=slug.asc`
     )
     const pub = await publicProfile(env, profile)
+    let appContacts = []
+    let appNotes = []
+    let appActions = 0
+    try {
+      appContacts = (await sb(
+        env,
+        `app_contacts?profile_id=eq.${encodeURIComponent(profileId)}&select=id,name,title,status,created_at,updated_at&order=updated_at.desc&limit=50`
+      )) || []
+    } catch {
+      appContacts = []
+    }
+    try {
+      appNotes = (await sb(
+        env,
+        `app_voice_notes?profile_id=eq.${encodeURIComponent(profileId)}&select=id,title,status,created_at,updated_at&order=created_at.desc&limit=50`
+      )) || []
+    } catch {
+      appNotes = []
+    }
+    try {
+      const rows = await sb(
+        env,
+        `app_activity?profile_id=eq.${encodeURIComponent(profileId)}&select=id&limit=1000`
+      )
+      appActions = (rows || []).length
+    } catch {
+      appActions = 0
+    }
+    const appSlug = String(profile.app_share_slug || pub.appShareSlug || '').trim()
+    const sources = classifyProfileSources({
+      hasCard: (cards || []).some((c) => c.slug),
+      appShareSlug: appSlug,
+      contactCount: appContacts.length,
+      noteCount: appNotes.length,
+      activityCount: appActions
+    })
     return json({
       ok: true,
       profile: {
@@ -9133,6 +9468,11 @@ async function handleApi(request, env, url, ctx) {
         updatedAt: profile.updated_at,
         loginEmail: profile.login_email || '',
         loginPhone: profile.login_phone || '',
+        appSlug,
+        sources,
+        appContacts: appContacts.length,
+        appNotes: appNotes.length,
+        appActions,
         slugs: (cards || []).map((c) => ({
           slug: c.slug,
           kind: c.kind === 'personal' ? 'personal' : 'table',
@@ -9145,7 +9485,20 @@ async function handleApi(request, env, url, ctx) {
           status: c.status,
           linkedAt: c.linked_at || null
         }))
-      }
+      },
+      contacts: appContacts.map((c) => ({
+        id: c.id,
+        name: c.name || '',
+        title: c.title || '',
+        status: c.status || '',
+        updatedAt: c.updated_at || c.created_at || ''
+      })),
+      notes: appNotes.map((n) => ({
+        id: n.id,
+        title: n.title || '',
+        status: n.status || '',
+        createdAt: n.created_at || ''
+      }))
     })
   }
 

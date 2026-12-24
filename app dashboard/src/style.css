@@ -269,6 +269,19 @@ html.interests-lock #app {
   cursor: pointer;
   white-space: nowrap;
 }
+.country-flag {
+  width: 20px;
+  height: 15px;
+  object-fit: cover;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+.country-option-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .country-menu {
   margin-top: 8px;
   max-height: 220px;

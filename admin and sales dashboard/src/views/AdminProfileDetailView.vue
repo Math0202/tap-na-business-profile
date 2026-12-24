@@ -33,6 +33,8 @@ const entry = ref(null)
 const activities = ref([])
 const clickRows = ref([])
 const linkedCards = ref([])
+const appContacts = ref([])
+const appNotes = ref([])
 const stats = ref({ visits: 0, shares: 0, clicks: 0, total: 0, checkIns: 0, feedback: 0 })
 const tab = ref('activity') // activity | manage
 const savedMsg = ref('')
@@ -126,6 +128,10 @@ function applyProfile(p) {
     banner: p.banner || '',
     bio: p.bio || '',
     shareSlug: p.shareSlug || '',
+    appSlug: p.appSlug || p.appShareSlug || '',
+    sources: p.sources || { web: false, app: false },
+    appContactCount: p.appContacts || 0,
+    appNoteCount: p.appNotes || 0,
     remoteProfileId: p.id,
     createdAt: p.createdAt || '',
     updatedAt: p.updatedAt || '',
@@ -252,6 +258,8 @@ async function load() {
     return
   }
   applyProfile(res.data.profile)
+  appContacts.value = res.data.contacts || []
+  appNotes.value = res.data.notes || []
   await loadActivities()
   loading.value = false
 }
@@ -419,6 +427,19 @@ onMounted(load)
                 Card ID: {{ entry.shareSlug }}
               </p>
               <p v-else class="text-xs text-amber-300/80 mt-2">No card ID linked yet</p>
+              <p v-if="entry.appSlug" class="text-xs mt-2">
+                <a
+                  class="text-sky-300 underline underline-offset-2"
+                  :href="`https://app.tapnam.com/p/${encodeURIComponent(entry.appSlug)}`"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  App profile {{ entry.appSlug }}
+                </a>
+              </p>
+              <p v-if="entry.sources?.web || entry.sources?.app" class="text-[10px] uppercase tracking-wide text-gray-400 mt-2">
+                {{ entry.sources?.web && entry.sources?.app ? 'Both' : entry.sources?.app ? 'App' : 'Web' }}
+              </p>
             </div>
           </div>
         </header>
@@ -535,6 +556,23 @@ onMounted(load)
             <h2 class="text-sm font-semibold uppercase tracking-wide text-gray-400 mb-3">
               {{ isBusiness ? 'Recent activity' : 'Recent visits, shares & clicks' }}
             </h2>
+
+            <div v-if="entry.appSlug || appContacts.length || appNotes.length" class="space-y-3 mb-6">
+              <h2 class="text-sm font-semibold uppercase tracking-wide text-gray-400">App contacts and notes</h2>
+              <p class="text-xs text-gray-500">{{ appContacts.length }} contacts · {{ appNotes.length }} notes</p>
+              <ul v-if="appContacts.length" class="space-y-2">
+                <li v-for="c in appContacts" :key="c.id" class="card-item-bg rounded-2xl p-3 text-sm">
+                  <p class="font-semibold">{{ c.name || 'Contact' }}</p>
+                  <p class="text-xs text-gray-400">{{ c.title || c.status || 'Saved contact' }}</p>
+                </li>
+              </ul>
+              <ul v-if="appNotes.length" class="space-y-2">
+                <li v-for="n in appNotes" :key="n.id" class="card-item-bg rounded-2xl p-3 text-sm">
+                  <p class="font-semibold">{{ n.title || 'Note' }}</p>
+                  <p class="text-xs text-gray-400">{{ n.status || 'note' }}</p>
+                </li>
+              </ul>
+            </div>
 
             <div v-if="!activities.length" class="card-item-bg rounded-2xl p-5 text-sm text-gray-400">
               No activity recorded for this profile yet.
