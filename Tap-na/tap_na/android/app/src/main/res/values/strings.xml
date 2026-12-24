@@ -19,4 +19,5 @@
     <string name="nfc_hce_description">Share Tap Na contact details over NFC</string>
     <string name="lock_qr_leads">Leads</string>
     <string name="lock_qr_scan">Scan</string>
+    <string name="qs_tile_label">Tap Na scan</string>
 </resources>

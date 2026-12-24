@@ -214,7 +214,7 @@ class _SessionGateState extends State<SessionGate> {
       await _widgetSync.sync(cached);
     }
     if (hasSession && cached != null) {
-      await LockScreenQrService.instance.show(cached);
+      await LockScreenQrService.instance.showIfEnabled(cached);
     } else {
       await LockScreenQrService.instance.hide();
     }
@@ -332,7 +332,7 @@ class _SessionGateState extends State<SessionGate> {
     await _bindTenant(profile);
     final saved = await _cacheService.saveProfile(profile);
     await _widgetSync.sync(saved);
-    await LockScreenQrService.instance.show(saved);
+    await LockScreenQrService.instance.showIfEnabled(saved);
     if (!mounted) return;
     setState(() {
       _cachedProfile = saved;

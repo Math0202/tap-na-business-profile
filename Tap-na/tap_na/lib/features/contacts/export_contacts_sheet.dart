@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/app_constants.dart';
+import '../settings/crm_connect_sheet.dart';
 import 'saved_contact.dart';
 
 class ExportablePerson {
@@ -71,24 +72,12 @@ Future<void> showExportContactsSheet({
                 leading: Icon(Icons.hub_outlined, color: text),
                 title: Text('Export to CRM', style: TextStyle(color: text)),
                 subtitle: Text(
-                  'HubSpot / Salesforce (demo)',
+                  'Sage, Salesforce, Zoho, Odoo, HubSpot, or another CRM',
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  _handleEmptyOr(
-                    context,
-                    people,
-                    () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Queued ${people.length} contact${people.length == 1 ? '' : 's'} for CRM sync',
-                          ),
-                        ),
-                      );
-                    },
-                  );
+                  showCrmConnectSheet(context);
                 },
               ),
               ListTile(
@@ -161,20 +150,6 @@ Future<void> showExportContactsSheet({
       );
     },
   );
-}
-
-void _handleEmptyOr(
-  BuildContext context,
-  List<ExportablePerson> people,
-  VoidCallback action,
-) {
-  if (people.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Nothing to export')),
-    );
-    return;
-  }
-  action();
 }
 
 Future<void> _handleEmptyOrAsync(

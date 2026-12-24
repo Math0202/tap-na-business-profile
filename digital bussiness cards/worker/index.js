@@ -1952,6 +1952,138 @@ function transcriptTextFromPayload(payload) {
   return String(payload.transcript || payload.text || '')
 }
 
+async function deleteOwnAccount(env, profile) {
+  const id = String(profile?.id || '').trim()
+  if (!id) return
+  const now = new Date().toISOString()
+  const wipe = {
+    name: 'Deleted account',
+    title: '',
+    company: '',
+    phone: '',
+    email: '',
+    whatsapp: '',
+    linkedin: '',
+    youtube: '',
+    x: '',
+    instagram: '',
+    tiktok: '',
+    facebook: '',
+    website: '',
+    address: '',
+    bio: '',
+    avatar: '',
+    logo: '',
+    banner: '',
+    video: '',
+    login_email: null,
+    login_phone: null,
+    password_hash: null,
+    work_cell: '',
+    assistant_email: '',
+    disabled: true,
+    deleted: true,
+    deleted_at: now,
+    deleted_by: 'self',
+    uses_crm: false,
+    crm_provider: '',
+    crm_other: '',
+    updated_at: now
+  }
+  await sb(env, `profiles?id=eq.${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: wipe,
+    prefer: 'return=minimal'
+  })
+  await sb(env, `cards?profile_id=eq.${encodeURIComponent(id)}&deleted=eq.false`, {
+    method: 'PATCH',
+    body: {
+      contact_name: '',
+      contact_company: '',
+      contact_phone: '',
+      contact_email: '',
+      contact_title: '',
+      contact_work_cell: ''
+    },
+    prefer: 'return=minimal'
+  })
+  await sb(env, `sessions?profile_id=eq.${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    prefer: 'return=minimal'
+  })
+  await sb(env, `app_contacts?profile_id=eq.${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    prefer: 'return=minimal'
+  })
+  await sb(env, `app_voice_notes?profile_id=eq.${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    prefer: 'return=minimal'
+  })
+  await sb(env, `meetings?profile_id=eq.${encodeURIComponent(id)}&deleted=eq.false`, {
+    method: 'PATCH',
+    body: { deleted: true, deleted_at: now, deleted_by: 'self' },
+    prefer: 'return=minimal'
+  })
+  await sb(env, `profile_connections?profile_id=eq.${encodeURIComponent(id)}&deleted=eq.false`, {
+    method: 'PATCH',
+    body: { deleted: true, deleted_at: now, deleted_by: 'self' },
+    prefer: 'return=minimal'
+  })
+}
+
+function legalPageHtml(kind) {
+  const pages = {
+    privacy: {
+      title: 'Privacy policy',
+      body: `
+        <p>Tap Na stores the account and card details you choose to share, including name, title, company, phone, email, photo, and links. The Android app also keeps a local copy of your profile, saved contacts, and voice notes so the card still works offline.</p>
+        <p>We use this data to show your digital business card, exchange leads when a card is tapped or scanned, sync contacts and notes, and provide support. We do not sell personal data.</p>
+        <p>Camera, microphone, contacts, NFC, and notifications are used only for scanning cards, recording notes, saving contacts, sharing by NFC, and showing your lock-screen QR.</p>
+        <p>You can delete your account in the Tap Na app under Menu, then Delete account. You can also request deletion at <a href="/delete-account">tapnam.com/delete-account</a> or by emailing <a href="mailto:welcome@tapnam.com">welcome@tapnam.com</a>.</p>
+        <p>Questions: <a href="mailto:welcome@tapnam.com">welcome@tapnam.com</a>.</p>`
+    },
+    terms: {
+      title: 'Terms of use',
+      body: `
+        <p>Tap Na provides NFC and QR digital business cards. You are responsible for the contact details you publish and for using the service lawfully.</p>
+        <p>Do not use Tap Na to collect other people’s data without a lawful reason. We may disable accounts that abuse the service.</p>
+        <p>Contact <a href="mailto:welcome@tapnam.com">welcome@tapnam.com</a> for support.</p>`
+    },
+    delete: {
+      title: 'Delete your Tap Na account',
+      body: `
+        <p>To delete your account and the personal data stored with it:</p>
+        <ol>
+          <li>Open the Tap Na Android app and sign in.</li>
+          <li>Open the menu, tap Delete account, and confirm with biometrics or your device lock.</li>
+        </ol>
+        <p>If you cannot open the app, email <a href="mailto:welcome@tapnam.com?subject=Delete%20my%20Tap%20Na%20account">welcome@tapnam.com</a> from the address on the account and ask us to delete it. We will remove the profile, saved contacts, and notes tied to that account.</p>`
+    }
+  }
+  const page = pages[kind] || pages.privacy
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${page.title} · Tap Na</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #121212; color: #f4f1ea; margin: 0; }
+    main { max-width: 720px; margin: 0 auto; padding: 32px 20px 48px; line-height: 1.55; }
+    a { color: #5fdfc2; }
+    h1 { font-size: 28px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="/">Tap Na</a></p>
+    <h1>${page.title}</h1>
+    ${page.body}
+  </main>
+</body>
+</html>`
+}
+
 async function getSessionProfile(env, request) {
   const auth = request.headers.get('Authorization') || ''
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
@@ -1961,7 +2093,10 @@ async function getSessionProfile(env, request) {
     `sessions?token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=profile_id`
   )
   if (!sessions?.length) return null
-  const profiles = await sb(env, `profiles?id=eq.${encodeURIComponent(sessions[0].profile_id)}&select=*`)
+  const profiles = await sb(
+    env,
+    `profiles?id=eq.${encodeURIComponent(sessions[0].profile_id)}&deleted=eq.false&select=*`
+  )
   return profiles?.[0] || null
 }
 
@@ -2087,18 +2222,7 @@ async function ensureDefaultStaffAdmin(env) {
   }
 
   if (existing?.id) {
-    await authAdminFetch(env, `/admin/users/${existing.id}`, {
-      method: 'PUT',
-      body: {
-        password: DEFAULT_STAFF_ADMIN_PASSWORD,
-        email_confirm: true,
-        app_metadata: { ...(existing.app_metadata || {}), role: 'admin' },
-        user_metadata: {
-          ...(existing.user_metadata || {}),
-          name: existing.user_metadata?.name || 'System Admin'
-        }
-      }
-    })
+    // Never reset an existing admin password on login. Rotation must stick.
     return existing
   }
 
@@ -10567,6 +10691,90 @@ async function handleApi(request, env, url, ctx) {
     })
   }
 
+  if (pathname === '/api/app/crm' && method === 'GET') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    return json({
+      ok: true,
+      usesCrm: profile.uses_crm === true,
+      crmProvider: String(profile.crm_provider || '').trim().toLowerCase(),
+      crmOther: String(profile.crm_other || '').trim()
+    })
+  }
+
+  if (pathname === '/api/app/crm' && method === 'PUT') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const integ = parseTeamIntegrationsFromBody({
+      usesCrm: true,
+      crmProvider: body?.crmProvider || body?.crm_provider,
+      crmOther: body?.crmOther || body?.crm_other
+    })
+    if (!integ.crmProvider) return bad('Choose a CRM')
+    await sb(env, `profiles?id=eq.${encodeURIComponent(profile.id)}`, {
+      method: 'PATCH',
+      body: {
+        uses_crm: true,
+        crm_provider: integ.crmProvider,
+        crm_other: integ.crmOther,
+        updated_at: new Date().toISOString()
+      },
+      prefer: 'return=minimal'
+    })
+    return json({
+      ok: true,
+      usesCrm: true,
+      crmProvider: integ.crmProvider,
+      crmOther: integ.crmOther
+    })
+  }
+
+  if (pathname === '/api/app/crm-request' && method === 'POST') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    const body = await readJson(request)
+    const crmName = String(body?.crmName || body?.crm_name || '').trim().slice(0, 80)
+    const notes = String(body?.notes || '').trim().slice(0, 1000)
+    if (crmName.length < 2) return bad('Enter the CRM name')
+    const id = uid('crm')
+    await sb(env, 'crm_connection_requests', {
+      method: 'POST',
+      body: {
+        id,
+        profile_id: profile.id,
+        crm_name: crmName,
+        notes,
+        requester_email: String(profile.login_email || profile.email || '').trim()
+      },
+      prefer: 'return=minimal'
+    })
+    try {
+      await sendCloudflareEmail(env, {
+        to: 'welcome@tapnam.com',
+        subject: `CRM request: ${crmName}`,
+        text: [
+          `Profile: ${profile.name || profile.id}`,
+          `Email: ${profile.login_email || profile.email || ''}`,
+          `CRM: ${crmName}`,
+          notes ? `Notes: ${notes}` : ''
+        ]
+          .filter(Boolean)
+          .join('\n')
+      })
+    } catch {
+      /* the request is stored even if mail is delayed */
+    }
+    return json({ ok: true, id })
+  }
+
+  if (pathname === '/api/app/account' && method === 'DELETE') {
+    const profile = await getSessionProfile(env, request)
+    if (!profile) return bad('Unauthorized', 401)
+    await deleteOwnAccount(env, profile)
+    return json({ ok: true, deleted: true })
+  }
+
   if (pathname === '/api/app/qr-open' && method === 'POST') {
     const body = await readJson(request)
     const slug = String(body?.slug || '').trim()
@@ -13739,6 +13947,17 @@ export default {
               paths: ['/c/*']
             }
           ]
+        }
+      })
+    }
+
+    if (path === '/privacy' || path === '/terms' || path === '/delete-account') {
+      const kind = path === '/terms' ? 'terms' : path === '/delete-account' ? 'delete' : 'privacy'
+      return new Response(legalPageHtml(kind), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=300'
         }
       })
     }

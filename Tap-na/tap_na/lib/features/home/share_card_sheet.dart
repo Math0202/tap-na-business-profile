@@ -143,7 +143,7 @@ class _ShareCardSheetState extends State<ShareCardSheet> {
       );
       return;
     }
-    await LockScreenQrService.instance.show(widget.profile);
+    await LockScreenQrService.instance.setEnabled(true, profile: widget.profile);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

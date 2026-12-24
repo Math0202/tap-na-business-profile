@@ -73,12 +73,12 @@ class WidgetCardPreview extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              flex: 4,
+              flex: 42,
               child: _IdentityBlock(profile: profile, compact: true),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
-              flex: 6,
+              flex: 58,
               child: _QrPlate(
                 data: profile?.qrShareUrl.trim() ?? '',
                 centerIcon: Icons.wifi,

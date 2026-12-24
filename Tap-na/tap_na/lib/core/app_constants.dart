@@ -9,6 +9,7 @@ class AppConstants {
   static const String venueUrl = '$baseUrl/venue';
   static const String supportUrl = '$baseUrl/support';
   static const String privacyUrl = '$baseUrl/privacy';
+  static const String deleteAccountUrl = '$baseUrl/delete-account';
 
   static const String profileApiEndpoint = '$baseUrl/api/app/me';
   static const String profileApiFallbackEndpoint = '$baseUrl/api/me';

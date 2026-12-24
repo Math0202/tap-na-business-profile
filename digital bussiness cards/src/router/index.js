@@ -14,7 +14,6 @@ import {
 import { ROUTE_SEO, setPageSeo } from '../lib/seo'
 import { syncPosthogForRoute } from '../lib/posthog'
 import { personalPagePath, slugForLegacyPersonalRedirect } from '../lib/profilePaths'
-import { openLegalRequest } from '../lib/legalRequest'
 
 const routes = [
   {
@@ -102,17 +101,25 @@ const routes = [
   {
     path: '/privacy',
     name: 'privacy',
-    redirect: () => {
-      openLegalRequest('privacy')
-      return '/'
+    beforeEnter() {
+      window.location.replace('/privacy')
+      return false
     }
   },
   {
     path: '/terms',
     name: 'terms',
-    redirect: () => {
-      openLegalRequest('terms')
-      return '/'
+    beforeEnter() {
+      window.location.replace('/terms')
+      return false
+    }
+  },
+  {
+    path: '/delete-account',
+    name: 'delete-account',
+    beforeEnter() {
+      window.location.replace('/delete-account')
+      return false
     }
   },
   {

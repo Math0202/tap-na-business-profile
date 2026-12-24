@@ -7,11 +7,15 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_constants.dart';
 import '../../core/tap_icon.dart';
 import '../../core/models/profile_data.dart';
+import '../../core/services/account_api.dart';
+import '../../core/services/biometric_gate.dart';
+import '../../core/services/lock_screen_qr_service.dart';
 import '../home/card_editor_sheet.dart';
 import '../widget/pin_widget.dart';
 import '../widget/widget_previews.dart';
+import 'crm_connect_sheet.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.profile,
@@ -24,9 +28,101 @@ class SettingsPage extends StatelessWidget {
   final ValueChanged<ProfileData>? onProfileUpdated;
 
   @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  bool _lockScreenEnabled = true;
+  bool _lockBusy = false;
+  bool _deleteBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLockPreference();
+  }
+
+  Future<void> _loadLockPreference() async {
+    final enabled = await LockScreenQrService.instance.isEnabled();
+    if (!mounted) return;
+    setState(() => _lockScreenEnabled = enabled);
+  }
+
+  Future<void> _setLockScreen(bool enabled) async {
+    if (_lockBusy) return;
+    setState(() {
+      _lockBusy = true;
+      _lockScreenEnabled = enabled;
+    });
+    if (enabled && Platform.isAndroid) {
+      final allowed = await LockScreenQrService.instance.ensurePermission();
+      if (!allowed && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Allow notifications to show your QR on the lock screen.',
+            ),
+          ),
+        );
+      }
+    }
+    await LockScreenQrService.instance.setEnabled(
+      enabled,
+      profile: widget.profile,
+    );
+    if (!mounted) return;
+    setState(() => _lockBusy = false);
+  }
+
+  Future<void> _deleteAccount() async {
+    if (_deleteBusy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Delete account?'),
+          content: const Text(
+            'This removes your Tap Na profile, contacts, and notes. Confirm with fingerprint, face, or your device lock.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Continue'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleteBusy = true);
+    final bioError = await BiometricGate().confirm(
+      reason: 'Confirm with biometrics to delete your Tap Na account',
+    );
+    if (!mounted) return;
+    if (bioError != null) {
+      setState(() => _deleteBusy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bioError)));
+      return;
+    }
+    final error = await AccountApi().deleteAccount();
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _deleteBusy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    await widget.onLogout();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final textColor = AppConstants.textColor(context);
     final isDark = AppConstants.isDark(context);
+    final profile = widget.profile;
     return Scaffold(
       backgroundColor: AppConstants.backgroundColor(context),
       body: SafeArea(
@@ -90,11 +186,6 @@ class SettingsPage extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 4),
-            const Text(
-              'Pin a 2x2 QR or a 4x2 card. These are the only widget sizes.',
-              style: TextStyle(color: AppConstants.textSecondary, fontSize: 13),
-            ),
             const SizedBox(height: 16),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -123,9 +214,26 @@ class SettingsPage extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 28),
-            _TextLink(label: 'Support', url: AppConstants.supportUrl),
-            _TextLink(label: 'Privacy', url: AppConstants.privacyUrl),
+            const SizedBox(height: 20),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Lock screen widget',
+                style: TextStyle(
+                  color: textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                'Show your QR on the lock screen when the phone is locked.',
+                style: TextStyle(
+                  color: AppConstants.textSecondaryColor(context),
+                  fontSize: 13,
+                ),
+              ),
+              value: _lockScreenEnabled,
+              onChanged: _lockBusy ? null : _setLockScreen,
+            ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
@@ -134,9 +242,40 @@ class SettingsPage extends StatelessWidget {
                 minimumSize: const Size.fromHeight(48),
                 shape: const StadiumBorder(),
               ),
-              onPressed: onLogout,
+              onPressed: () => showCrmConnectSheet(context),
+              icon: Icon(Icons.hub_outlined, color: textColor),
+              label: const Text('Connect to CRM'),
+            ),
+            const SizedBox(height: 28),
+            _TextLink(label: 'Support', url: AppConstants.supportUrl),
+            _TextLink(label: 'Privacy', url: AppConstants.privacyUrl),
+            _TextLink(
+              label: 'Delete account online',
+              url: AppConstants.deleteAccountUrl,
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: textColor,
+                side: BorderSide(color: AppConstants.borderColor(context)),
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: widget.onLogout,
               icon: TapIcon(lucide.logout, color: textColor),
               label: const Text('Log out'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFEF4444),
+                side: const BorderSide(color: Color(0xFFEF4444)),
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: _deleteBusy ? null : _deleteAccount,
+              icon: const Icon(Icons.delete_outline, color: Color(0xFFEF4444)),
+              label: Text(_deleteBusy ? 'Deleting…' : 'Delete account'),
             ),
           ],
         ),
@@ -151,7 +290,7 @@ class SettingsPage extends StatelessWidget {
       mode: CardEditorMode.edit,
     );
     if (result?.profile != null) {
-      onProfileUpdated?.call(result!.profile!);
+      widget.onProfileUpdated?.call(result!.profile!);
     }
   }
 }

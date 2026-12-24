@@ -77,6 +77,10 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
         val views = RemoteViews(context.packageName, layout)
         val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
         views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+        views.setOnClickPendingIntent(R.id.widget_qr, pendingIntent)
+        if (layout != R.layout.tap_na_widget_small) {
+            views.setOnClickPendingIntent(R.id.widget_identity, pendingIntent)
+        }
 
         val qrPath = selectedQrPath(widgetData)
         val qrMaxEdge = if (qrOnly) 420 else 360

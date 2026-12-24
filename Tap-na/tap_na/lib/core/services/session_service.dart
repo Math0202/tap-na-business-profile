@@ -69,6 +69,9 @@ class SessionService {
     try {
       await _storage.write(key: key, value: value);
     } on MissingPluginException {
+      // Widget tests have no secure-storage plugin. Never persist tokens in
+      // plain SharedPreferences on a real device.
+      if (key == tokenKey || key == sessionFlagKey) return;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(key, value);
     }
@@ -78,6 +81,7 @@ class SessionService {
     try {
       return await _storage.read(key: key);
     } on MissingPluginException {
+      if (key == tokenKey || key == sessionFlagKey) return null;
       final prefs = await SharedPreferences.getInstance();
       return prefs.getString(key);
     }

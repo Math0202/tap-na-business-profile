@@ -7,8 +7,6 @@ import { addToCart } from '../lib/cartStore'
 import { BRAND_SOCIAL_LINKS } from '../lib/brandLinks'
 import { setPageSeo } from '../lib/seo'
 import ShopFooterCredit from '../components/ShopFooterCredit.vue'
-import { openLegalRequest } from '../lib/legalRequest'
-
 const route = useRoute()
 const router = useRouter()
 const menuOpen = ref(false)
@@ -269,12 +267,8 @@ onUnmounted(() => {
           </div>
           <div class="flex flex-col gap-2">
             <span class="font-label-caps text-label-caps text-on-surface-variant uppercase">Legal</span>
-            <button type="button" class="text-left text-on-surface hover:opacity-70" @click="openLegalRequest('privacy')">
-              Privacy
-            </button>
-            <button type="button" class="text-left text-on-surface hover:opacity-70" @click="openLegalRequest('terms')">
-              Terms
-            </button>
+            <a class="text-left text-on-surface hover:opacity-70" href="/privacy">Privacy</a>
+            <a class="text-left text-on-surface hover:opacity-70" href="/terms">Terms</a>
           </div>
           <div class="flex flex-col gap-2">
             <span class="font-label-caps text-label-caps text-on-surface-variant uppercase">Social</span>

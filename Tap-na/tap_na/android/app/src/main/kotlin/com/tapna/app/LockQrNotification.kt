@@ -52,7 +52,7 @@ object LockQrNotification {
         }
         val app = context.applicationContext
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            app.registerReceiver(screenReceiver, filter, Context.RECEIVER_EXPORTED)
+            app.registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             app.registerReceiver(screenReceiver, filter)
         }
