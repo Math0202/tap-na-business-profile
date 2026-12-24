@@ -3,45 +3,52 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_shell"
-    android:padding="8dp">
+    android:background="@android:color/transparent">
 
-    <ImageView
-        android:id="@+id/widget_qr"
+    <FrameLayout
+        android:id="@+id/widget_card"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:adjustViewBounds="true"
-        android:contentDescription="@string/widget_qr_description"
-        android:scaleType="fitCenter" />
+        android:background="@drawable/widget_shell"
+        android:padding="8dp">
 
-    <ImageView
-        android:id="@+id/widget_avatar"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
+        <ImageView
+            android:id="@+id/widget_qr"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/widget_qr_description"
+            android:scaleType="fitCenter" />
 
-    <TextView
-        android:id="@+id/widget_name"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
+        <ImageView
+            android:id="@+id/widget_avatar"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/widget_title"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
+        <TextView
+            android:id="@+id/widget_name"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/widget_company"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
-    <LinearLayout
-        android:id="@+id/widget_identity"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:orientation="vertical"
-        android:visibility="gone" />
+        <TextView
+            android:id="@+id/widget_company"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/widget_identity"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
+    </FrameLayout>
 </FrameLayout>

@@ -6,11 +6,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -75,6 +78,7 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
             }
 
         val views = RemoteViews(context.packageName, layout)
+        applyCardHeightInset(context, views, options)
         val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
         views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
         views.setOnClickPendingIntent(R.id.widget_qr, pendingIntent)
@@ -108,6 +112,7 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
 
         if (!pushUpdate(appWidgetManager, widgetId, views) && showPhoto) {
             val fallback = RemoteViews(context.packageName, layout)
+            applyCardHeightInset(context, fallback, options)
             fallback.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             bindImage(fallback, R.id.widget_qr, qrPath, 280)
             fallback.setTextViewText(R.id.widget_name, name)
@@ -117,6 +122,41 @@ open class TapNaWidgetBase : HomeWidgetProvider() {
             bindActions(context, fallback, widgetId)
             pushUpdate(appWidgetManager, widgetId, fallback)
         }
+    }
+
+    private fun applyCardHeightInset(
+        context: Context,
+        views: RemoteViews,
+        options: Bundle,
+    ) {
+        if (this !is TapNaCardWidget) return
+        val heightDp = currentWidgetHeightDp(context, options)
+        val heightPx = heightDp * context.resources.displayMetrics.density
+        val marginPx = (heightPx * 0.10f).roundToInt().coerceAtLeast(1)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setViewLayoutMargin(
+                R.id.widget_card,
+                RemoteViews.MARGIN_TOP,
+                marginPx.toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+            views.setViewLayoutMargin(
+                R.id.widget_card,
+                RemoteViews.MARGIN_BOTTOM,
+                marginPx.toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+        } else {
+            views.setViewPadding(R.id.widget_root, 0, marginPx, 0, marginPx)
+        }
+    }
+
+    private fun currentWidgetHeightDp(context: Context, options: Bundle): Int {
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+        val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight)
+        val portrait =
+            context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+        return if (portrait) maxHeight else minHeight
     }
 
     private fun bindActions(context: Context, views: RemoteViews, widgetId: Int) {
