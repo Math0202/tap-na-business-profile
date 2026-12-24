@@ -41,8 +41,8 @@ class PosthogAnalytics {
       config.capturePushNotificationSubscriptions = false;
       config.capturePushNotificationOpened = false;
       config.sessionReplay = true;
-      config.sessionReplayConfig.maskAllTexts = true;
-      config.sessionReplayConfig.maskAllImages = true;
+      config.sessionReplayConfig.maskAllTexts = false;
+      config.sessionReplayConfig.maskAllImages = false;
       config.errorTrackingConfig.captureFlutterErrors = true;
       config.errorTrackingConfig.capturePlatformDispatcherErrors = true;
       config.errorTrackingConfig.captureNativeCrashes = true;
