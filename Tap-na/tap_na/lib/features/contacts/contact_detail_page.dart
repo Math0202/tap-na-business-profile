@@ -200,7 +200,9 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
           logoUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
           photoUrl: snap.photoUrl.isNotEmpty && !isJunkPhotoUrl(snap.photoUrl)
               ? snap.photoUrl
-              : latest.photoUrl,
+              : (isJunkPhotoUrl(latest.photoUrl) ? '' : latest.photoUrl),
+          clearPhotoUrl: isJunkPhotoUrl(latest.photoUrl) &&
+              (snap.photoUrl.isEmpty || isJunkPhotoUrl(snap.photoUrl)),
           bannerUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : latest.logoUrl,
           title: snap.title.isNotEmpty ? snap.title : latest.title,
           about: snap.about.isNotEmpty ? snap.about : latest.about,

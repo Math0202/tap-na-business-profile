@@ -78,4 +78,15 @@ void main() {
     expect(isRasterImageUrl('https://static.licdn.com/aero-v1/sc/h/9c8pery4andzj6ohjkjp54ma2'), isFalse);
     expect(isRasterImageUrl('https://cdn.example.com/ada.jpg'), isTrue);
   });
+
+  test('does not load Brave or LinkedIn hotlink photos', () {
+    const brave =
+        'https://imgs.search.brave.com/WxwLDnCILf3rEwnCVHVh35jj3NPVjlj68EG1BMsqoTs/rs:fit:200:200:1:0/g:ce/abc';
+    const linkedin =
+        'https://media.licdn.com/dms/image/v2/example/profile-displayphoto-shrink_200_200/0/1';
+    expect(isJunkPhotoUrl(brave), isTrue);
+    expect(isRasterImageUrl(brave), isFalse);
+    expect(isJunkPhotoUrl(linkedin), isTrue);
+    expect(contactAvatarProvider(contact(photoUrl: brave)), isNull);
+  });
 }

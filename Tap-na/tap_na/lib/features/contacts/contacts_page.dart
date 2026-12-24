@@ -177,7 +177,7 @@ class _ContactsPageState extends State<ContactsPage> {
             country: snap.country.isEmpty ? 'NA' : snap.country,
             logoUrl: snap.logoUrl,
             bannerUrl: snap.logoUrl.isNotEmpty ? snap.logoUrl : '',
-            photoUrl: snap.photoUrl,
+            photoUrl: isJunkPhotoUrl(snap.photoUrl) ? '' : snap.photoUrl,
             photoPath: existing?.photoPath,
             cardImagePath: existing?.cardImagePath,
             audioPath: existing?.audioPath,

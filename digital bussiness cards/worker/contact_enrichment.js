@@ -518,9 +518,10 @@ const FETCH_HEADERS = {
 
 export async function downloadToMedia(env, profileId, contactId, kind, sourceUrl) {
   if (!sourceUrl) return ''
-  if (isSvgSource(sourceUrl)) return ''
+  const resolved = unwrapBraveImageUrl(sourceUrl)
+  if (isSvgSource(resolved)) return ''
   try {
-    const url = new URL(sourceUrl)
+    const url = new URL(resolved)
     // Never scrape Logo.dev CDN for self-host (fair use). Use companies.cacheCompanyLogoFromApi instead.
     if (url.hostname.includes('img.logo.dev') || url.hostname === 'logo.dev') return ''
     const res = await fetch(url.toString(), {
@@ -530,7 +531,7 @@ export async function downloadToMedia(env, profileId, contactId, kind, sourceUrl
     })
     if (!res.ok) return ''
     const type = res.headers.get('content-type') || 'image/png'
-    if (!type.startsWith('image/') || isSvgSource(sourceUrl, type)) return ''
+    if (!type.startsWith('image/') || isSvgSource(resolved, type)) return ''
     const bytes = new Uint8Array(await res.arrayBuffer())
     if (bytes.byteLength < 200 || bytes.byteLength > 8 * 1024 * 1024) return ''
     const head = String.fromCharCode(...bytes.slice(0, 256)).toLowerCase()
@@ -611,6 +612,32 @@ function isJunkImageUrl(url) {
   return /logo|icon|sprite|favicon|wordmark|placeholder|spacer|blank|1x1|pixel\.|tracking/i.test(
     value
   )
+}
+
+function isBlockedPhotoHotlink(url) {
+  return /imgs\.search\.brave\.com|media\.licdn\.com|static\.licdn\.com/i.test(String(url || ''))
+}
+
+function unwrapBraveImageUrl(url) {
+  const value = String(url || '').trim()
+  try {
+    const parsed = new URL(value)
+    if (parsed.hostname !== 'imgs.search.brave.com') return value
+    const encoded = parsed.pathname.split('/').filter(Boolean).pop() || ''
+    if (!encoded) return value
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (encoded.length % 4)) % 4)
+    const decoded = atob(padded).replace(/&amp;/g, '&')
+    if (/^https?:\/\//i.test(decoded)) return decoded
+  } catch {
+    /* keep the original URL */
+  }
+  return value
+}
+
+function displayPhotoUrl(url) {
+  const value = String(url || '').trim()
+  if (!value || isBlockedPhotoHotlink(value) || isJunkImageUrl(value)) return ''
+  return value
 }
 
 function extractHeadshotNearName(html, name, pageUrl, domain) {
@@ -814,7 +841,7 @@ async function persistLiveMedia(sb, env, contactId, profileId, enrichment) {
     status: 'enriching',
     enrichment,
     logo_url: logo,
-    photo_url: photo,
+    photo_url: displayPhotoUrl(photo),
     // banner_url is logo-only for clients that still read it as header media
     banner_url: logo,
     website: enrichment.website?.value || '',
@@ -1204,7 +1231,7 @@ export async function runContactEnrichment(
       website: enrichment.website?.value || '',
       linkedin_url: enrichment.linkedin?.value || '',
       logo_url: logo,
-      photo_url: enrichment.photo?.value || '',
+      photo_url: displayPhotoUrl(enrichment.photo?.value),
       banner_url: logo,
       about: enrichment.about?.value || knownAbout || '',
       location: enrichment.location?.value || knownLocation || '',
@@ -1388,7 +1415,10 @@ export async function runContactEnrichment(
         )
         if (stored) {
           enrichment.photo = { ...enrichment.photo, value: stored }
-        } else if (/licdn\.com|linkedin\.com/i.test(enrichment.photo.value)) {
+        } else if (
+          isBlockedPhotoHotlink(enrichment.photo.value) ||
+          /licdn\.com|linkedin\.com/i.test(enrichment.photo.value)
+        ) {
           enrichment.photo = null
         }
         await persistLiveMedia(sb, env, contactId, profileId, enrichment)
@@ -1410,7 +1440,10 @@ export async function runContactEnrichment(
             enrichment.photo = candidate(stored, staff.confidence, staff.source, {
               pageUrl: staff.pageUrl
             })
-          } else if (!/licdn\.com|linkedin\.com/i.test(staff.value)) {
+          } else if (
+            !isBlockedPhotoHotlink(staff.value) &&
+            !/licdn\.com|linkedin\.com/i.test(staff.value)
+          ) {
             enrichment.photo = candidate(staff.value, staff.confidence, staff.source, {
               pageUrl: staff.pageUrl
             })
@@ -1450,7 +1483,7 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
         website: enrichment.website?.value || row.website || '',
         linkedin_url: enrichment.linkedin?.value || row.linkedin_url || '',
         logo_url: enrichment.logo?.value || row.logo_url || '',
-        photo_url: enrichment.photo?.value || row.photo_url || '',
+        photo_url: displayPhotoUrl(enrichment.photo?.value || row.photo_url),
         banner_url: enrichment.logo?.value || row.logo_url || '',
         about: enrichment.about?.value || row.about || '',
         location: enrichment.location?.value || row.location || '',
@@ -1466,7 +1499,7 @@ export async function maybeFinalizeStaleEnrichment(env, sb, row, maxAgeMs = 4000
     enrichment_stage: '',
     website: enrichment.website?.value || row.website || '',
     linkedin_url: enrichment.linkedin?.value || row.linkedin_url || '',
-    photo_url: enrichment.photo?.value || row.photo_url || '',
+    photo_url: displayPhotoUrl(enrichment.photo?.value || row.photo_url),
     logo_url: enrichment.logo?.value || row.logo_url || '',
     banner_url: enrichment.logo?.value || row.logo_url || '',
     about: enrichment.about?.value || row.about || '',
@@ -1548,7 +1581,7 @@ export function serializeContactRow(row, env = null) {
     country: row.country || 'NA',
     website: row.website || '',
     linkedinUrl: row.linkedin_url || '',
-    photoUrl: row.photo_url || '',
+    photoUrl: displayPhotoUrl(row.photo_url),
     logoUrl: logoFromCompany || row.logo_url || '',
     bannerUrl: logoFromCompany || row.logo_url || '',
     status: row.status || 'enriching',

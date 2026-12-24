@@ -9,6 +9,8 @@ bool isJunkPhotoUrl(String? url) {
   final lower = (url ?? '').trim().toLowerCase();
   if (lower.isEmpty) return true;
   if (lower.contains('static.licdn.com')) return true;
+  if (lower.contains('media.licdn.com')) return true;
+  if (lower.contains('imgs.search.brave.com')) return true;
   if (lower.contains('/aero-v1/')) return true;
   if (lower.contains('licdn.com/aero')) return true;
   if (lower.contains('ghost') || lower.contains('default-photo')) return true;
